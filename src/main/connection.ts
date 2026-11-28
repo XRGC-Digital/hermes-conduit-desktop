@@ -31,6 +31,7 @@ import {
   normalizeBaseUrl,
   passwordLogin,
   readOpenSessionToken,
+  WebappTokenMissing,
   webSocketUrl
 } from './auth'
 import { cleanHeaders, httpsIssue, proxyFetch, withProxyHeaders, type ProxyHeaders } from './proxyHeaders'
@@ -205,7 +206,7 @@ export class Connection {
   /** A host the sign-in window just signed in to, dialing and not saved yet: cancelling the sign-in lets it go. */
   private newBrowser: SavedConnection | null = null
   /** One look at whether a sign-in window's cookies still pass, shared by the requests that were refused together. */
-  private browserCheck: Promise<boolean> | null = null
+  private browserCheck: Promise<true | string> | null = null
   private readonly clearTimer: (handle: unknown) => void
 
   constructor(private readonly deps: ConnectionDeps) {
@@ -697,19 +698,25 @@ export class Connection {
     const response = await send()
     if (!browserSignedOut(response) || this.saved !== saved) return response
     const token = this.openToken
-    const check: Promise<boolean> = this.browserCheck ??= browserSession(saved.url, saved.cookies ?? {}, this.fetchFor(saved))
+    // True: the cookies pass. Otherwise why this computer is signed out.
+    const check: Promise<true | string> = this.browserCheck ??= browserSession(saved.url, saved.cookies ?? {}, this.fetchFor(saved))
       .then(session => {
         this.keepCookies(saved, session.jar)
         if (this.saved === saved) this.openToken = session.token ?? null
-        return true
-      }, error => !(error instanceof AuthError && error.signedOut))
+        return true as const
+      }, error => {
+        // The loopback Webapp's token file is gone: say so, rather than retrying it on every route.
+        if (error instanceof WebappTokenMissing) return error.message
+        return error instanceof AuthError && error.signedOut ? t('Hermes signed this computer out. Sign in again.') : true
+      })
       .finally(() => {
         if (this.browserCheck === check) this.browserCheck = null
       })
-    if (!(await check)) {
+    const checked = await check
+    if (checked !== true) {
       if (this.saved === saved && this.status.phase !== 'failed') {
         this.teardown()
-        this.setStatus({ ...this.identity(), phase: 'failed', error: t('Hermes signed this computer out. Sign in again.') })
+        this.setStatus({ ...this.identity(), phase: 'failed', error: checked })
       }
       return response
     }

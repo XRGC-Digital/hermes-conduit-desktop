@@ -398,9 +398,17 @@ export async function readOpenSessionToken(
   if (isLoopbackUrl(baseUrl)) {
     const local = await localWebappToken(baseUrl, fetchImpl, localTokens())
     if (local) return local
-    throw new AuthError(webappTokenMissing())
+    throw new WebappTokenMissing()
   }
   throw new AuthError(t('This dashboard asks for a sign-in. Try again with your user name and password.'))
+}
+
+/** The loopback Webapp's token file couldn't be read or wasn't taken: signing in again won't help until it can. */
+export class WebappTokenMissing extends AuthError {
+  constructor() {
+    super(webappTokenMissing())
+    this.name = 'WebappTokenMissing'
+  }
 }
 
 function webappTokenMissing(): string {
@@ -534,7 +542,7 @@ export async function browserSession(
   let token = /__HERMES_SESSION_TOKEN__\s*=\s*["']([^"']+)["']/.exec(await page.response.text())?.[1]
   if (!token && isLoopbackUrl(baseUrl)) {
     token = (await localWebappToken(baseUrl, fetchImpl, localTokens())) ?? undefined
-    if (!token) throw new AuthError(webappTokenMissing())
+    if (!token) throw new WebappTokenMissing()
   }
   if (!token) throw signedOut()
   return { query: { token }, jar: page.jar, token }
