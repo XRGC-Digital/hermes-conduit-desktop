@@ -3910,7 +3910,7 @@ function Settings({
             <dd>
               <label className="toggle">
                 <input
-                  type="checkbox"
+                  type="checkbox" role="switch"
                   checked={readAloudOn}
                   onChange={e => {
                     setReadsRepliesAloud(e.target.checked)
@@ -4239,7 +4239,7 @@ function Settings({
           <dd>
             <label className="toggle">
               <input
-                type="checkbox"
+                type="checkbox" role="switch"
                 checked={notifications}
                 onChange={e => {
                   setNotificationsEnabled(e.target.checked)
