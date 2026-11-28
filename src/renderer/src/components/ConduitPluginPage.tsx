@@ -21,7 +21,7 @@ import {
 import { Icon } from './icons'
 import { GatewayWait } from './GatewayWait'
 import { useMouseBack } from '../state/mouseBack'
-import { currentUpdate, readStatus, runUpdate, setUpdate, updateStartedAt, useUpdateRow } from '../state/pluginUpdate'
+import { currentUpdate, readStatus, runUpdate, setUpdate, settleUpdateRow, updateStartedAt, useUpdateRow } from '../state/pluginUpdate'
 import { dashboardHost } from '../state/dashboardProfile'
 import { hostName } from '../state/hostNames'
 import { keptStateLabel, useKeptHosts } from '../state/keptHosts'
@@ -31,6 +31,7 @@ import {
   hostUpdateRunning,
   readHostPlugin,
   runHostUpdate,
+  settleHostRow,
   useHostPluginRows,
   type HostPluginRow
 } from '../state/otherHostsPluginUpdate'
@@ -149,6 +150,12 @@ export function ConduitPluginPage({ onBack }: { onBack: () => void }) {
   }, [status.state, current.phase])
 
   const latest = release.version
+  useEffect(() => {
+    // A finished outcome a later report settles goes, its own and one brought home, as the phone's do (hermes-conduit#3477).
+    if (status.state !== 'reported') return
+    void settleUpdateRow(status, latest)
+    void settleHostRow(own, status, latest)
+  }, [status, latest, own])
   const available = updateAvailable(status, latest)
   const restart = restartPending(status)
   const managed = status.state === 'reported' && status.managedBy !== null
@@ -443,8 +450,8 @@ function OtherDashboards({ latest, thisNeedsUpdate, onUpdateThis }: { latest: st
   const liveKey = live.join('\n')
   useEffect(() => {
     // Asked on every visit, and as each one connects; a run going reads it when it ends.
-    for (const host of liveKey ? liveKey.split('\n') : []) if (!hostUpdateRunning(host)) void readHostPlugin(host)
-  }, [liveKey])
+    for (const host of liveKey ? liveKey.split('\n') : []) if (!hostUpdateRunning(host)) void readHostPlugin(host, latest)
+  }, [liveKey, latest])
   const keptKey = kept.map(h => h.url).join('\n')
   // The one on screen keeps a row it brought home (a run started before the switch).
   useEffect(() => forgetHostPluginRows([...(keptKey ? keptKey.split('\n') : []), own]), [keptKey, own])

@@ -11,7 +11,7 @@ import { t } from '../../../shared/i18n'
 import { gateway, keptGateway } from '../gateway'
 import { SELF_UPDATE_PATH, outcomeAfterStall, stallLimitMs, untilQuiet, type PluginStatus, type UpdateState } from './plugin'
 import { dashboardHost } from './dashboardProfile'
-import { STALL_CHECK_MS, follow, readStatus, type UpdateHttp } from './pluginUpdate'
+import { STALL_CHECK_MS, follow, readStatus, settledOutcome, type UpdateHttp } from './pluginUpdate'
 import { forgetCapabilityAnswers } from './usePredictions'
 
 /** One other dashboard's row: what its plugin last said, and its update. */
@@ -61,11 +61,29 @@ export function hostUpdateHttp(host: string): UpdateHttp {
   return (method, path) => (dashboardHost() === host ? gateway.http(method, path) : keptGateway(host).http(method, path))
 }
 
-/** Reads what `host`'s plugin says now; a read that can't tell keeps what it said before. */
-export async function readHostPlugin(host: string, http: UpdateHttp = hostUpdateHttp(host)): Promise<void> {
+/**
+ * Reads what `host`'s plugin says now; a read that can't tell keeps what it said before. A finished outcome the
+ * report settles settles with it (`settleHostRow`), as the phone's rows do (hermes-conduit#3477).
+ */
+export async function readHostPlugin(host: string, latest: string | null = null, http: UpdateHttp = hostUpdateHttp(host)): Promise<void> {
   setRow(host, { checking: true })
   const status = await readStatus(http)
   setRow(host, status.state === 'unknown' && hostPluginRow(host).status.state !== 'unknown' ? { checking: false } : { checking: false, status })
+  await settleHostRow(host, status, latest, http)
+}
+
+/**
+ * Settles `host`'s finished row by `status`, a report read since its run ended (`settledOutcome`). A row brought
+ * home (`host` is the dashboard on screen) that ends updated just goes: the page's own section above it shows the
+ * version running. A run going, or a row that changed meanwhile, stays.
+ */
+export async function settleHostRow(host: string, status: PluginStatus, latest: string | null, http: UpdateHttp = hostUpdateHttp(host)): Promise<void> {
+  const held = hostPluginRow(host).update
+  if (running.has(host) || held.phase === 'idle' || held.phase === 'updating') return
+  const home = dashboardHost() === host
+  let next: UpdateState | null = held.phase === 'updated' ? null : await settledOutcome(held, status, latest, http)
+  if (home && (next ?? held).phase === 'updated') next = { phase: 'idle' }
+  if (next && hostPluginRow(host).update === held && !running.has(host)) setRow(host, { update: next })
 }
 
 /** Takes a finished row away (its ×). A run still going keeps its row. */
@@ -123,6 +141,6 @@ export async function runHostUpdate(host: string, acceptScan = false, latest: st
     running.delete(host)
     // Its plugin may now be another version, with other capabilities: answers kept for it go too.
     forgetCapabilityAnswers()
-    await readHostPlugin(host, http)
+    await readHostPlugin(host, latest, http)
   }
 }

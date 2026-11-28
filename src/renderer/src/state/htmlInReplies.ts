@@ -262,23 +262,108 @@ const FOLD_LINE = /^ {0,3}(?:<details\b(?:[^>"']|"[^"]*"|'[^']*')*>(?:\s*<summar
 const FOLD_FENCE = /^ {0,3}(`{3,}|~{3,})/
 const FOLD_OPENING_START = /^ {0,3}(<details\b(?:[^>"']|"[^"]*"|'[^']*')*>(\s*<summary>.*?<\/summary>)?)(.*)$/i
 const FOLD_CLOSING_END = /^(.*?)<\/details\s*>\s*$/i
+const CODE_SPAN = /(`+)(?:(?!\1).)*?\1/g
+const QUOTED_VALUE = /"[^"]*"|'[^']*'/g
+
 /**
- * A line without its code spans and comments, an unfinished comment running to the end of the line included: a
- * `</details>` in one closes nothing. Each is replaced by a character no tag holds, so the text either side never
- * joins into a tag (`</det` and `ails>` around a span, hermes-conduit#3379's review).
+ * `text` with the inside of each quoted attribute value of its tags as a character no tag holds, keeping its length:
+ * a `<!--`, a `<script>` or a `>` there is the value's, not the reply's (hermes-conduit#3467).
  */
-const withoutCode = (line: string) =>
-  line.replace(/(`+)(?:(?!\1).)*?\1/g, '\u0001').replace(/<!--.*?-->/g, '\u0001').replace(/<!--.*$/, '\u0001')
+export function withoutAttributeValues(text: string): string {
+  if (!text.includes('<') || !/["']/.test(text)) return text
+  return text.replace(new RegExp(TOKEN.source, 'g'), (tag, _close, name, attrs: string | undefined) => {
+    if (!name || !attrs) return tag
+    const start = name.length + 1
+    const masked = attrs.replace(QUOTED_VALUE, (value) =>
+      value.length > 2 ? value[0] + '\u0001'.repeat(value.length - 2) + value[0] : value
+    )
+    return tag.slice(0, start) + masked + tag.slice(start + attrs.length)
+  })
+}
 
 const RAW_TEXT_OPENING = /<(script|style|textarea|title)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi
 
-/** The index just past `name`'s closing tag in `text`, reading from `start`, or -1 while it's still to come. */
-function rawTextEnd(name: string, text: string, start: number): number {
-  const end = text.toLowerCase().indexOf(`</${name}`, start)
-  if (end < 0) return -1
-  const close = text.indexOf('>', end)
-  return close < 0 ? -1 : close + 1
+/**
+ * Whether `index` starts `text` (but for spaces) or comes right after a whole tag or comment, its quoted values read
+ * as values: never after prose (`x > <script>`) or a quote's `>` (hermes-conduit#3467).
+ */
+function followsTag(text: string, index: number): boolean {
+  const head = text.slice(0, index).trimEnd()
+  if (!head) return true
+  if (!head.endsWith('>')) return false
+  let last: RegExpExecArray | null = null
+  const token = new RegExp(TOKEN.source, 'g')
+  for (let found = token.exec(head); found; found = token.exec(head)) {
+    last = found
+    if (found[0].length === 0) token.lastIndex++
+  }
+  return !!last && last.index + last[0].length === head.length
 }
+
+/**
+ * The first raw-text element opening in `text` from `start` that holds text: not `<script/>`, and only where a page's
+ * tags go, starting the text or right after another tag, never prose naming it (`The <script> tag`) or an attribute's
+ * value (`title="<script>"`).
+ */
+function rawTextOpening(text: string, start: number): RegExpExecArray | null {
+  RAW_TEXT_OPENING.lastIndex = start
+  for (let element = RAW_TEXT_OPENING.exec(text); element; element = RAW_TEXT_OPENING.exec(text)) {
+    if (element[0].endsWith('/>')) continue
+    if (followsTag(text, element.index)) return element
+  }
+  return null
+}
+
+/** Closed: the index just past its closing tag; `closing`: its `</name` came, its `>` still to come. */
+type RawTextEnd = number | 'closing' | 'open'
+
+/**
+ * Where `name`'s raw text ends in `text`, reading from `start`. Only its own name closes it: `</scripts>` and
+ * `</title-card>` don't.
+ */
+function rawTextEnd(name: string, text: string, start: number): RawTextEnd {
+  const lower = text.toLowerCase()
+  let from = start
+  while (from < text.length) {
+    const end = lower.indexOf(`</${name}`, from)
+    if (end < 0) return 'open'
+    const next = end + name.length + 2
+    if (next < text.length && !/[\s/>]/.test(text[next]!)) {
+      from = next
+      continue
+    }
+    const close = text.indexOf('>', next)
+    return close < 0 ? 'closing' : close + 1
+  }
+  return 'open'
+}
+
+/** `text` with each raw-text element in a tag's place, its tags and its text, as one character; one still open runs to the end. */
+function withoutRawText(text: string): string {
+  if (!text.includes('<')) return text
+  let out = ''
+  let at = 0
+  for (let opening = rawTextOpening(text, at); opening; opening = rawTextOpening(text, at)) {
+    out += text.slice(at, opening.index) + '\u0001'
+    const end = rawTextEnd(opening[1]!.toLowerCase(), text, opening.index + opening[0].length)
+    if (typeof end !== 'number') return out
+    at = end
+  }
+  return out + text.slice(at)
+}
+
+/**
+ * A line without its code spans and comments, an unfinished comment running to the end of the line included: a
+ * `</details>` in one closes nothing. Each is replaced by a character no tag holds, so the text either side never
+ * joins into a tag (`</det` and `ails>` around a span, hermes-conduit#3379's review). A tag's quoted attribute values
+ * go first (`<details title="<!--">` opens no comment), and a script's, a style's, a textarea's or a title's text
+ * goes after the comments, to its close or the end of the line: a `</details>` there is the element's text, as a page
+ * reads it (hermes-conduit#3467).
+ */
+const withoutCode = (line: string) =>
+  withoutRawText(
+    withoutAttributeValues(line.replace(CODE_SPAN, '\u0001')).replace(/<!--.*?-->/g, '\u0001').replace(/<!--.*$/, '\u0001')
+  )
 
 /**
  * Whether each line lies wholly inside a comment opened on an earlier line, its `-->` still to come: a `</details>`
@@ -290,7 +375,8 @@ function rawTextEnd(name: string, text: string, start: number): number {
 export function commentLines(lines: readonly string[]): boolean[] {
   const inside: boolean[] = lines.map(() => false)
   let open = false
-  let raw: string | null = null
+  // A raw-text element still open, and whether its `</name` came without its `>` yet (split over lines, #3467).
+  let raw: { name: string; closing: boolean } | null = null
   let fence: string | null = null
   for (const [index, line] of lines.entries()) {
     let rest = line
@@ -303,13 +389,20 @@ export function commentLines(lines: readonly string[]): boolean[] {
       rest = line.slice(end + 3)
       open = false
     } else if (raw) {
-      const after = rawTextEnd(raw, line, 0)
-      // Wholly a script's text: a `</details>` there closes nothing either, as a page reads it.
-      if (after < 0) {
+      // Wholly a script's text: a `</details>` there closes nothing either, as a page reads it. Code spans go first,
+      // as on the opening line: one naming `</script>` doesn't end it (hermes-conduit#3467).
+      const text = line.replace(CODE_SPAN, '\u0001')
+      let end: RawTextEnd
+      if (raw.closing) {
+        const close = text.indexOf('>')
+        end = close < 0 ? 'closing' : close + 1
+      } else end = rawTextEnd(raw.name, text, 0)
+      if (typeof end !== 'number') {
+        if (end === 'closing') raw = { name: raw.name, closing: true }
         inside[index] = true
         continue
       }
-      rest = line.slice(after)
+      rest = text.slice(end)
       raw = null
     } else {
       const found = FOLD_FENCE.exec(line)
@@ -322,13 +415,12 @@ export function commentLines(lines: readonly string[]): boolean[] {
         continue
       }
     }
-    const text = rest.replace(/(`+)(?:(?!\1).)*?\1/g, '\u0001')
+    const text = withoutAttributeValues(rest.replace(CODE_SPAN, '\u0001'))
     // Read left to right: whichever opens first, a comment or a raw-text element, holds what follows.
     let at = 0
     while (at < text.length) {
       const comment = text.indexOf('<!--', at)
-      RAW_TEXT_OPENING.lastIndex = at
-      const element = RAW_TEXT_OPENING.exec(text)
+      const element = rawTextOpening(text, at)
       if (comment >= 0 && (!element || comment < element.index)) {
         const end = text.indexOf('-->', comment + 4)
         if (end < 0) {
@@ -338,17 +430,13 @@ export function commentLines(lines: readonly string[]): boolean[] {
         at = end + 3
       } else if (element) {
         at = element.index + element[0].length
-        // `<script/>` holds no text. Only an element where a page's tags go counts: starting the line or right after
-        // another tag, never prose naming it (`The <script> tag`) or an attribute's value (`title="<script>"`).
-        const before = text.slice(0, element.index).trimEnd()
-        if (element[0].endsWith('/>') || (before && !before.endsWith('>'))) continue
         const name = element[1]!.toLowerCase()
-        const after = rawTextEnd(name, text, at)
-        if (after < 0) {
-          raw = name
+        const end = rawTextEnd(name, text, at)
+        if (typeof end === 'number') at = end
+        else {
+          raw = { name, closing: end === 'closing' }
           break
         }
-        at = after
       } else break
     }
   }

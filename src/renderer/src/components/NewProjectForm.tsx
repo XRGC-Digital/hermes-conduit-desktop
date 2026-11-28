@@ -170,6 +170,9 @@ export function HostFolders({ profile, start, onPick }: { profile?: string | nul
   const up = parentPath(path)
   // `~` until Hermes names the home folder's path: a project keeps a real path.
   const settled = !!path && path !== HOST_HOME
+  // The home folder listed, and empty: Hermes named no path in it, so say why nothing here can be chosen (#3473).
+  const homeEmpty = path === HOST_HOME && folders !== null && !error
+  const homeEmptyLine = t("Your Hermes host's home folder has no folders. Type a folder's path instead.")
   const makeFolder = async () => {
     const name = (await askText(t('New folder name')))?.trim()
     if (!name || !settled) return
@@ -201,11 +204,18 @@ export function HostFolders({ profile, start, onPick }: { profile?: string | nul
         ))}
       </div>
       {error ? <div className="meta project-error">{error}</div> : null}
+      {homeEmpty ? <div className="meta">{homeEmptyLine}</div> : null}
       <div className="project-form-actions">
         <button type="button" className="secondary" disabled={!settled} onClick={() => void makeFolder()}>
           {t('New Folder')}
         </button>
-        <button type="button" className="primary" disabled={!settled} onClick={() => onPick(path)}>
+        <button
+          type="button"
+          className="primary"
+          disabled={!settled}
+          title={homeEmpty ? homeEmptyLine : undefined}
+          onClick={() => onPick(path)}
+        >
           {t('Use This Folder')}
         </button>
       </div>

@@ -49843,5 +49843,20 @@
     "tr": "Eklenti, ihtiyacı olan her panoda güncellensin mi?",
     "zh-Hans": "要在每个需要的仪表板上更新插件吗？",
     "zh-Hant": "要在每個需要的儀表板上更新外掛嗎？"
+  },
+  "Your Hermes host's home folder has no folders. Type a folder's path instead.": {
+    "de": "Der Home-Ordner deines Hermes-Hosts enthält keine Ordner. Gib stattdessen den Pfad eines Ordners ein.",
+    "es": "La carpeta personal de tu host de Hermes no tiene carpetas. Escribe la ruta de una carpeta.",
+    "fr": "Le dossier personnel de ton hôte Hermes ne contient aucun dossier. Saisis plutôt le chemin d’un dossier.",
+    "id": "Folder home host Hermes kamu tidak berisi folder. Ketik jalur folder sebagai gantinya.",
+    "it": "La cartella home del tuo host Hermes non contiene cartelle. Digita invece il percorso di una cartella.",
+    "ja": "Hermes ホストのホームフォルダにフォルダがありません。代わりにフォルダのパスを入力してください。",
+    "ko": "Hermes 호스트의 홈 폴더에 폴더가 없습니다. 대신 폴더 경로를 입력하세요.",
+    "pl": "Folder domowy hosta Hermes nie zawiera folderów. Wpisz zamiast tego ścieżkę folderu.",
+    "pt-BR": "A pasta pessoal do seu host Hermes não tem pastas. Digite o caminho de uma pasta.",
+    "ru": "В домашней папке хоста Hermes нет папок. Введите путь к папке вручную.",
+    "tr": "Hermes sunucunuzun ana klasöründe klasör yok. Bunun yerine bir klasör yolu yazın.",
+    "zh-Hans": "你的 Hermes 主机的主文件夹中没有文件夹。请改为输入文件夹路径。",
+    "zh-Hant": "你的 Hermes 主機的主資料夾中沒有資料夾。請改為輸入資料夾路徑。"
   }
 }
