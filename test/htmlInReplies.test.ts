@@ -259,6 +259,8 @@ describe('text tags in a reply', () => {
     expect(commentLines(['<details title="<!--">', '<summary>S</summary>', 'Body', '</details>', 'After.'])).toEqual([false, false, false, false, false])
     // What looks like a tag inside a textarea's text keeps its quotes: its close still closes (hermes-conduit#3479 review).
     expect(commentLines(['<details>', '<textarea><span title="</textarea>">', '</details>', 'After.'])).toEqual([false, false, false, false])
+    // Prose naming a script leaves a later tag's quoted values masked: its `<!--` opens no comment (desktop#776 review).
+    expect(commentLines(['The <script> tag <details title="<!--">', '<summary>S</summary>', '</details>'])).toEqual([false, false, false])
     // A page's raw text closes only on its own name too.
     expect(pageAt(['<div><script>', 'if (a </scripts> b) {}', '</script></div>', 'After.'], 0).end).toBe(3)
   })

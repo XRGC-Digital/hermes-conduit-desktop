@@ -280,8 +280,9 @@ export function withoutAttributeValues(text: string): string {
       copied = start + attrs.length
     }
     // A raw-text element's text runs to its own close: what looks like a tag there keeps its quotes as written
-    // (`<textarea><span title="</textarea>">` closes the textarea, hermes-conduit#3479 review).
-    if (name && !selfClosing && RAW_TEXT.has(name.toLowerCase())) {
+    // (`<textarea><span title="</textarea>">` closes the textarea, hermes-conduit#3479 review). Only one a page reads
+    // as one: prose naming it (`The <script> tag`) leaves the rest of the line's values masked (desktop#776 review).
+    if (name && !selfClosing && RAW_TEXT.has(name.toLowerCase()) && followsTag(text, tag.index)) {
       const end = rawTextEnd(name.toLowerCase(), text, tag.index + whole.length)
       if (typeof end !== 'number') break
       token.lastIndex = end
