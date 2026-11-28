@@ -290,15 +290,18 @@ export function withoutAttributeValues(text: string): string {
   return out + text.slice(copied)
 }
 
+/** What `withoutCode` puts in a comment's place: a comment taken out still counts as one before a raw-text element. */
+const COMMENT_FILLER = '\u0002'
+
 const RAW_TEXT_OPENING = /<(script|style|textarea|title)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi
 
 /**
- * Whether `index` starts `text` (but for spaces) or comes right after a whole tag or comment, its quoted values read
+ * Whether `index` starts `text` (but for spaces) or comes right after a whole tag or comment (or a comment's filler), its quoted values read
  * as values: never after prose (`x > <script>`) or a quote's `>` (hermes-conduit#3467).
  */
 function followsTag(text: string, index: number): boolean {
   const head = text.slice(0, index).trimEnd()
-  if (!head) return true
+  if (!head || head.endsWith(COMMENT_FILLER)) return true
   if (!head.endsWith('>')) return false
   let last: RegExpExecArray | null = null
   const token = new RegExp(TOKEN.source, 'g')
@@ -371,7 +374,8 @@ function withoutRawText(text: string): string {
  */
 const withoutCode = (line: string) =>
   withoutRawText(
-    withoutAttributeValues(line.replace(CODE_SPAN, '\u0001')).replace(/<!--.*?-->/g, '\u0001').replace(/<!--.*$/, '\u0001')
+    // A comment's filler of its own, so a script right after one still reads as following a tag (followsTag).
+    withoutAttributeValues(line.replace(CODE_SPAN, '\u0001')).replace(/<!--.*?-->/g, COMMENT_FILLER).replace(/<!--.*$/, COMMENT_FILLER)
   )
 
 /**

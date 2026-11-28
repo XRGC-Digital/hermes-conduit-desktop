@@ -12,7 +12,8 @@ vi.mock('../src/renderer/src/state/usePredictions', async importOriginal => ({
 const { dismissHostUpdate, forgetHostPluginRows, hostPluginRow, hostUpdateRunning, readHostPlugin, runHostUpdate } = await import(
   '../src/renderer/src/state/otherHostsPluginUpdate'
 )
-const { currentUpdate, setUpdate, settledOutcome } = await import('../src/renderer/src/state/pluginUpdate')
+const { currentUpdate, runUpdate, setUpdate, settledOutcome, settleUpdateRow } = await import('../src/renderer/src/state/pluginUpdate')
+const { setDashboardProfilesHost } = await import('../src/renderer/src/state/dashboardProfile')
 const { keptWritable } = await import('../src/main/keptHosts')
 import type { UpdateHttp } from '../src/renderer/src/state/pluginUpdate'
 import type { PluginStatus } from '../src/renderer/src/state/plugin'
@@ -141,6 +142,28 @@ describe('a finished outcome a later report settles (hermes-conduit#3477)', () =
     expect(await settledOutcome({ phase: 'needsDashboardRestart', detail: null }, { ...reported, restartNeeded: true } as PluginStatus, '0.2.0', none)).toBeNull()
     expect(await settledOutcome({ phase: 'runningOnHost' }, reported, '0.2.0', none)).toEqual({ phase: 'updated', version: '0.2.0' })
     expect(await settledOutcome({ phase: 'runningOnHost' }, reported, '0.3.0', none)).toBeNull()
+    // Nothing settles a host's outcome before the release is read (desktop#776 review); a restart done still does.
+    expect(await settledOutcome({ phase: 'runningOnHost' }, reported, null, none)).toBeNull()
+    expect(await settledOutcome({ phase: 'failed', detail: 'x' }, reported, null, none)).toBeNull()
+    expect(await settledOutcome({ phase: 'needsDashboardRestart', detail: null }, reported, null, none)).toEqual({ phase: 'updated', version: '0.2.0' })
+  })
+
+  it("settles this dashboard's own finished row, and never another dashboard's", async () => {
+    const reported: PluginStatus = { state: 'reported', version: '0.2.0', loadedVersion: '0.2.0', restartNeeded: false, managedBy: null, capabilities: [], degraded: [] }
+    const serves = failingHost('0.2.0', true)
+    setDashboardProfilesHost('https://g.example')
+    await runUpdate(() => undefined, false, '0.2.0', async () => Promise.reject(Object.assign(new Error('refused'), { code: 500 })))
+    expect(currentUpdate().phase).toBe('failed')
+    // The release not read yet: it stays.
+    await settleUpdateRow(reported, null, serves)
+    expect(currentUpdate().phase).toBe('failed')
+    // Another dashboard on screen: its report says nothing of this row.
+    setDashboardProfilesHost('https://h.example')
+    await settleUpdateRow(reported, '0.2.0', serves)
+    expect(currentUpdate().phase).toBe('failed')
+    setDashboardProfilesHost('https://g.example')
+    await settleUpdateRow(reported, '0.2.0', serves)
+    expect(currentUpdate()).toEqual({ phase: 'updated', version: '0.2.0' })
   })
 })
 

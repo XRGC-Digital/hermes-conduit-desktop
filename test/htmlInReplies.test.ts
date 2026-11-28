@@ -274,6 +274,10 @@ describe('text tags in a reply', () => {
     expect(custom.indexOf('After.')).toBeGreaterThan(custom.lastIndexOf('</details>'))
     // A fold whose own tag holds `<!--` folds too.
     expect(draw('<details title="<!--">\n<summary>S</summary>\nBody\n</details>\n\nAfter.')).toContain('reply-fold')
+    // A script right after a comment is still a page's script: a `</details>` in it closes nothing (desktop#776 review).
+    const afterComment = draw('<details><summary>S</summary><!-- note --><script>const t = "</details>"</script>\nMore.\n</details>\n\nAfter.')
+    expect(afterComment).toContain('reply-fold')
+    expect(afterComment.indexOf('After.')).toBeGreaterThan(afterComment.lastIndexOf('</details>'))
   })
 
   it('reads no summary from a </summary> inside the details tag (hermes-conduit#3349)', () => {

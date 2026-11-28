@@ -246,7 +246,9 @@ export async function settledOutcome(row: UpdateState, status: PluginStatus, lat
     case 'runningOnHost':
     case 'failed':
     case 'scanHeld': {
-      if (status.restartNeeded || !running || (latest && isOlder(running, latest))) return null
+      // Until the release is read, nothing says whether the version running is the one on offer (desktop#776 review).
+      if (latest === null) return null
+      if (status.restartNeeded || !running || isOlder(running, latest)) return null
       // Running the offered version, past a restart: no update is on offer any more.
       if (row.phase === 'runningOnHost') return { phase: 'updated', version: running }
       if (!(await gatewayServes(http))) return null
