@@ -2104,6 +2104,8 @@ main.needs h1 {
 /* An on/off setting is the phone's switch, at the row's end; a checkbox is left
    only for picking several from a list (Eric 2026-11-28). */
 :is(.toggle, .plugin-setting-check):has(> input[role='switch']) {
+  /* Full width in a column that starts its items, so the switch reaches the end. */
+  align-self: stretch;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -7175,9 +7177,6 @@ button.cap-row-text {
   flex-direction: column;
   gap: 4px;
 }
-.plugin-setting-check input {
-  accent-color: var(--accent);
-}
 .plugin-setting-check {
   display: flex;
   align-items: center;
@@ -7849,11 +7848,6 @@ button.cap-row-text {
   text-align: right;
 }
 
-.switch-inline input:not([role='switch']) {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-}
 
 /* Bots home: New Bot by the title, the Hidden list. */
 
