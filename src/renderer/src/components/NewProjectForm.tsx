@@ -204,7 +204,11 @@ export function HostFolders({ profile, start, onPick }: { profile?: string | nul
         ))}
       </div>
       {error ? <div className="meta project-error">{error}</div> : null}
-      {homeEmpty ? <div className="meta">{homeEmptyLine}</div> : null}
+      {homeEmpty ? (
+        <div className="meta" id="host-folders-home-empty">
+          {homeEmptyLine}
+        </div>
+      ) : null}
       <div className="project-form-actions">
         <button type="button" className="secondary" disabled={!settled} onClick={() => void makeFolder()}>
           {t('New Folder')}
@@ -213,7 +217,7 @@ export function HostFolders({ profile, start, onPick }: { profile?: string | nul
           type="button"
           className="primary"
           disabled={!settled}
-          title={homeEmpty ? homeEmptyLine : undefined}
+          aria-describedby={homeEmpty ? 'host-folders-home-empty' : undefined}
           onClick={() => onPick(path)}
         >
           {t('Use This Folder')}

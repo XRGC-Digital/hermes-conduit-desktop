@@ -48,7 +48,6 @@ const TOKEN = /<!--[\s\S]*?(?:-->|$)|<![^>]*>?|<\/([a-zA-Z][a-zA-Z0-9-]*)\s*>|<(
  */
 function closesAt(text: string, from: number): number {
   const open: string[] = []
-  let lower = ''
   let at = from
   // Where the last element closed: tags after it on its line are read too, so one opened there keeps the page going.
   let emptied = -1
@@ -76,11 +75,10 @@ function closesAt(text: string, from: number): number {
       if (!VOID.has(name) && !match[4]) {
         if (RAW_TEXT.has(name)) {
           // Its text runs to its own closing tag: a script's `<` or `"</div>"` is not a tag.
-          lower ||= text.toLowerCase()
-          const end = lower.indexOf(`</${name}`, at)
-          const close = end < 0 ? -1 : text.indexOf('>', end)
-          if (close < 0) return -1
-          at = close + 1
+          // Only its own name closes it, as the fold passes read it (rawTextEnd, hermes-conduit#3467).
+          const end = rawTextEnd(name, text, at)
+          if (typeof end !== 'number') return -1
+          at = end
         } else open.push(name)
       }
     }
@@ -271,14 +269,25 @@ const QUOTED_VALUE = /"[^"]*"|'[^']*'/g
  */
 export function withoutAttributeValues(text: string): string {
   if (!text.includes('<') || !/["']/.test(text)) return text
-  return text.replace(new RegExp(TOKEN.source, 'g'), (tag, _close, name, attrs: string | undefined) => {
-    if (!name || !attrs) return tag
-    const start = name.length + 1
-    const masked = attrs.replace(QUOTED_VALUE, (value) =>
-      value.length > 2 ? value[0] + '\u0001'.repeat(value.length - 2) + value[0] : value
-    )
-    return tag.slice(0, start) + masked + tag.slice(start + attrs.length)
-  })
+  const token = new RegExp(TOKEN.source, 'g')
+  let out = ''
+  let copied = 0
+  for (let tag = token.exec(text); tag; tag = token.exec(text)) {
+    const [whole, , name, attrs, selfClosing] = tag
+    if (name && attrs) {
+      const start = tag.index + name.length + 1
+      out += text.slice(copied, start) + attrs.replace(QUOTED_VALUE, value => (value.length > 2 ? value[0] + '\u0001'.repeat(value.length - 2) + value[0] : value))
+      copied = start + attrs.length
+    }
+    // A raw-text element's text runs to its own close: what looks like a tag there keeps its quotes as written
+    // (`<textarea><span title="</textarea>">` closes the textarea, hermes-conduit#3479 review).
+    if (name && !selfClosing && RAW_TEXT.has(name.toLowerCase())) {
+      const end = rawTextEnd(name.toLowerCase(), text, tag.index + whole.length)
+      if (typeof end !== 'number') break
+      token.lastIndex = end
+    }
+  }
+  return out + text.slice(copied)
 }
 
 const RAW_TEXT_OPENING = /<(script|style|textarea|title)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi

@@ -257,6 +257,10 @@ describe('text tags in a reply', () => {
     expect(commentLines(['<script>', '`</script>` in a span', '</details>', '</script>'])).toEqual([false, true, true, false])
     // A `<!--` in a fold's attribute opens no comment.
     expect(commentLines(['<details title="<!--">', '<summary>S</summary>', 'Body', '</details>', 'After.'])).toEqual([false, false, false, false, false])
+    // What looks like a tag inside a textarea's text keeps its quotes: its close still closes (hermes-conduit#3479 review).
+    expect(commentLines(['<details>', '<textarea><span title="</textarea>">', '</details>', 'After.'])).toEqual([false, false, false, false])
+    // A page's raw text closes only on its own name too.
+    expect(pageAt(['<div><script>', 'if (a </scripts> b) {}', '</script></div>', 'After.'], 0).end).toBe(3)
   })
 
   it('draws a fold whose body opens a title with a close on its line, and one after a custom element', () => {

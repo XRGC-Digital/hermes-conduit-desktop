@@ -233,8 +233,8 @@ export async function gatewayServes(http: UpdateHttp = hostHttp): Promise<boolea
 /**
  * A finished row's outcome that a later report settles, by the phone's rules (NotifierPluginStatus.settles,
  * hermes-conduit#3477): a dashboard restart done, a host run that now serves the offered version, and a failure or a
- * held scan the report contradicts once the gateway serves too. The row's new state (updated, or idle when a host
- * run ended but an update is still on offer), or null while the outcome stands.
+ * held scan the report contradicts once the gateway serves too. The row's new state (updated), or null while the
+ * outcome stands.
  */
 export async function settledOutcome(row: UpdateState, status: PluginStatus, latest: string | null, http: UpdateHttp = hostHttp): Promise<UpdateState | null> {
   if (status.state !== 'reported') return null
@@ -247,8 +247,9 @@ export async function settledOutcome(row: UpdateState, status: PluginStatus, lat
     case 'failed':
     case 'scanHeld': {
       if (status.restartNeeded || !running || (latest && isOlder(running, latest))) return null
-      if (row.phase === 'runningOnHost') return offered ? { phase: 'idle' } : { phase: 'updated', version: running }
-      if (offered || !(await gatewayServes(http))) return null
+      // Running the offered version, past a restart: no update is on offer any more.
+      if (row.phase === 'runningOnHost') return { phase: 'updated', version: running }
+      if (!(await gatewayServes(http))) return null
       return { phase: 'updated', version: running }
     }
     default:

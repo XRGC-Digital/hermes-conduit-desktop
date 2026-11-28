@@ -171,6 +171,9 @@ describe('New Project’s Browse (desktop#605)', () => {
     expect(empty.host.querySelector('.host-folders-path')?.textContent).toBe('~')
     expect(empty.button('Use This Folder').disabled).toBe(true)
     expect(empty.button('New Folder').disabled).toBe(true)
+    // It says why nothing here can be chosen (hermes-conduit#3473).
+    expect(empty.host.textContent).toContain("Your Hermes host's home folder has no folders. Type a folder's path instead.")
+    expect(empty.button('Use This Folder').getAttribute('aria-describedby')).toBe('host-folders-home-empty')
     delete listed['~']
   })
 })
