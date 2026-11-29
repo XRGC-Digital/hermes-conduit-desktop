@@ -103,4 +103,17 @@ describe('The background work dock', () => {
     expect(box.querySelector('.task-panel')).toBeNull()
     act(() => root.unmount())
   })
+
+  it('leaves out a process that had already exited, but keeps one it saw running', async () => {
+    const exited = { id: 'p0', command: 'old build', status: 'exited', output: '' }
+    const { box, root, render } = await draw({ processes: [exited] })
+    expect(box.querySelector('.background-work-dock')).toBeNull()
+    render({ processes: [exited, { id: 'p1', command: 'npm run dev', status: 'running', output: '' }] })
+    expect(box.querySelector('.plan-toggle')?.textContent).toContain('Working in the background')
+    render({ processes: [exited, { id: 'p1', command: 'npm run dev', status: 'exited', output: '' }] })
+    expect(box.querySelector('.plan-toggle')?.textContent).toContain('Background work finished')
+    act(() => (box.querySelector('.plan-toggle') as HTMLElement).click())
+    expect([...box.querySelectorAll('.process-command')].map(el => el.textContent)).toEqual(['npm run dev'])
+    act(() => root.unmount())
+  })
 })

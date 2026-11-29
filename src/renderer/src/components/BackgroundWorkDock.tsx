@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '@shared/i18n'
 import { isActive, type DelegateAgent } from '../state/agents'
 import { isRunningProcess, type BackgroundProcess } from '../state/processes'
@@ -43,11 +43,17 @@ interface Props {
  * output), the background processes (Stop) and the Kanban tasks, each row
  * opening its task in a panel over the chat (desktop#553, desktop#593).
  */
-export function BackgroundWorkDock({ agents, running, chatKey, steer, stop, tail, processes, kill, tasks, onOpenTask, bots, onTasksChanged }: Props) {
+export function BackgroundWorkDock({ agents, running, chatKey, steer, stop, tail, processes: listed, kill, tasks, onOpenTask, bots, onTasksChanged }: Props) {
   const [open, setOpen] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [shownKey, setShownKey] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
+  // An exited process shows only once the chat saw it running while it showed, as a finished task does: a chat
+  // reopened long after its last command ended shows nothing.
+  const seenRunning = useRef({ chatKey, ids: new Set<string>() })
+  if (seenRunning.current.chatKey !== chatKey) seenRunning.current = { chatKey, ids: new Set<string>() }
+  for (const process of listed) if (isRunningProcess(process)) seenRunning.current.ids.add(process.id)
+  const processes = listed.filter(process => seenRunning.current.ids.has(process.id))
   const active = agents.filter(isActive).length
   const line = backgroundWorkLine({ agents: active, turnRunning: running, processes: processes.filter(isRunningProcess).length, tasks })
 
