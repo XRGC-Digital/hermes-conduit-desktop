@@ -986,13 +986,21 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     const live = liveId.current
     if (!stored || !live) return
     const ticket = ++elsewhereRead.current
-    const sameChat = () => ticket === elsewhereRead.current && liveId.current === live && chatRef.current.storedId === stored
+    const sameChat = () =>
+      ticket === elsewhereRead.current && !gone.current && liveId.current === live && chatRef.current.storedId === stored
     // Not drawn while the turn ran (it ended first, or its message never showed in time): the turn's
     // end must read the chat again rather than adopt its rows unread, so the message still comes in.
     const readAtEnd = () => {
       gapPending.current = true
-      // The turn's own end may have passed already: read now (catchUp waits out a chat still busy).
-      if (!transcriptRef.current.running) void catchUp()
+      // The turn's own end may have passed already: read now (catchUp waits out a chat still busy), and
+      // again while it answers a wait (another read was running), so the read isn't dropped.
+      const read = () => {
+        if (!sameChat() || !gapPending.current) return
+        void catchUp().then(again => {
+          if (again !== null) setTimeout(read, again)
+        })
+      }
+      if (!transcriptRef.current.running) read()
     }
     void (async () => {
       for (const wait of ELSEWHERE_READS_MS) {
