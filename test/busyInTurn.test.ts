@@ -297,7 +297,7 @@ describe('busy mode', () => {
     const hook = renderHook(() => {
       const chat = useChat('a', undefined, false, true, false, undefined, 'h1')
       return { ...chat, transcript: useTranscript(chat.transcriptStore) }
-    })
+    }, undefined)
     mounted.push(hook)
     await settle()
     const picture = { id: 'p1', name: 'cat.png', kind: 'image' as const, mime: 'image/png', size: 3, base64: 'AAAA' }
