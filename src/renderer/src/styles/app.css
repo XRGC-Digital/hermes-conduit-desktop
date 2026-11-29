@@ -10830,7 +10830,7 @@ button.secondary.danger {
  * Ctrl/Cmd with + and -) at any width: opening or closing the sidebar or a
  * side panel, or resizing the window, never changes it (a reader on Reddit,
  * 2026-11-25: the font size changed as the side panels opened and closed).
- * The column stays 780 px, and a wider chat shows wider margins.
+ * The column follows Settings › Chat width (780 px by default), and a chat wider than it shows wider margins.
  */
 .chat {
   container: chat / inline-size;
