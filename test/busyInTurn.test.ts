@@ -291,6 +291,23 @@ describe('busy mode', () => {
     expect(hook.result().transcript.items.find(i => i.kind === 'user')).toMatchObject({ text: 'stop', pending: false })
   })
 
+  it('a stop phrase sent with a picture lets the picture go', async () => {
+    answers['image.attach_bytes'] = { ok: true, result: { path: '/img/cat.png', mime: 'image/png' } }
+    answers['prompt.submit'] = { ok: true, result: { voice_stopped: true } }
+    const hook = renderHook(() => {
+      const chat = useChat('a', undefined, false, true, false, undefined, 'h1')
+      return { ...chat, transcript: useTranscript(chat.transcriptStore) }
+    })
+    mounted.push(hook)
+    await settle()
+    const picture = { id: 'p1', name: 'cat.png', kind: 'image' as const, mime: 'image/png', size: 3, base64: 'AAAA' }
+    await act(async () => {
+      await hook.result().send('stop', [picture])
+    })
+    expect(sent('image.detach').map(c => c.params.path)).toEqual(['/img/cat.png'])
+    expect(hook.result().transcript.items.find(i => i.kind === 'user')).toMatchObject({ pending: false })
+  })
+
   it('a change in Settings applies to a chat already open', async () => {
     const hook = await runningChat()
     busy = 'steer'

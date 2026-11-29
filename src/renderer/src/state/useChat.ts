@@ -1156,6 +1156,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           }
           // A bare stop phrase ended the chat's Local Live voice chat: nothing was admitted, so no turn settles the row.
           if (receipt?.voice_stopped === true) {
+            // Pictures held for it would ride on the next message.
+            if (sid && held.length) await releaseHeldImages((method, params) => gateway.rpc(method, params), sid, profile, held)
             dispatch({ type: 'corrected', key, steer: false })
             return
           }
