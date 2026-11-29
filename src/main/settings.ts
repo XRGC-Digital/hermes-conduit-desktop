@@ -9,7 +9,7 @@ import { writeFileAtomic } from './atomicWrite'
 import { join } from 'node:path'
 import { LANGUAGES, pickLanguage, setLanguage, type Language } from '../shared/i18n'
 import type { AppIconChoice, HotkeyName, LanguageChoice, PcControlSettings, ThemeChoice } from '../shared/ipc'
-import { defaultHotkey, validAccelerator } from '../shared/accelerator'
+import { storedHotkey } from '../shared/accelerator'
 
 const path = () => join(app.getPath('userData'), 'settings.json')
 
@@ -129,11 +129,11 @@ export function chooseHideDock(on: boolean): boolean {
   }
 }
 
-/** A global shortcut: the keys picked in Settings, null when it's turned off, its default for this system until either (defaultHotkey). */
+/** A global shortcut: the keys picked in Settings, null when it's turned off, its default for this system until either (storedHotkey). */
 export function hotkeyAccelerator(which: HotkeyName): string | null {
-  const stored = read()[which]
-  if (stored === false) return null
-  return validAccelerator(stored) ? stored : defaultHotkey(which, process.platform)
+  const settings = read()
+  const stored = { quickAsk: settings.quickAsk, liveCall: settings.liveCall, liveCallHere: settings.liveCallHere }
+  return storedHotkey(which, stored, process.platform)
 }
 
 export function chooseHotkeyAccelerator(which: HotkeyName, accelerator: string | null): boolean {
