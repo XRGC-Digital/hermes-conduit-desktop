@@ -314,6 +314,8 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
           const rows = parsePins(r)
           setOtherPins(current => ({ ...current, [other]: rows }))
         } catch (e) {
+          // Unread, it keeps what it read last, or lists none, so its rows' stars still answer.
+          setOtherPins(current => (other in current ? current : { ...current, [other]: [] }))
           console.warn(e)
         }
       }
@@ -559,7 +561,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
             className={`staged-remove${savedIds.has(item.id) ? ' on' : ''}`}
             aria-label={savedIds.has(item.id) ? t('Remove from Saved') : t('Save')}
             title={savedIds.has(item.id) ? t('Remove from Saved') : t('Save')}
-            disabled={busy === item.id || (item.storeProfile ? !(item.storeProfile in otherPins) : saved === null || (!Array.isArray(saved) && !savedIds.has(item.id)))}
+            disabled={busy === item.id || otherProfiles.some(p => !(p in otherPins)) || (!item.storeProfile && (saved === null || (!Array.isArray(saved) && !savedIds.has(item.id))))}
             onClick={() => void toggleSaved(item)}
           >
             <Icon name="star" />
@@ -610,8 +612,17 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
   const list = () => {
     if (tab === 'saved') {
       if (saved === null) return <div className="ws-note">{t('Loading…')}</div>
-      if (!Array.isArray(saved)) return <div className="ws-note error-text">{saved.error}</div>
+      // The profile's own saved set unread: its failure, above what the other stores keep.
+      const failed = Array.isArray(saved) ? null : <div className="ws-note error-text">{saved.error}</div>
       const shown = ownSaved.filter(item => matches(item, query))
+      if (failed && !ownSaved.length) return failed
+      if (failed)
+        return (
+          <>
+            {failed}
+            {grouped(shown, item => item.savedAt ?? item.at)}
+          </>
+        )
       if (!shown.length)
         return query.trim() ? (
           <div className="ws-note">{t('Nothing here matches.')}</div>
@@ -778,7 +789,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
                   {filterTitle(f)}
                 </button>
               ))}
-              {Array.isArray(saved) || saved === null ? (
+              {Array.isArray(saved) || saved === null || ownSaved.length ? (
                 <button className={tab === 'saved' ? 'on' : ''} aria-pressed={tab === 'saved'} onClick={() => setTab('saved')}>
                   {t('Saved')}
                   {ownSaved.length ? ` ${ownSaved.length}` : ''}

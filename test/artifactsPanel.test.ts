@@ -337,6 +337,55 @@ describe('the Artifacts page: pictures the phone shows (Eric, 2026-11-29)', () =
     act(() => root.unmount())
   })
 
+  it("saves a whole profile's row in that profile, and removes a pin from the store that holds it, whichever row showed it", async () => {
+    let atlasPins: unknown[] = [{ ...row('/here/shared.png', 1_000), pinned_at: 9_000 }]
+    http.mockImplementation(async (method: string, path: string) => {
+      if (path.startsWith('/api/fs/read-data-url')) return { dataUrl: 'data:image/png;base64,AAAA' }
+      if (path.includes('/artifacts/pins')) {
+        if (!path.includes('profile=atlas')) return method === 'GET' ? { ok: true, pins: [] } : { ok: true }
+        if (method === 'POST') {
+          atlasPins = [...atlasPins, { ...row('/atlas/plan.png', 3_000), pinned_at: 10_000 }]
+          return { ok: true }
+        }
+        if (method === 'DELETE') {
+          atlasPins = atlasPins.filter(p => !path.includes(encodeURIComponent((p as { path: string }).path)))
+          return { ok: true }
+        }
+        return { ok: true, pins: atlasPins }
+      }
+      if (path.includes('profile=atlas')) return { ok: true, items: [row('/atlas/plan.png', 3_000)], next_before: null }
+      return { ok: true, items: [row('/here/shared.png', 5_000)], next_before: null }
+    })
+    const { host, root } = await render({ otherStores: [{ profile: 'atlas', ids: [], label: 'Atlas' }] })
+    const rowNamed = (name: string) => [...host.querySelectorAll('.artifact-row')].find(r => r.querySelector('.artifact-name')?.textContent === name)!
+    // This profile's row, saved in Atlas: removed there.
+    act(() => rowNamed('shared.png').querySelector<HTMLButtonElement>('button[aria-label="Remove from Saved"]')!.click())
+    await settle()
+    expect(http.mock.calls.find(call => call[0] === 'DELETE')![1]).toContain('profile=atlas')
+    // Atlas's row: saved in Atlas.
+    act(() => rowNamed('plan.png').querySelector<HTMLButtonElement>('button[aria-label="Save"]')!.click())
+    await settle()
+    expect(http.mock.calls.find(call => call[0] === 'POST')![1]).toContain('profile=atlas')
+    act(() => root.unmount())
+  })
+
+  it("still offers Save when another store's saved set can't be read", async () => {
+    http.mockImplementation(async (_method: string, path: string) => {
+      if (path.startsWith('/api/fs/read-data-url')) return { dataUrl: 'data:image/png;base64,AAAA' }
+      if (path.includes('/artifacts/pins')) {
+        if (path.includes('profile=furina')) throw new Error('offline')
+        return { ok: true, pins: [] }
+      }
+      if (path.includes('profile=furina')) return { ok: true, items: [{ ...row('/furina/sky.png', 2_000), session_id: 'bc1' }], next_before: null }
+      return { ok: true, items: [row('/here/new.png', 5_000)], next_before: null }
+    })
+    const { host, root } = await render({ otherStores: [{ profile: 'furina', ids: ['bc1'], label: 'Furina' }] })
+    const stars = [...host.querySelectorAll<HTMLButtonElement>('button[aria-label="Save"]')]
+    expect(stars.length).toBe(2)
+    expect(stars.every(star => !star.disabled)).toBe(true)
+    act(() => root.unmount())
+  })
+
   it("draws another dashboard's picture, read through its kept connection", async () => {
     http.mockImplementation(async () => ({ ok: true, items: [], next_before: null }))
     ;(window as unknown as { conduit: unknown }).conduit = {
