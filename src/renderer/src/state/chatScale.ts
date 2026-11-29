@@ -157,6 +157,8 @@ export function drawChatScale(scale: number): void {
  * show staying on what it showed: a reader at the end stays there, one scrolled up keeps their row.
  */
 export function keepPlaces(change: () => void): void {
+  // A hidden pane's rows lay out anew too: once shown, a reader who was at the end goes back to it (settleOwed).
+  for (const el of scrollers) if (el.clientHeight === 0 && !owed.has(el)) owed.set(el, 1)
   const places = [...scrollers].map(el => placeOf(asScaleScroller(el)))
   change()
   // Reading the rows after the change lays them out anew, before the window paints.

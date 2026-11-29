@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { t } from '@shared/i18n'
 import { Select } from './Select'
-import { applyChatWidth, readChatWidth, type ChatWidth } from '../state/chatWidth'
+import { applyChatWidth, chatWidthFromStorage, readChatWidth, type ChatWidth } from '../state/chatWidth'
 
 /**
  * Settings › Chat width: how much of a wide window the chat takes, its cards,
@@ -9,6 +9,15 @@ import { applyChatWidth, readChatWidth, type ChatWidth } from '../state/chatWidt
  */
 export function ChatWidthSetting() {
   const [width, setWidth] = useState(readChatWidth)
+  // A chat in its own window changed it: the control follows, as Chat text size's slider does.
+  useEffect(() => {
+    const follow = (event: StorageEvent) => {
+      const next = chatWidthFromStorage(event)
+      if (next !== null) setWidth(next)
+    }
+    window.addEventListener('storage', follow)
+    return () => window.removeEventListener('storage', follow)
+  }, [])
   return (
     <>
       <dt data-setting="main.chatWidth">{t('Chat width')}</dt>
