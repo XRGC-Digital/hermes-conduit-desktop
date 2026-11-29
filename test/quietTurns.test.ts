@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keptQuiet, parseQuietTurn, quietTurnsPath, QUIET_RETRY_MS } from '../src/renderer/src/state/quietTurns'
+import { keptQuiet, parseQuietTurn, quietTurnsPath, QUIET_RETRY_MS, turnDecision } from '../src/renderer/src/state/quietTurns'
 
 const answers = (...bodies: unknown[]) => {
   const asked: string[] = []
@@ -65,5 +65,22 @@ describe('quiet turns', () => {
   it('asks each profile a chat might be under, and any quiet one holds it', async () => {
     const http = async (_m: 'GET' | 'PUT', path: string) => (path.includes('profile=work') ? turn(true, 1) : { turn: null })
     expect(await keptQuiet(http, ['s'], ['default', 'work'], null, Date.now, noWait)).toBe(true)
+  })
+
+  it('reads where the chat lives with the decision, for the notification\'s title', async () => {
+    const placed = { ok: true, turn: { session_id: 's', quiet: false, age_s: 1, place: '  Daily   digest ' } }
+    expect(parseQuietTurn(placed)).toEqual({ quiet: false, ageS: 1, place: 'Daily digest' })
+    expect(await turnDecision(answers(placed).http, ['s'], [undefined], Date.now() - 5_000, Date.now, noWait)).toEqual({
+      quiet: false,
+      place: 'Daily digest'
+    })
+    expect(await turnDecision(answers(turn(false, 1)).http, ['s'], [undefined], Date.now() - 5_000, Date.now, noWait)).toEqual({
+      quiet: false,
+      place: ''
+    })
+    expect(await turnDecision(answers(new Error('404')).http, ['s'], [undefined], null, Date.now, noWait)).toEqual({
+      quiet: false,
+      place: ''
+    })
   })
 })

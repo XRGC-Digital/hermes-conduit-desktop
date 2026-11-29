@@ -118,6 +118,23 @@ export function turnNotification(sessionId: string, payload: unknown, chat: Chat
   return { title, body: plainLine(shown) || t('Replied.'), tag }
 }
 
+/**
+ * A finished turn's notification titled with where its chat lives (`place`, read with the plugin's quiet
+ * decision: its scheduled job, the work a Bot Chat's answer is about, or its project), as the phone's push says
+ * it: "Conduit · Fix the login bug"; the place alone for a chat with no title yet (a scheduled job's run), the
+ * place and the bot for a Bot Chat ("W3 · Fix the export · Cortana"), and the chat's title alone when it
+ * already starts with the place.
+ */
+export function placedNotification(spec: NotificationSpec, place: string, chat: ChatRef | undefined): NotificationSpec {
+  const where = place.trim()
+  if (!where) return spec
+  const title = untitledAsNone(chat?.title)
+  const bot = chat?.bot || 'Hermes'
+  if (!title) return { ...spec, title: where }
+  if (title.toLowerCase() === bot.toLowerCase()) return { ...spec, title: `${where} · ${bot}` }
+  return title.toLowerCase().startsWith(where.toLowerCase()) ? spec : { ...spec, title: `${where} · ${title}` }
+}
+
 /** What a finished turn's notification reads besides its event: the reply it streamed last, and when it started. */
 export interface TurnEnd {
   streamed: string

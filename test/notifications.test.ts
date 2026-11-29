@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPanePick, keepChatRef, notificationTitleFor, type ChatRef, plainLine, requestNotification, turnNotification, TurnReplies, untitledAsNone } from '../src/renderer/src/state/notifications'
+import { isPanePick, keepChatRef, notificationTitleFor, type ChatRef, placedNotification, plainLine, requestNotification, turnNotification, TurnReplies, untitledAsNone } from '../src/renderer/src/state/notifications'
 
 describe('notifications', () => {
   it("keeps a chat's ref under the bot it opened in, not the next pick's", () => {
@@ -153,5 +153,15 @@ describe('notifications', () => {
 
   it('cuts a long line', () => {
     expect(plainLine('a'.repeat(300), 10)).toBe(`${'a'.repeat(9)}…`)
+  })
+
+  it('titles a finished turn with where its chat lives, as the phone does', () => {
+    const spec = { title: 'x', body: 'Done.', tag: 'turn-s' }
+    const ref = (title?: string): ChatRef => ({ title, bot: 'Cortana' }) as ChatRef
+    expect(placedNotification(spec, 'Conduit', ref('Fix the login bug')).title).toBe('Conduit · Fix the login bug')
+    expect(placedNotification(spec, 'Daily digest', ref(undefined)).title).toBe('Daily digest')
+    expect(placedNotification(spec, 'Daily digest', ref('Daily digest · Nov 29 08:00'))).toBe(spec)
+    expect(placedNotification(spec, 'W3 · Fix the export', ref('Cortana')).title).toBe('W3 · Fix the export · Cortana')
+    expect(placedNotification(spec, '', ref('Trip'))).toBe(spec)
   })
 })

@@ -117,13 +117,14 @@ import {
   notificationsEnabled,
   requestNotification,
   setNotificationsEnabled,
+  placedNotification,
   turnNotification,
   TurnReplies,
   type ChatRef,
   type NotificationSpec
 } from './state/notifications'
 import { cleanTitle } from './state/text'
-import { keptQuiet } from './state/quietTurns'
+import { turnDecision } from './state/quietTurns'
 import { askerLine } from './state/presented'
 import type { StagedAttachment } from './state/attachments'
 import type { QuoteRequest } from './state/quote'
@@ -2606,9 +2607,10 @@ function Shell({
         const profiles = target.profileUnknown ? muteProfilesRef.current : [target.profile]
         void Promise.all([
           turnNotifies(muteHttp, chatMuteRef.current, target, muteProfilesRef.current, turnMuteReadsRef.current),
-          keptQuiet(muteHttp, ids, profiles, end?.startedAt ?? null)
-        ]).then(([notifies, quiet]) => {
-          if (notifies && !quiet) void notify(spec, sid)
+          turnDecision(muteHttp, ids, profiles, end?.startedAt ?? null)
+        ]).then(([notifies, decision]) => {
+          // Titled with where the chat lives, as the phone's push is (plugin 0.211+).
+          if (notifies && !decision.quiet) void notify(placedNotification(spec, decision.place, chats.current.get(sid)), sid)
         })
       }),
     [notify]

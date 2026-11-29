@@ -22,9 +22,9 @@ import { mentionCandidates, withMentionNote, withoutMentionNote } from '../state
 import { clearExpired } from '../state/expiredQuestions'
 import { isResetCommand, looksLikeSlashCommand } from '../state/slash'
 import { cleanTitle } from '../state/text'
-import { notificationsEnabled, requestNotification, turnNotification, TurnReplies, type NotificationSpec } from '../state/notifications'
+import { notificationsEnabled, placedNotification, requestNotification, turnNotification, TurnReplies, type NotificationSpec } from '../state/notifications'
 import { readMuted } from '../state/chatMute'
-import { keptQuiet } from '../state/quietTurns'
+import { turnDecision } from '../state/quietTurns'
 import { gateway } from '../gateway'
 
 import type { StagedAttachment } from '../state/attachments'
@@ -543,8 +543,8 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
         else
           void Promise.all([
             readMuted(muteHttp, { id: ref.storedId, title: ref.title ?? '', pinned: false, profile: ref.profile ?? undefined }),
-            keptQuiet(muteHttp, [ref.storedId], [ref.profile ?? undefined], end.startedAt)
-          ]).then(([muted, quiet]) => muted || quiet || void notify(spec))
+            turnDecision(muteHttp, [ref.storedId], [ref.profile ?? undefined], end.startedAt)
+          ]).then(([muted, decision]) => muted || decision.quiet || void notify(placedNotification(spec, decision.place, ref)))
       }),
     [notify]
   )
