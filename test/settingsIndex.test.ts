@@ -240,6 +240,18 @@ describe('revealSetting', () => {
     expect(document.activeElement?.id).toBe('classic')
   })
 
+  it("takes the setting when Hermes' answer brings it after its fallback was landed on", async () => {
+    vi.useFakeTimers()
+    const pane = page('<h1>Chat</h1><div data-setting="chat.suggest"><input id="suggest"></div>')
+    revealSetting(pane, ['chat.suggestCount', 'chat.suggest'])
+    vi.advanceTimersByTime(400)
+    expect(document.activeElement?.id).toBe('suggest')
+    pane.insertAdjacentHTML('beforeend', '<div data-setting="chat.suggestCount"><input id="count"></div>')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(document.activeElement?.id).toBe('count')
+    expect(pane.querySelector('[data-setting="chat.suggest"]')!.classList.contains('setting-found')).toBe(false)
+  })
+
   it('opens a found tab', () => {
     const pane = page('<h1>Capabilities</h1><button role="tab" aria-selected="false" data-setting="capabilities.tools">Tools</button>')
     const tab = pane.querySelector('button')!
@@ -286,6 +298,7 @@ describe('Settings search field and results', () => {
               field,
               list,
               onOpen,
+              onClear: () => setQuery(''),
               unavailable: (entry: IndexedSetting) => (entry.needs === 'connected' ? 'Not connected to Hermes.' : null)
             })
           : null
@@ -333,5 +346,14 @@ describe('Settings search field and results', () => {
     press(input, 'Escape')
     expect(input.value).toBe('')
     expect(host.querySelector('#settings-search-results')).toBeNull()
+  })
+
+  it('clears with Escape from the list too, back in the field', async () => {
+    const { host, input, type, press } = await draw(() => undefined)
+    type('talk')
+    press(input, 'ArrowDown')
+    press(host.querySelector('#settings-search-results button')!, 'Escape')
+    expect(input.value).toBe('')
+    expect(document.activeElement).toBe(input)
   })
 })

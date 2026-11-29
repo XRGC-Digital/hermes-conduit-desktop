@@ -4075,16 +4075,23 @@ function Settings({
   const results = useMemo(() => {
     if (!searching) return []
     const offered = settingsIndex().filter(entry =>
-      entry.page === 'main' ? homeRows.has(entry.id) : entry.needs === 'links' ? linksServed : entry.needs === 'host' ? Boolean(status.url) : true
+      entry.page === 'main' ? homeRows.has(entry.id) : entry.needs === 'links' ? linksServed && Boolean(status.url) : entry.needs === 'host' ? Boolean(status.url) : true
     )
     return searchSettings(offered, query)
   }, [searching, query, homeRows, linksServed, status.url])
-  const unavailable = (entry: IndexedSetting) => (entry.needs === 'connected' && status.phase !== 'open' ? t('Not connected to Hermes.') : null)
+  // Multiplayer's home link is off while disconnected, so its results are too.
+  const unavailable = (entry: IndexedSetting) =>
+    (entry.needs === 'connected' || entry.needs === 'links') && status.phase !== 'open' ? t('Not connected to Hermes.') : null
   const openFound = (entry: IndexedSetting) => {
-    opened.current = entry.id
-    // A row on Settings home: the search makes way for it.
-    if (entry.page === 'main') setQuery('')
-    else setPage(entry.page)
+    // A row on Settings home: the search makes way for it, and there's no
+    // result to come back to.
+    if (entry.page === 'main') {
+      opened.current = null
+      setQuery('')
+    } else {
+      opened.current = entry.id
+      setPage(entry.page)
+    }
     setFound({ ids: entry.id.startsWith('page.') ? [] : [entry.id, ...(entry.fallback ? [entry.fallback] : [])], n: Date.now() })
   }
   useEffect(() => {
@@ -4095,6 +4102,8 @@ function Settings({
   const [searchAsked, setSearchAsked] = useState(0)
   useEffect(() => {
     const ask = () => {
+      // A new search: the field keeps focus, not the result last opened.
+      opened.current = null
       setPage('main')
       setSearchAsked(n => n + 1)
     }
@@ -4361,11 +4370,12 @@ function Settings({
         onQuery={setQuery}
         field={searchField}
         onFirst={open => {
-          if (open && results[0] && !unavailable(results[0])) openFound(results[0])
+          const first = results.find(entry => !unavailable(entry))
+          if (open && first) openFound(first)
           else if (!open) resultList.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
         }}
       />
-      {searching ? <SettingsSearchResults results={results} query={query} unavailable={unavailable} onOpen={openFound} field={searchField} list={resultList} /> : null}
+      {searching ? <SettingsSearchResults results={results} query={query} unavailable={unavailable} onOpen={openFound} onClear={() => setQuery('')} field={searchField} list={resultList} /> : null}
       {/* Kept drawn while searching, so its rows keep their state and the search knows which are here. */}
       <div className="settings-home" hidden={searching}>
         <SettingsProfileCard tiles={profileTiles} profile={profile} badgeFor={tileBadge} onPick={onPickProfile} onEditProfile={onEditProfile} />

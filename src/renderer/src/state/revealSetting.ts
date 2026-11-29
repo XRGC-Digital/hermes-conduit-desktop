@@ -56,15 +56,19 @@ function land(row: HTMLElement): () => void {
  * Lands on the first of `ids` drawn in `pane`: the setting, else where it
  * falls back to. The setting is taken as soon as it's drawn; a fallback once
  * the page has stopped drawing for a moment (its rows have arrived, and the
- * setting isn't among them: another voice mode's, a switch that's off). With
- * nothing drawn after a few seconds, or no setting asked for (a page found
- * by its name), the page's title takes focus. Returns a
- * stop, for a page left before then.
+ * setting isn't among them: another voice mode's, a switch that's off). A
+ * page that draws in two goes (its own rows, then Hermes' answer) can bring
+ * the setting after its fallback was taken: within the first few seconds
+ * it's landed on then. With nothing drawn after a few seconds, or no setting
+ * asked for (a page found by its name), the page's title takes focus.
+ * Returns a stop, for a page left before then.
  */
 export function revealSetting(pane: HTMLElement, ids: readonly string[]): () => void {
   let undo: (() => void) | null = null
   let done = false
   let settle = 0
+  /** Landed on a fallback: the setting itself is still taken if it comes. */
+  let onFallback = false
   const stop = () => {
     done = true
     observer.disconnect()
@@ -72,7 +76,12 @@ export function revealSetting(pane: HTMLElement, ids: readonly string[]): () => 
     window.clearTimeout(timeout)
   }
   const finish = (row: HTMLElement | null) => {
-    stop()
+    onFallback = Boolean(row) && ids.length > 0 && row !== anchor(pane, ids[0]!)
+    if (onFallback) {
+      // Keep watching for the setting until the wait is up.
+      done = true
+      window.clearTimeout(settle)
+    } else stop()
     if (row) undo = land(row)
     else {
       const title = pane.querySelector<HTMLElement>('h1')
@@ -83,6 +92,15 @@ export function revealSetting(pane: HTMLElement, ids: readonly string[]): () => 
   }
   const drawn = () => ids.map(id => anchor(pane, id)).find(Boolean) ?? null
   const look = () => {
+    if (onFallback) {
+      const row = anchor(pane, ids[0]!)
+      if (!row) return
+      onFallback = false
+      stop()
+      undo?.()
+      undo = land(row)
+      return
+    }
     if (done) return
     // A page of its own: its title.
     if (!ids.length) return finish(null)
@@ -96,7 +114,17 @@ export function revealSetting(pane: HTMLElement, ids: readonly string[]): () => 
   }
   const observer = new MutationObserver(look)
   observer.observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-setting'] })
-  const timeout = window.setTimeout(() => !done && finish(drawn()), WAIT_MS)
+  const timeout = window.setTimeout(() => {
+    if (onFallback) {
+      onFallback = false
+      stop()
+    } else if (!done) {
+      finish(drawn())
+      // The wait is up: no later setting to watch for.
+      onFallback = false
+      stop()
+    }
+  }, WAIT_MS)
   look()
   return () => {
     stop()

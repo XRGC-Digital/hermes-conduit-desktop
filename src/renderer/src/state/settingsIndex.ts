@@ -293,7 +293,8 @@ export const folded = (text: string) =>
 
 /** Where an entry is, for its result: the page, then the heading or mode it's under. */
 export function settingPlace(entry: IndexedSetting): string[] {
-  const place = entry.page === 'main' ? [t('Settings')] : [SETTINGS_PAGES[entry.page].title()]
+  // A page found by its name is a row on Settings home.
+  const place = entry.page === 'main' || entry.id.startsWith('page.') ? [t('Settings')] : [SETTINGS_PAGES[entry.page].title()]
   if (entry.section && entry.section !== place[0] && entry.section !== entry.label) place.push(entry.section)
   return place
 }

@@ -54,13 +54,15 @@ export function SettingsSearchField({
 /**
  * What a Settings search found: each setting with where it is, a button
  * that opens its page on it. Up and Down walk the list, Up from the first
- * goes back to the field. The count is read out as it changes.
+ * goes back to the field, Escape clears the search there. The count is read
+ * out as it changes.
  */
 export function SettingsSearchResults({
   results,
   query,
   unavailable,
   onOpen,
+  onClear,
   field,
   list
 }: {
@@ -69,10 +71,18 @@ export function SettingsSearchResults({
   /** Why a result can't be opened now (its page needs Hermes), or null. */
   unavailable: (entry: IndexedSetting) => string | null
   onOpen: (entry: IndexedSetting) => void
+  onClear: () => void
   field: RefObject<HTMLInputElement | null>
   list: RefObject<HTMLUListElement | null>
 }) {
   const keyDown = (e: KeyboardEvent<HTMLUListElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      onClear()
+      field.current?.focus()
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
