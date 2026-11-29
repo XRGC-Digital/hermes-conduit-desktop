@@ -1,13 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { countsAsGpuFailure, GPU_LOOP_WINDOW_MS, gpuFailuresWith, gpuInLoop, graphicsState, storedGraphicsChoice } from '../src/shared/graphics'
+import { countsAsGpuFailure, GPU_LOOP_WINDOW_MS, GpuLoopWatch, gpuFailuresWith, gpuInLoop, graphicsState, storedGraphicsChoice } from '../src/shared/graphics'
 
 describe('graphics acceleration (desktop#816)', () => {
-  it('counts a GPU process that crashed or failed to launch, not a clean exit, a quit or another process', () => {
-    expect(countsAsGpuFailure({ type: 'GPU', reason: 'crashed' }, false)).toBe(true)
-    expect(countsAsGpuFailure({ type: 'GPU', reason: 'launch-failed' }, false)).toBe(true)
-    expect(countsAsGpuFailure({ type: 'GPU', reason: 'clean-exit' }, false)).toBe(false)
-    expect(countsAsGpuFailure({ type: 'GPU', reason: 'crashed' }, true)).toBe(false)
-    expect(countsAsGpuFailure({ type: 'Utility', reason: 'crashed' }, false)).toBe(false)
+  it('counts a GPU process that crashed or failed to launch, not a clean exit, a quit, a SIGTERM or another process', () => {
+    expect(countsAsGpuFailure({ type: 'GPU', reason: 'crashed', exitCode: 139 }, false)).toBe(true)
+    expect(countsAsGpuFailure({ type: 'GPU', reason: 'launch-failed', exitCode: 1002 }, false)).toBe(true)
+    expect(countsAsGpuFailure({ type: 'GPU', reason: 'killed', exitCode: 9 }, false)).toBe(true)
+    expect(countsAsGpuFailure({ type: 'GPU', reason: 'killed', exitCode: 15 }, false)).toBe(false)
+    expect(countsAsGpuFailure({ type: 'GPU', reason: 'clean-exit', exitCode: 0 }, false)).toBe(false)
+    expect(countsAsGpuFailure({ type: 'GPU', reason: 'crashed', exitCode: 139 }, true)).toBe(false)
+    expect(countsAsGpuFailure({ type: 'Utility', reason: 'crashed', exitCode: 139 }, false)).toBe(false)
+  })
+
+  const crash = { type: 'GPU', reason: 'crashed', exitCode: 139 }
+
+  it('turns acceleration off on the third failure in a minute, restarting only on Linux, once', () => {
+    let saves = 0
+    const linux = new GpuLoopWatch('linux', () => (saves++, true))
+    expect(linux.processGone(crash, false, 0)).toBe('nothing')
+    expect(linux.processGone(crash, false, 1000)).toBe('nothing')
+    expect(linux.processGone(crash, false, 2000)).toBe('restart')
+    expect(linux.processGone(crash, false, 3000)).toBe('nothing')
+    expect(saves).toBe(1)
+
+    const windows = new GpuLoopWatch('win32', () => true)
+    for (const at of [0, 1000]) windows.processGone(crash, false, at)
+    expect(windows.processGone(crash, false, 2000)).toBe('turned-off')
+  })
+
+  it('does not restart when the choice could not be saved, nor count a quit or a clean exit', () => {
+    const unsaved = new GpuLoopWatch('linux', () => false)
+    for (const at of [0, 1000]) unsaved.processGone(crash, false, at)
+    expect(unsaved.processGone(crash, false, 2000)).toBe('nothing')
+
+    const quitting = new GpuLoopWatch('linux', () => true)
+    for (const at of [0, 1000, 2000]) expect(quitting.processGone(crash, true, at)).toBe('nothing')
+    for (const at of [3000, 4000, 5000]) expect(quitting.processGone({ type: 'GPU', reason: 'clean-exit', exitCode: 0 }, false, at)).toBe('nothing')
   })
 
   it('finds a loop in three failures within a minute, not in failures spread out', () => {

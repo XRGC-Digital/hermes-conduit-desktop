@@ -1458,6 +1458,7 @@ if (!app.requestSingleInstanceLock()) {
   registerPageScheme(FILE_SCHEME_PRIVILEGES, HOST_PAGE_PRIVILEGES)
   // Before ready, as Chromium needs: acceleration off draws the window in software from the start (desktop#816).
   applyGraphicsChoice()
+  watchGraphics(() => send(IPC.graphicsChanged, null))
   // A root installed on this computer covers the dashboard's calls and sockets, as on the phone.
   trustSystemRoots()
   void app.whenReady().then(() => {
@@ -1472,7 +1473,6 @@ if (!app.requestSingleInstanceLock()) {
     app.on('web-contents-created', (_event, contents) => watchEditMenu(contents))
     registerIpc()
     watchDeviceReports(() => send(IPC.deviceReportsChanged, null))
-    watchGraphics(() => send(IPC.graphicsChanged, null))
     createWindow()
     applyAppIcon(appIconChoice())
     tray.create(appIconChoice())

@@ -6,7 +6,7 @@
  * on its own and the choice applies from the next launch.
  */
 import { app } from 'electron'
-import { countsAsGpuFailure, gpuFailuresWith, gpuInLoop, graphicsState, type GraphicsState } from '../shared/graphics'
+import { GpuLoopWatch, graphicsState, type GraphicsState } from '../shared/graphics'
 import { chooseGraphics, graphicsChoice } from './settings'
 
 let runningAccelerated = true
@@ -33,22 +33,23 @@ export function restartApp() {
   setTimeout(() => app.exit(0), 3000).unref()
 }
 
-/** Watches the GPU process; `onChange` hears when Conduit turned acceleration off. */
+/**
+ * Watches the GPU process from before `ready`, so a loop at startup counts
+ * too; `onChange` hears when Conduit turned acceleration off.
+ */
 export function watchGraphics(onChange: () => void) {
   let quitting = false
-  let failures: number[] = []
-  let handled = false
+  const watch = new GpuLoopWatch(process.platform, () => chooseGraphics('auto-off'))
   app.on('before-quit', () => {
     quitting = true
   })
   app.on('child-process-gone', (_event, details) => {
-    if (handled || !runningAccelerated || !countsAsGpuFailure(details, quitting)) return
-    failures = gpuFailuresWith(failures, Date.now())
-    if (!gpuInLoop(failures)) return
-    handled = true
-    // Saved first: if Chromium ends the app before the restart, the next launch still draws in software.
-    chooseGraphics('auto-off')
+    if (!runningAccelerated) return
+    const next = watch.processGone(details, quitting, Date.now())
+    if (next === 'nothing') return
+    // This launch draws in software from here: Chromium's fallback, or the restart.
+    runningAccelerated = false
     onChange()
-    if (process.platform === 'linux') restartApp()
+    if (next === 'restart') restartApp()
   })
 }

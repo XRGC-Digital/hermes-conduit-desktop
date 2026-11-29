@@ -27,9 +27,14 @@ export function storedGraphicsChoice(stored: unknown): GraphicsChoice {
   return stored === 'off' || stored === 'auto-off' ? stored : 'on'
 }
 
-/** A GPU process that ended other than at a quit or cleanly: a crash or a launch that failed. */
-export function countsAsGpuFailure(end: { type: string; reason: string }, quitting: boolean): boolean {
-  return end.type === 'GPU' && !quitting && end.reason !== 'clean-exit'
+/**
+ * A GPU process that ended other than at a quit or cleanly: a crash or a
+ * launch that failed. Not one stopped with SIGTERM (exit 15), which the
+ * system or the user sends, as the crash reports leave out too.
+ */
+export function countsAsGpuFailure(end: { type: string; reason: string; exitCode: number }, quitting: boolean): boolean {
+  if (end.type !== 'GPU' || quitting || end.reason === 'clean-exit') return false
+  return !(end.reason === 'killed' && end.exitCode === 15)
 }
 
 /** The failures kept for the loop check: those inside the window, `now` added. */
@@ -39,6 +44,32 @@ export function gpuFailuresWith(failures: readonly number[], now: number): numbe
 
 export function gpuInLoop(failures: readonly number[]): boolean {
   return failures.length >= GPU_LOOP_COUNT
+}
+
+/**
+ * What a GPU process ending leads to, once a launch: nothing; acceleration
+ * turned off, this launch already drawing in software (Chromium's own
+ * fallback on Windows and the Mac); or, on Linux, where Chromium would end
+ * the app, a restart into software. Nothing either when the choice couldn't
+ * be saved, so a restart can't come back to the same loop over and over.
+ */
+export class GpuLoopWatch {
+  private failures: number[] = []
+  private handled = false
+
+  constructor(
+    private readonly platform: string,
+    private readonly saveOff: () => boolean
+  ) {}
+
+  processGone(end: { type: string; reason: string; exitCode: number }, quitting: boolean, now: number): 'nothing' | 'turned-off' | 'restart' {
+    if (this.handled || !countsAsGpuFailure(end, quitting)) return 'nothing'
+    this.failures = gpuFailuresWith(this.failures, now)
+    if (!gpuInLoop(this.failures)) return 'nothing'
+    this.handled = true
+    if (!this.saveOff()) return 'nothing'
+    return this.platform === 'linux' ? 'restart' : 'turned-off'
+  }
 }
 
 export function graphicsState(choice: GraphicsChoice, runningAccelerated: boolean): GraphicsState {
