@@ -442,7 +442,9 @@ export function ChatList({
     const chosenSources = new Set(active.filter(isSourceKey).map(k => k.slice(7)))
     const sourceHides = (r: ChatRow, host: string) => {
       const kind = r.sourceKind ?? 'chat'
-      return hidesSource(kind, r.pinned, listsWaits && waitingIds.has(r.id), chosenSources.has(kind), readSources(host, r.profile || 'default'))
+      // Voice lists a chat a call was kept with whatever its source.
+      const chosen = chosenSources.has(kind) || (chosenSources.has('voice') && !!r.hasVoiceCalls)
+      return hidesSource(kind, r.pinned, listsWaits && waitingIds.has(r.id), chosen, readSources(host, r.profile || 'default'))
     }
     const sourced = q
       ? selected
@@ -610,7 +612,7 @@ export function ChatList({
     ...(hiddenProjects.has(NO_PROJECT) ? [homeTitle ? t('{name} hidden', { name: homeTitle }) : t('Chats outside projects hidden')] : []),
     ...(hiddenOthers ? [hiddenOthers === 1 ? t('1 project hidden') : t('{count} projects hidden', { count: hiddenOthers })] : []),
     ...(hiddenSources.size === 1
-      ? [t('{name} hidden', { name: sourceName([...hiddenSources][0]) })]
+      ? [t('{source} chats hidden', { source: sourceName([...hiddenSources][0]) })]
       : hiddenSources.size
         ? [t('{count} sources hidden', { count: hiddenSources.size })]
         : [])
@@ -902,8 +904,12 @@ export function ChatList({
         ))}
         {rows && sections.length === 0 && !query.trim() && !error && !(explained && emptyFilter === null) ? (
           <div className="empty">
-            {hidesEverything && hiddenProjects.size
+            {hidesEverything && hiddenProjects.size && hiddenSources.size
+              ? t('The chats here are hidden in Filter > Projects and Filter > Sources > Show in Chats. Tick them again to show them.')
+              : hidesEverything && hiddenProjects.size
               ? t('The chats here are hidden in Filter > Projects. Tick them again to show them.')
+              : hidesEverything && !profile
+              ? t("The chats here are hidden in their profile's Filter > Sources > Show in Chats. Pick the profile to tick them again.")
               : hidesEverything
               ? t('The chats here are hidden in Filter > Sources > Show in Chats. Tick them again to show them.')
               : emptyFilter === 'starred'
