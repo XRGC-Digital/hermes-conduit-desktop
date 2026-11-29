@@ -127,7 +127,12 @@ export function BackgroundWorkDock({ agents, running, chatKey, steer, stop, tail
           <Icon name="chevron" />
         </button>
         {line.settled ? (
-          <button className="staged-remove" aria-label={t('Hide')} title={t('Hide')} onClick={() => setHidden(true)}>
+          <button className="staged-remove" aria-label={t('Hide')} title={t('Hide')} onClick={() => {
+              // It comes back collapsed, with no task panel, when new work starts.
+              setHidden(true)
+              setOpen(false)
+              setShownKey(null)
+            }}>
             <Icon name="close" />
           </button>
         ) : null}
