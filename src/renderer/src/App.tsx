@@ -910,9 +910,16 @@ function Shell({
   const callData = callTarget ? (callTargetSelected ? mainCallData : bridgeCall ?? emptyCallData) : mainCallData
   // The call's sends while its chat is off screen keep what the composer's add: a tagged bot's note, and a bot
   // chat's refusal to reset with attachments. Slash commands still go as text there (a follow-up).
-  const offScreenCallSend = (text: string, attachments: StagedAttachment[], options: { takeOver?: boolean; spoken?: boolean }) => {
-    if (callTarget?.botChat && attachments.length && isResetCommand(text)) return Promise.resolve(false)
-    return callData.send(withMentionNote(text, roster.bots, callTarget?.profile ?? 'default'), attachments, options)
+  const offScreenCallSend = async (text: string, attachments: StagedAttachment[], options: { takeOver?: boolean; spoken?: boolean }) => {
+    if (callTarget?.botChat && attachments.length && isResetCommand(text)) {
+      void tell(t('This bot chat never resets. Remove the attachments to compact it instead.'))
+      return false
+    }
+    const liveId = callData.liveId
+    const sent = await callData.send(withMentionNote(text, roster.bots, callTarget?.profile ?? 'default'), attachments, options)
+    // The message answers the questions Hermes stopped waiting for in the call's chat, as a send on screen does.
+    if (sent !== false) clearExpired(liveId)
+    return sent
   }
   // Which view holds the call's chat: a handoff between them isn't a turn ending.
   const callSource = callTarget ? (callTargetSelected ? 'main' : bridgeCall ? 'bridge' : 'empty') : 'none'
@@ -953,7 +960,8 @@ function Shell({
     profile: selected.profile,
     title: selected.title ?? chat.title,
     host: status.url ?? '',
-    botChat: selected.botChat === true,
+    // A bot's one chat opened by its id alone is one too, as the composer's send treats it.
+    botChat: selected.botChat === true || !!openBotChat,
     ...(selected.id ? {} : { draft: selected.draft })
   })
   /** Starts a call in the chat on screen, keeping that chat as the call's own. */
