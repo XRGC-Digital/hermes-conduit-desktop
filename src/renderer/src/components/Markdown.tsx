@@ -192,14 +192,20 @@ function ChatLink({ href, icons, children }: { href: string; icons: boolean; chi
 const InLink = createContext<false | 'picture' | 'icon'>(false)
 
 /** A hast node, as react-markdown hands it to a component. */
-type HastNode = { type: string; tagName?: string; value?: string; children?: HastNode[] }
+type HastNode = { type: string; tagName?: string; value?: string; properties?: { src?: unknown }; children?: HastNode[] }
 
-/** Whether a link holds a picture and words beside it, `[![T3](…/favicon.png) Open in T3](…)`. */
+/**
+ * Whether a link holds a picture that draws and words beside it, `[![T3](…/favicon.png) Open in T3](…)`.
+ * A picture whose address is refused draws nothing, so the link keeps its site's icon.
+ */
 export function pictureBesideWords(node?: HastNode): boolean {
   let pictures = 0
   let words = ''
   const walk = (n: HastNode) => {
-    if (n.type === 'element' && n.tagName === 'img') pictures++
+    const src = n.properties?.src
+    if (n.type === 'element' && n.tagName === 'img') {
+      if (typeof src === 'string' && src && urlTransform(src)) pictures++
+    }
     else if (n.type === 'text') words += n.value ?? ''
     n.children?.forEach(walk)
   }
@@ -209,17 +215,19 @@ export function pictureBesideWords(node?: HastNode): boolean {
 
 /** A picture beside a link's words: in the line at the text's height, its alt text if it won't load. */
 function LinkIcon({ src, name, title }: { src: string; name: string; title?: string }) {
-  const [failed, setFailed] = useState(false)
-  if (failed) return <>{name}</>
+  // The address that failed, so a new address at the same place gets its own try.
+  const [failed, setFailed] = useState<string | null>(null)
+  if (failed === src) return <>{name}</>
   return (
     <img
       className="link-icon"
       src={src}
       alt={name}
       title={title || name}
+      loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setFailed(src)}
     />
   )
 }
