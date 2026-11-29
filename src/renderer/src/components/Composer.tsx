@@ -1005,7 +1005,6 @@ export function Composer({
   )
 }
 
-/** The window's fullness as a small ring, amber, then orange past 80%. */
 /**
  * Hermes' live/cold pill (hermes-agent#161103): live, with the time left, while the next message would reuse the
  * cached prompt; cold once it wouldn't. Absent while the window is unknown.
@@ -1022,6 +1021,7 @@ export function PromptCacheChip({ warmUntil }: { warmUntil?: number }) {
   )
 }
 
+/** The window's fullness as a small ring, amber, then orange past 80%. */
 export function ContextRing({ percent, size = 14 }: { percent: number; size?: number }) {
   const radius = (size - 3) / 2
   const length = 2 * Math.PI * radius

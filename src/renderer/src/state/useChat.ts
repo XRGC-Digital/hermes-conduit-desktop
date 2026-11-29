@@ -860,7 +860,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       }
       const { result, rows } = open
       liveId.current = result.session_id
-      setChat(c => ({ ...c, liveId: result.session_id, profile, title: result.info?.title ?? c.title }))
+      const cache = promptCacheReading({ usage: (result.info as { usage?: unknown } | undefined)?.usage })
+      setChat(c => ({ ...c, liveId: result.session_id, profile, title: result.info?.title ?? c.title, cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
       setError(null)
       // The details the rows on screen already had come along, so only new ones are read.
       let state = withKeptDetails(resumedTranscript(result, rows, open.tooLong), transcriptRef.current)
@@ -1191,7 +1192,9 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           liveId.current = result.session_id
           sid = result.session_id
           params.session_id = result.session_id
-          setChat(c => ({ ...c, liveId: result.session_id, profile, storedId: result.stored_session_id ?? c.storedId }))
+          // The reaped runtime's cache went with it: the new one's resume says what's warm now.
+          const cache = promptCacheReading({ usage: (result.info as { usage?: unknown } | undefined)?.usage })
+          setChat(c => ({ ...c, liveId: result.session_id, profile, storedId: result.stored_session_id ?? c.storedId, cacheWarmUntil: applyPromptCache(c.cacheWarmUntil, cache) }))
           return true
         }
         try {
