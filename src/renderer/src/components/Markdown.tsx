@@ -1,5 +1,5 @@
 import { createContext, isValidElement, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import { looksLikePath } from '../state/workspace'
@@ -17,7 +17,9 @@ import { t } from '@shared/i18n'
 
 // A single newline is a line break, as replies are written for chat, not for a page.
 // The few tags that read as text draw (htmlInReplies); any other HTML stays text.
-const plugins = [remarkGfm, remarkBreaks, remarkDesktopCards, remarkHtmlTags]
+// Only ~~two tildes~~ strike text: a lone ~ is a range or "about" (10~20분, ~¥500), as in
+// Hermes Desktop and on the phone (issue 825).
+const plugins: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }], remarkBreaks, remarkDesktopCards, remarkHtmlTags]
 
 /** Opens a file path a reply names in inline code, in the Folder, and its right-click menu; null where there's no folder. */
 export const FileLinks = createContext<FileLinkActions | null>(null)
