@@ -116,6 +116,7 @@ function drawnSettings(): IndexedSetting[] {
     { id: 'main.gateway', label: t('Gateway'), page: 'main', section: connection },
     // Settings home: App.
     { id: 'main.textSize', label: t('Chat text size'), page: 'main', section: app },
+    { id: 'main.chatWidth', label: t('Chat width'), page: 'main', section: app, terms: [t('Comfortable'), t('Wide'), t('Full width')] },
     { id: 'main.attachments', label: t('Attachments'), page: 'main', section: app, terms: [t('Maximum file size')] },
     {
       id: 'main.notifications',

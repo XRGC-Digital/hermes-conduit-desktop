@@ -1,4 +1,5 @@
 import { drawChatScale } from '../state/chatScale'
+import { followChatWidth } from '../state/chatWidth'
 import { applyScale, nextScale, readScale, scaleFromStorage, scaleStep, shortcutFor, wheelSteps } from '../state/shortcuts'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { t } from '@shared/i18n'
@@ -104,6 +105,8 @@ export function ChatWindow({ chat: request }: { chat: ChatWindowRequest }) {
   const [status, setStatus] = useState<ConnectionStatus | null>(null)
   // The chat's text size, the one setting every window shares: its keys work here too, and a change made
   // in another window shows here (desktop#449).
+  // The chat's width, shared the same way (Settings › Chat width).
+  useEffect(() => followChatWidth(), [])
   useEffect(() => {
     let scale = readScale()
     drawChatScale(scale)
