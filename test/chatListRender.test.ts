@@ -188,6 +188,23 @@ describe('the chat list draws', () => {
       const all = render({ profile: null })
       expect(all).toContain('Writer telegram')
       expect(all).not.toContain('Telegram thread')
+      // A one-profile dashboard lists All, and offers that profile's choice there.
+      const one = renderToStaticMarkup(
+        createElement(ChatList as never, {
+          rows: rows.filter(r => r.profile === 'coder'),
+          bots: [{ name: 'coder', title: 'Coder', hasAvatar: false }],
+          error: null,
+          selectedId: null,
+          runningIds: new Set(),
+          onSelect: () => {},
+          onNewChat: () => {},
+          profile: null,
+          searchScope: 'https://host',
+          marks: { stars: [], seen: {}, baseline: now + 1, unread: [] }
+        } as never)
+      )
+      expect(one).not.toContain('Telegram thread')
+      expect(one).toContain('2 sources hidden')
       // Telegram's own filter still lists its chats.
       localStorage.setItem('conduit.chatFilters', JSON.stringify(['source:telegram']))
       expect(render({})).toContain('Telegram thread')

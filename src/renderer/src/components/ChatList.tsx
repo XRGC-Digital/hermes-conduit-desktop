@@ -320,24 +320,6 @@ export function ChatList({
     // setHiddenProjects reads keptKey, which projectsSlot and searchScope make.
   }, [projectsSlot, projects, homeTitle, hiddenProjects, searchScope])
 
-  // Filter › Sources › Show in Chats, kept per dashboard and profile (issue 3483). All asks each row's own profile,
-  // so the menu and the chip are on one profile's list, where the choice is made.
-  const [sourcesVersion, setSourcesVersion] = useState(0)
-  const readSources = useMemo(
-    () => hiddenSourcesReader(),
-    // sourcesVersion: read again after a write.
-    [sourcesVersion]
-  )
-  const hiddenSources = useMemo(
-    () => (profile && !otherProfile ? readSources(searchScope, profile) : new Set<ChatSource>()),
-    [readSources, searchScope, profile, otherProfile]
-  )
-  const setHiddenSources = (sources: ChatSource[]) => {
-    if (!profile) return
-    writeHiddenSources(searchScope, profile, sources)
-    setSourcesVersion(v => v + 1)
-  }
-
   useEffect(() => {
     if (!menu) return
     const close = () => setMenu(null)
@@ -379,6 +361,30 @@ export function ChatList({
   const [showInAll, setShowInAll] = useState(false)
   const botNames = useMemo(() => (bots ?? []).map(b => b.name), [bots])
   const allLeftOut = canGroup ? leftOut : []
+  // Filter › Sources › Show in Chats, kept per dashboard and profile (issue 3483). All with several profiles asks
+  // each row's own profile, so the menu and the chip are on one profile's list, or All's only profile, where the
+  // choice is made (a one-profile dashboard lists All).
+  const [sourcesVersion, setSourcesVersion] = useState(0)
+  const readSources = useMemo(
+    () => hiddenSourcesReader(),
+    // sourcesVersion: read again after a write.
+    [sourcesVersion]
+  )
+  const sourcesProfile = useMemo(() => {
+    if (profile) return profile
+    const included = includedInAll(botNames, allLeftOut)
+    return included.length === 1 ? included[0] : null
+  }, [profile, botNames, allLeftOut])
+  const hiddenSources = useMemo(
+    () => (sourcesProfile && !otherProfile ? readSources(searchScope, sourcesProfile) : new Set<ChatSource>()),
+    [readSources, searchScope, sourcesProfile, otherProfile]
+  )
+  const setHiddenSources = (sources: ChatSource[]) => {
+    if (!sourcesProfile) return
+    writeHiddenSources(searchScope, sourcesProfile, sources)
+    setSourcesVersion(v => v + 1)
+  }
+
   // New Chat under All asks which profile, as the phone's "New chat in" menu does (issue 394).
   // In the column's order (Bots Home's, this dashboard's own profiles), the main one first.
   const columnBots = useMemo(() => {
@@ -619,13 +625,13 @@ export function ChatList({
   ]
   // The Show in Chats page: the other apps' sources the profile's chats come from, and the hidden ones.
   const sourceChoices = useMemo(() => {
-    if (!profile || otherProfile) return undefined
+    if (!sourcesProfile || otherProfile) return undefined
     const list = offeredSources(shownSources, hiddenSources)
     return list.length
       ? { list: list.map(key => ({ key, label: sourceName(key) })), hidden: hiddenSources, onHidden: (sources: ChatSource[]) => setHiddenSources(sources) }
       : undefined
-    // setHiddenSources reads profile and searchScope.
-  }, [profile, otherProfile, shownSources, hiddenSources, searchScope])
+    // setHiddenSources reads sourcesProfile and searchScope.
+  }, [sourcesProfile, otherProfile, shownSources, hiddenSources, searchScope])
   const waitingShown = useMemo(() => inShown.filter(r => waitingIds.has(r.id)).length, [inShown, waitingIds])
   const botName = (row: ChatRow) => {
     if (!row.profile || row.profile === 'default' || profile) return null
@@ -908,7 +914,7 @@ export function ChatList({
               ? t('The chats here are hidden in Filter > Projects and Filter > Sources > Show in Chats. Tick them again to show them.')
               : hidesEverything && hiddenProjects.size
               ? t('The chats here are hidden in Filter > Projects. Tick them again to show them.')
-              : hidesEverything && !profile
+              : hidesEverything && !sourcesProfile
               ? t("The chats here are hidden in their profile's Filter > Sources > Show in Chats. Pick the profile to tick them again.")
               : hidesEverything
               ? t('The chats here are hidden in Filter > Sources > Show in Chats. Tick them again to show them.')
