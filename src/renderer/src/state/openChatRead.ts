@@ -48,8 +48,8 @@ export function useOpenChatRead(
   openRow: ChatRow | undefined,
   marks: ChatMarks,
   updateMarks: (change: (current: ChatMarks) => ChatMarks) => void,
-  /** Hermes' shared read flag. */
-  writeUnread: (row: ChatRow, unread: boolean) => void
+  /** Hermes' shared read flag; resolves whether Hermes took it, when it says. */
+  writeUnread: (row: ChatRow, unread: boolean) => void | Promise<boolean>
 ): (row: ChatRow) => void {
   const kept = useRef<KeptUnread | null>(null)
   /** Row key → the activity an untracked chat's read was written through, so it's written once. */
@@ -65,9 +65,13 @@ export function useOpenChatRead(
     if (openRow.unread) writeUnread(openRow, false)
     else if (openKey && readNeedsSharing(openRow)) {
       const written = shared.current
-      if (!written.has(openKey) || written.get(openKey) !== openRow.activeAt) {
-        written.set(openKey, openRow.activeAt)
-        writeUnread(openRow, false)
+      const activeAt = openRow.activeAt
+      if (!written.has(openKey) || written.get(openKey) !== activeAt) {
+        written.set(openKey, activeAt)
+        // A refused write may go again for the same activity.
+        void writeUnread(openRow, false)?.then(ok => {
+          if (!ok && written.get(openKey) === activeAt) written.delete(openKey)
+        })
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the row's key, activity and flag read it again; a new row object alone doesn't

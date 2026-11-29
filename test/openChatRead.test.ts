@@ -156,4 +156,30 @@ describe('a read shared with the other devices (issue 3492)', () => {
     t.toggle(row('b', 2000, false, null))
     expect(t.writes).toEqual([['b', false]])
   })
+
+  it('writes a refused share again for the same activity', async () => {
+    let marks: ChatMarks = { stars: [], seen: {}, baseline: 1000, unread: [] }
+    const writes: string[] = []
+    let accept = false
+    const updateMarks = (change: (current: ChatMarks) => ChatMarks) => {
+      marks = change(marks)
+    }
+    const writeUnread = (r: ChatRow) => {
+      writes.push(r.id)
+      return Promise.resolve(accept)
+    }
+    const untracked = row('a', 2000, false, null)
+    const hook = renderHook((p: Props) => useOpenChatRead(p.openId, p.openRow, marks, updateMarks, writeUnread), {
+      openId: 'a',
+      openRow: untracked
+    })
+    await act(async () => {})
+    accept = true
+    hook.rerender({ openId: null, openRow: undefined })
+    hook.rerender({ openId: 'a', openRow: untracked })
+    await act(async () => {})
+    hook.rerender({ openId: null, openRow: undefined })
+    hook.rerender({ openId: 'a', openRow: untracked })
+    expect(writes).toEqual(['a', 'a'])
+  })
 })

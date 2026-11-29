@@ -1688,9 +1688,14 @@ function Shell({
       }),
     [markHost]
   )
-  const writeUnread = useCallback((row: ChatRow, unread: boolean) => {
-    void mutateSession(gateway.http, row.id, row.profile, { unread }).catch(() => undefined)
-  }, [])
+  const writeUnread = useCallback(
+    (row: ChatRow, unread: boolean) =>
+      mutateSession(gateway.http, row.id, row.profile, { unread }).then(
+        () => true,
+        () => false
+      ),
+    []
+  )
   const openId = chat.storedId ?? selected.id
   const openRow = openId ? list.rows?.find(row => row.id === openId) : undefined
   // The open chat reads as read, unless it was marked unread while open (state/openChatRead).
