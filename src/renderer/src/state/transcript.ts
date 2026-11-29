@@ -491,6 +491,13 @@ export function fromHistory(rows: HistoryRow[]): TranscriptItem[] {
       const key = row.row_id != null ? `row-${row.row_id}` : nextKey('h')
       const raw = rowText(row)
       const projected = typeof row.display_content === 'string' ? row.display_content : null
+      // A scheduled job's report the plugin just shows is a note typed `internal_notification`:
+      // it draws as the report card, as on the phone (issue 785).
+      const cron = row.display_kind === 'internal_notification' ? cronReport((projected ?? raw).trim()) : null
+      if (cron) {
+        items.push({ kind: 'cron', key, ...cron, at })
+        continue
+      }
       const title = timelineNotice(row.display_kind, raw, row.display_metadata, projected)!
       const entries = row.display_kind === 'async_delegation_complete' && projected === null ? delegationReport(raw) : null
       items.push(entries ? { kind: 'delegation', key, title, entries, at } : { kind: 'notice', key, text: title, tone: 'info' })
