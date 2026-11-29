@@ -164,7 +164,7 @@ export function PulseSettings({
         <p className="meta">
           {t("Pulse reads your chats, keeps track of what you and Hermes said you'd do, and brings things up as cards on the Pulse screen.")}
         </p>
-        <label className="toggle">
+        <label className="toggle" data-setting="pulse.enabled">
           <input type="checkbox" role="switch" checked={state.enabled} disabled={saving} onChange={e => void change({ enabled: e.target.checked })} />
           {t('Pulse')}
         </label>
@@ -183,7 +183,7 @@ export function PulseSettings({
         <>
           <section className="pset-section">
             <h2>{t('When Pulse speaks up')}</h2>
-            <div className="pset-row">
+            <div className="pset-row" data-setting="pulse.howOften">
               <span>{t('How often')}</span>
               <div className="segmented" role="radiogroup" aria-label={t('How often')}>
                 {NUDGES.map(level => (
@@ -201,12 +201,12 @@ export function PulseSettings({
               </div>
             </div>
             <p className="meta">{nudgeDetail(state.nudge)}</p>
-            <label className="toggle">
+            <label className="toggle" data-setting="pulse.look">
               <input type="checkbox" role="switch" checked={state.dailyReport} disabled={saving} onChange={e => void change({ daily_report: e.target.checked })} />
               {t('Look through your chats')}
             </label>
             {state.dailyReport ? <ReportTimes times={state.reportTimes} saving={saving} onSave={times => change({ report_times: times })} /> : null}
-            <div className="pset-row">
+            <div className="pset-row" data-setting="pulse.brief">
               <span>{t('Morning brief')}</span>
               <input
                 type="time"
@@ -222,7 +222,7 @@ export function PulseSettings({
               )}
             </p>
             {state.privatePushes !== null ? (
-              <label className="toggle">
+              <label className="toggle" data-setting="pulse.private">
                 <input type="checkbox" role="switch" checked={state.privatePushes} disabled={saving} onChange={e => void change({ private_pushes: e.target.checked })} />
                 {t('Hide private reminders on the Lock Screen')}
               </label>
@@ -232,7 +232,7 @@ export function PulseSettings({
           <section className="pset-section">
             <h2>{t('Quiet times')}</h2>
             <strong className="pset-label">{t('Quiet days')}</strong>
-            <div className="pset-days">
+            <div className="pset-days" data-setting="pulse.quietDays">
               {weekdays(language).map(({ day, short, name }) => {
                 const on = state.quietDays.includes(day)
                 return (
@@ -254,7 +254,7 @@ export function PulseSettings({
                 )
               })}
             </div>
-            <label className="toggle">
+            <label className="toggle" data-setting="pulse.vacation">
               <input
                 type="checkbox" role="switch"
                 checked={state.quietUntil !== null}
@@ -285,7 +285,7 @@ export function PulseSettings({
                 'On quiet days and on vacation, Pulse sends nothing on its own: no report and no morning brief, and follow-ups wait for the first brief after. It keeps remembering, and Do it still checks.'
               )}
             </p>
-            <label className="toggle">
+            <label className="toggle" data-setting="pulse.night">
               <input
                 type="checkbox" role="switch"
                 checked={state.night !== null}
@@ -326,7 +326,7 @@ export function PulseSettings({
           </section>
 
           <section className="pset-section">
-            <h2>{t('What you want from Pulse')}</h2>
+            <h2 data-setting="pulse.note">{t('What you want from Pulse')}</h2>
             <textarea
               className="pset-note"
               rows={4}
@@ -370,7 +370,7 @@ export function PulseSettings({
 
           <section className="pset-section">
             <h2>{t('What Pulse reads')}</h2>
-            <div className="pset-row">
+            <div className="pset-row" data-setting="pulse.profiles">
               <span>{t('Profiles')}</span>
               <Select segments
                 value={state.reportProfiles}
@@ -406,7 +406,7 @@ export function PulseSettings({
                 </p>
               </>
             ) : null}
-            <label className="toggle">
+            <label className="toggle" data-setting="pulse.memory">
               <input type="checkbox" role="switch" checked={state.memory} disabled={saving} onChange={e => void change({ memory: e.target.checked })} />
               {t('Memory')}
             </label>
@@ -418,7 +418,7 @@ export function PulseSettings({
             <p className="meta">{t('Pulse keeps short notes on promises, plans and dates, so it can bring them up later. You can remove any of them.')}</p>
             {state.lookFirst !== null ? (
               <>
-                <label className="toggle">
+                <label className="toggle" data-setting="pulse.lookFirst">
                   <input type="checkbox" role="switch" checked={state.lookFirst} disabled={saving} onChange={e => void change({ look_first: e.target.checked })} />
                   {t('Look things up first')}
                 </label>
@@ -433,7 +433,7 @@ export function PulseSettings({
 
           <section className="pset-section">
             <h2>{t('Behind the scenes')}</h2>
-            <button className="pset-link" aria-expanded={showBehind} onClick={() => setShowBehind(!showBehind)}>
+            <button className="pset-link" data-setting="pulse.behind" aria-expanded={showBehind} onClick={() => setShowBehind(!showBehind)}>
               <span className="meta">{t('Budgets, memory, next look, time zone, a look through your chats now and recent checks.')}</span>
               <Icon name={showBehind ? 'chevronDown' : 'chevron'} />
             </button>
@@ -486,7 +486,7 @@ export function PulseSettings({
                         })}
                       </span>
                     </div>
-                    <div className="pset-row">
+                    <div className="pset-row" data-setting="pulse.memoryTokens">
                       <span>{t('Memory tokens a day')}</span>
                       <Select
                         className="language-select"
@@ -509,7 +509,7 @@ export function PulseSettings({
                 ) : null}
                 {state.followups || state.followupTokensToday > 0 ? (
                   <>
-                    <div className="pset-row">
+                    <div className="pset-row" data-setting="pulse.followupTokens">
                       <span>{t('Follow-up tokens a day')}</span>
                       <Select
                         className="language-select"

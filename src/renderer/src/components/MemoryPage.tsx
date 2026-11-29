@@ -187,7 +187,7 @@ function DelegateModel({
   const changed = pick !== (savedModel ? `${savedProvider}\n${savedModel}` : '') || reasoning !== savedReasoning
   return (
     <section className="pset-section">
-      <h2 className="model-section-title">
+      <h2 className="model-section-title" data-setting="memory.delegateModel">
         {t('Delegate model')}
         <RefreshModelsButton catalog={catalog} />
       </h2>
@@ -249,7 +249,7 @@ function PauseDelegation() {
 
   return (
     <section className="pset-section">
-      <h2>{t('Pause delegation')}</h2>
+      <h2 data-setting="memory.pauseDelegation">{t('Pause delegation')}</h2>
       {paused !== null ? (
         <div className="mem-row">
           <div className="mem-text">

@@ -18,7 +18,7 @@ export function StepSummarySettings() {
         )}
       </p>
       <p className="meta">{t("Each summary is one more short request to your model. It reuses the chat's prompt cache and never changes the chat.")}</p>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.stepSummaries">
         <span>{t('Describe finished steps')}</span>
         <label className="switch-inline">
           <input

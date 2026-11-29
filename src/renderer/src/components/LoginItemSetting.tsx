@@ -26,7 +26,7 @@ export function LoginItemSetting() {
   if (!state || state.kind === 'none') return null
   return (
     <>
-      <dt>{t('Open at Sign-In')}</dt>
+      <dt data-setting="main.openAtSignIn">{t('Open at Sign-In')}</dt>
       <dd className="login-item-setting">
         {state.kind === 'switch' ? (
           <>

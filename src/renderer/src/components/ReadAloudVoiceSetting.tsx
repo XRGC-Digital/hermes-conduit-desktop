@@ -26,7 +26,7 @@ export function ReadAloudVoiceSetting({ profile }: { profile?: string }) {
   const choices = computerCanSpeak() ? SPEECH_OUTPUTS : SPEECH_OUTPUTS.filter(o => o !== 'computer')
   return (
     <>
-      <label className="voice-mode-pick">
+      <label className="voice-mode-pick" data-setting="voice.readAloudVoice">
         <span className="meta">{t('Read Aloud voice')}</span>
         <Select
           className="language-select"

@@ -2,7 +2,7 @@ import { ROOM_RULES_CAPABILITY } from './state/roomChoices'
 import { ROOM_LEAVE_CAPABILITY } from './state/roomCopies'
 import { isPanePick, notificationTitleFor } from './state/notifications'
 import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY } from './state/roomFiles'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type ComponentProps, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type ComponentProps, type RefObject } from 'react'
 import { gateway } from './gateway'
 import { liveCallTarget } from './state/liveCallTarget'
 import { draftAgents, type OwnHermesBot } from './state/roomDrafts'
@@ -20,6 +20,9 @@ import { IPhoneAppCard, IPhoneAppPanel, SignInYourIphone } from './components/IP
 import { useOfferIphone } from './state/useOfferIphone'
 import { PROFILE_COLUMN_WIDTH } from './components/ProfileColumn'
 import { SettingsProfileCard, settingsProfileTile } from './components/SettingsProfile'
+import { SettingsSearchField, SettingsSearchResults } from './components/SettingsSearch'
+import { searchSettings, settingsIndex, type IndexedSetting, type SettingsPage } from './state/settingsIndex'
+import { revealSetting } from './state/revealSetting'
 import { Composer } from './components/Composer'
 import { ModelPicker } from './components/ModelPicker'
 import { ContextPanel } from './components/ContextPanel'
@@ -704,6 +707,11 @@ function Shell({
     } else if (action === 'toggle-workbench') {
       if (section === 'chats' && (chatFolder || benchShown) && !dockedRef.current) showBench(!benchShown)
     } else if (action === 'search') {
+      // On Settings, Search finds a setting: Settings' own field, from any of its pages.
+      if (section === 'settings') {
+        window.dispatchEvent(new Event(SETTINGS_SEARCH_EVENT))
+        return
+      }
       setArchivedOpen(false)
       setSection('chats')
       hideList(false)
@@ -3931,6 +3939,9 @@ function Shell({
   )
 }
 
+/** Asks Settings for its search field (the Search shortcut while Settings shows). */
+const SETTINGS_SEARCH_EVENT = 'conduit:settings-search'
+
 /** A Settings page of rows moved off Settings home: its title and Back, as the other pages have. */
 function SettingsSubpage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   useMouseBack(onBack)
@@ -3959,9 +3970,9 @@ function SettingsPane({ pane, children }: { pane: RefObject<HTMLElement | null>;
 }
 
 /** A Settings row that opens a page: the whole row is the button, its label on the left, what's inside on the right. */
-function SettingsLink({ label, detail, disabled, onOpen }: { label: string; detail: string; disabled?: boolean; onOpen: () => void }) {
+function SettingsLink({ label, detail, disabled, onOpen, setting }: { label: string; detail: string; disabled?: boolean; onOpen: () => void; setting?: string }) {
   return (
-    <button className="settings-link" disabled={disabled} onClick={onOpen}>
+    <button className="settings-link" data-setting={setting} disabled={disabled} onClick={onOpen}>
       <span className="settings-link-label">{label}</span>
       <span className="settings-link-detail">
         <span>{detail}</span>
@@ -4040,15 +4051,68 @@ function Settings({
   const [notifications, setNotifications] = useState(notificationsEnabled)
   const [readAloudOn, setReadAloudOn] = useState(readsRepliesAloud)
   const [speed, setSpeed] = useState(readAloudSpeed)
-  const [page, setPage] = useState<
-    'main' | 'usage' | 'models' | 'capabilities' | 'memory' | 'workspace' | 'advanced' | 'chat' | 'plugin' | 'vault' | 'appearance' | 'multiplayer' | 'voice' | 'calls' | 'pulse' | 'iphone'
-  >('main')
+  const [page, setPage] = useState<SettingsPage>('main')
   // Back from a page lands where Settings was, on the row it was opened from.
   const pane = useRef<HTMLElement>(null)
   useBackScroll(page, pane)
   // Multiplayer shows while the host's plugin keeps Links.
   const [pluginCapabilities, setPluginCapabilities] = useState<string[]>([])
   const linksServed = pluginCapabilities.includes(ROOM_LINKS_CAPABILITY)
+  // Search: the query stays while a found page is open, so Back comes back to the results.
+  const [query, setQuery] = useState('')
+  const searching = page === 'main' && query.trim() !== ''
+  const searchField = useRef<HTMLInputElement>(null)
+  const resultList = useRef<HTMLUListElement>(null)
+  const [found, setFound] = useState<{ ids: string[]; n: number } | null>(null)
+  const opened = useRef<string | null>(null)
+  // Settings home's own rows that are drawn here (a Mac's Menu Bar, Saved Dashboards with two of them): the rest aren't offered.
+  const [homeRows, setHomeRows] = useState<ReadonlySet<string>>(new Set())
+  useLayoutEffect(() => {
+    if (!searching || !pane.current) return
+    const drawn = new Set([...pane.current.querySelectorAll<HTMLElement>('[data-setting]')].map(el => el.dataset.setting!))
+    setHomeRows(previous => (previous.size === drawn.size && [...drawn].every(id => previous.has(id)) ? previous : drawn))
+  }, [searching, query])
+  const results = useMemo(() => {
+    if (!searching) return []
+    const offered = settingsIndex().filter(entry =>
+      entry.page === 'main' ? homeRows.has(entry.id) : entry.needs === 'links' ? linksServed : entry.needs === 'host' ? Boolean(status.url) : true
+    )
+    return searchSettings(offered, query)
+  }, [searching, query, homeRows, linksServed, status.url])
+  const unavailable = (entry: IndexedSetting) => (entry.needs === 'connected' && status.phase !== 'open' ? t('Not connected to Hermes.') : null)
+  const openFound = (entry: IndexedSetting) => {
+    opened.current = entry.id
+    // A row on Settings home: the search makes way for it.
+    if (entry.page === 'main') setQuery('')
+    else setPage(entry.page)
+    setFound({ ids: entry.id.startsWith('page.') ? [] : [entry.id, ...(entry.fallback ? [entry.fallback] : [])], n: Date.now() })
+  }
+  useEffect(() => {
+    if (!found || !pane.current) return
+    return revealSetting(pane.current, found.ids)
+  }, [found])
+  // ⌘F (Ctrl+F) here: back to Settings home, in its search field.
+  const [searchAsked, setSearchAsked] = useState(0)
+  useEffect(() => {
+    const ask = () => {
+      setPage('main')
+      setSearchAsked(n => n + 1)
+    }
+    window.addEventListener(SETTINGS_SEARCH_EVENT, ask)
+    return () => window.removeEventListener(SETTINGS_SEARCH_EVENT, ask)
+  }, [])
+  useEffect(() => {
+    if (!searchAsked) return
+    searchField.current?.focus()
+    searchField.current?.select()
+  }, [searchAsked])
+  // Back from a found page: on the result it was opened from.
+  useEffect(() => {
+    if (page !== 'main' || !searching || !opened.current) return
+    const id = opened.current
+    opened.current = null
+    resultList.current?.querySelector<HTMLElement>(`[data-result="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+  }, [page, searching])
   useEffect(() => {
     if (status.phase !== 'open') return
     let live = true
@@ -4097,7 +4161,7 @@ function Settings({
       <SettingsPane pane={pane}>
         <SettingsSubpage title={t('Voice')} onBack={() => setPage('main')}>
           <dl className="settings-card">
-            <dt>{t('Read Aloud')}</dt>
+            <dt data-setting="voice.readAloud">{t('Read Aloud')}</dt>
             <dd>
               <label className="toggle">
                 <input
@@ -4114,7 +4178,7 @@ function Settings({
                 {t('Each reply in the open chat is read aloud as it finishes, in the voice below. Calls speak their own replies.')}
               </p>
               <span className="meta">{t('Speed')}</span>
-              <div className="segmented" role="group" aria-label={t('Speed')}>
+              <div className="segmented" role="group" aria-label={t('Speed')} data-setting="voice.speed">
                 {READ_ALOUD_SPEEDS.map(s => (
                   <button
                     key={s}
@@ -4136,7 +4200,7 @@ function Settings({
             </dd>
             {status.url ? (
               <>
-                <dt>{t('Wake phrase')}</dt>
+                <dt data-setting="voice.wake">{t('Wake phrase')}</dt>
                 <dd>
                   <WakePhraseSettings host={status.url} profile={profile} />
                 </dd>
@@ -4292,218 +4356,231 @@ function Settings({
   return (
     <SettingsPane pane={pane}>
       <h1>{t('Settings')}</h1>
-      <SettingsProfileCard tiles={profileTiles} profile={profile} badgeFor={tileBadge} onPick={onPickProfile} onEditProfile={onEditProfile} />
-      <section className="settings-group">
-        <h2>{t('Connection')}</h2>
-        <dl className="settings-card">
-          <dt>{t('Connection')}</dt>
-          <dd>
-            {status.phase === 'open' ? t('Connected') : status.phase === 'connecting' ? t('Connecting…') : t('Not connected')}
-            {status.phase === 'open' && status.sessionAuthority ? ` · ${t('session authority')}` : ''}
-          </dd>
-          <dt>Hermes</dt>
-          <dd>
-            <ul className="hosts">
-              {(status.hosts?.length ? status.hosts : status.url ? [{ url: status.url, method: status.method ?? 'open', username: status.username }] : []).map(
-                host => (
-                  <li key={host.url} className={host.url === status.url ? 'current' : undefined}>
-                    {settingsBadge(host.url) ? <HostBadgeMark badge={settingsBadge(host.url)!} /> : null}
-                    <span className="host-label" title={host.url}>
-                      {hostName(host.url)}
-                    </span>
-                    {host.username ? <span className="meta">{host.username}</span> : null}
-                    <span className="spacer" />
-                    <button
-                      className="link"
-                      onClick={async () => {
-                        const name = await askText(
-                          `${t('Rename Dashboard')}\n\n${t("Its badge shows the name's first letter. Leave it empty to go back to the automatic name.")}`,
-                          host.named ? hostName(host.url) : '',
-                          { confirm: t('Save'), maxLength: HOST_NAME_MAX }
-                        )
-                        if (name !== null) void window.conduit.renameHost(host.url, name)
-                      }}
-                    >
-                      {t('Rename')}
-                    </button>
-                    {host.url === status.url ? (
-                      <>
-                        <span className="meta">{t('In use')}</span>
-                        <button className="link" onClick={() => onEditHost(host)}>
-                          {t('Connection Setup')}
-                        </button>
-                      </>
-                    ) : keptState(host.url) ? (
-                      <span className="meta">{keptStateLabel(keptState(host.url)!)}</span>
-                    ) : null}
-                    {host.url === status.url ? null : (
-                      <button className="link" onClick={() => void switchEndingCall(hostName(host.url)).then(ok => ok && window.conduit.switchHost(host.url))}>
-                        {t('Switch')}
-                      </button>
-                    )}
-                    {host.url !== status.url ? (
+      <SettingsSearchField
+        query={query}
+        onQuery={setQuery}
+        field={searchField}
+        onFirst={open => {
+          if (open && results[0] && !unavailable(results[0])) openFound(results[0])
+          else if (!open) resultList.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+        }}
+      />
+      {searching ? <SettingsSearchResults results={results} query={query} unavailable={unavailable} onOpen={openFound} field={searchField} list={resultList} /> : null}
+      {/* Kept drawn while searching, so its rows keep their state and the search knows which are here. */}
+      <div className="settings-home" hidden={searching}>
+        <SettingsProfileCard tiles={profileTiles} profile={profile} badgeFor={tileBadge} onPick={onPickProfile} onEditProfile={onEditProfile} />
+        <section className="settings-group">
+          <h2>{t('Connection')}</h2>
+          <dl className="settings-card">
+            <dt data-setting="main.connection">{t('Connection')}</dt>
+            <dd>
+              {status.phase === 'open' ? t('Connected') : status.phase === 'connecting' ? t('Connecting…') : t('Not connected')}
+              {status.phase === 'open' && status.sessionAuthority ? ` · ${t('session authority')}` : ''}
+            </dd>
+            <dt data-setting="main.hosts">Hermes</dt>
+            <dd>
+              <ul className="hosts">
+                {(status.hosts?.length ? status.hosts : status.url ? [{ url: status.url, method: status.method ?? 'open', username: status.username }] : []).map(
+                  host => (
+                    <li key={host.url} className={host.url === status.url ? 'current' : undefined}>
+                      {settingsBadge(host.url) ? <HostBadgeMark badge={settingsBadge(host.url)!} /> : null}
+                      <span className="host-label" title={host.url}>
+                        {hostName(host.url)}
+                      </span>
+                      {host.username ? <span className="meta">{host.username}</span> : null}
+                      <span className="spacer" />
                       <button
-                        className="link danger"
+                        className="link"
                         onClick={async () => {
-                          if (await ask(t('Sign out of {host} on this computer?', { host: hostName(host.url) }))) {
-                            composerDrafts.dropHost(host.url)
-                            void window.conduit.removeHost(host.url)
-                          }
+                          const name = await askText(
+                            `${t('Rename Dashboard')}\n\n${t("Its badge shows the name's first letter. Leave it empty to go back to the automatic name.")}`,
+                            host.named ? hostName(host.url) : '',
+                            { confirm: t('Save'), maxLength: HOST_NAME_MAX }
+                          )
+                          if (name !== null) void window.conduit.renameHost(host.url, name)
                         }}
                       >
-                        {t('Sign out')}
+                        {t('Rename')}
                       </button>
-                    ) : null}
-                  </li>
-                )
-              )}
-            </ul>
-            <button className="link add-host" onClick={onAddHost}>
-              {t('Add another Hermes…')}
-            </button>
-          </dd>
-          <dt>{t('Dashboard')}</dt>
-          <dd>{status.url}</dd>
-          <dt>{t('Signed in with')}</dt>
-          <dd>
-            {status.method ? methods[status.method] : '—'}
-            {status.username ? ` (${status.username})` : ''}{' '}
-            {/* Sign out sits with how you signed in, where Eric looked for it (2026-11-21). */}
-            <button
-              className="link danger"
-              onClick={() => {
-                composerDrafts.dropHost(status.url ?? '')
-                void window.conduit.signOut()
-              }}
-            >
-              {(status.hosts?.length ?? 0) > 1 ? t('Sign out of {host}', { host: status.hostLabel ?? '' }) : t('Sign out')}
-            </button>
-          </dd>
-          {status.url ? <HostActions host={status.url} connected={status.phase === 'open'} /> : null}
-        </dl>
-      </section>
-      <section className="settings-group">
-        <h2>Hermes</h2>
-        <dl className="settings-card">
-          <SettingsLink label={t('Models')} detail={t('Chat model and helper models')} disabled={status.phase !== 'open'} onOpen={() => setPage('models')} />
-          <SettingsLink label={t('Usage')} detail={t('Tokens, cost and provider quota')} disabled={status.phase !== 'open'} onOpen={() => setPage('usage')} />
-          <SettingsLink label={t('Chat')} detail={t('Response behavior, visibility, and timezone')} disabled={status.phase !== 'open'} onOpen={() => setPage('chat')} />
-          <SettingsLink label={t('Workspace & safety')} detail={t('Working directory, approvals, and privacy')} disabled={status.phase !== 'open'} onOpen={() => setPage('workspace')} />
-          <SettingsLink label={t('Memory & delegation')} detail={t('Memory, compression, and child agents')} disabled={status.phase !== 'open'} onOpen={() => setPage('memory')} />
-          <SettingsLink label={t('Advanced')} detail={t('Turn limits, terminal, and tool output')} disabled={status.phase !== 'open'} onOpen={() => setPage('advanced')} />
-          <SettingsLink label={t('Capabilities')} detail={t('Skills, tools, connectors, and plugins')} disabled={status.phase !== 'open'} onOpen={() => setPage('capabilities')} />
-          <SettingsLink label={t('Passwords & logins')} detail={t('Logins, cards and password managers Hermes signs in with')} disabled={status.phase !== 'open'} onOpen={() => setPage('vault')} />
-          {linksServed ? (
-            <SettingsLink label={t('Multiplayer')} detail={t("Rooms with other people's agents")} disabled={status.phase !== 'open'} onOpen={() => setPage('multiplayer')} />
-          ) : null}
-          <SettingsLink label={t('Pulse')} detail={t('When Pulse speaks up')} disabled={status.phase !== 'open'} onOpen={() => setPage('pulse')} />
-          <SettingsLink label={t('Conduit plugin')} detail={t('Version, updates and what it does here')} disabled={status.phase !== 'open'} onOpen={() => setPage('plugin')} />
-        </dl>
-      </section>
-      <section className="settings-group">
-        <h2>{t('Voice')}</h2>
-        <dl className="settings-card">
-          <SettingsLink label={t('Voice')} detail={t('Speech providers, credentials, and device opt-in')} onOpen={() => setPage('voice')} />
-          <SettingsLink label={t('Calls from Hermes')} detail={t('When Hermes may phone you')} onOpen={() => setPage('calls')} />
-        </dl>
-      </section>
-      <section className="settings-group">
-        <h2>{t('App')}</h2>
-        <dl className="settings-card">
-          <SettingsLink label={t('Appearance')} detail={t('Choose how Conduit appears across the app.')} onOpen={() => setPage('appearance')} />
-          <dt>{t('Chat text size')}</dt>
-          <dd>
-            <input
-              className="text-size-slider"
-              type="range"
-              min={0}
-              max={SCALES.length - 1}
-              step={1}
-              value={Math.max(0, SCALES.indexOf(chatScale))}
-              onChange={e => setChatScale(SCALES[Number(e.target.value)] ?? 1)}
-              aria-label={t('Chat text size')}
-            />
-            <span className="meta">{Math.round(chatScale * 100)}%</span>
-          </dd>
-          <AttachmentLimitSetting />
-          <dt>{t('Notifications')}</dt>
-          <dd>
-            <label className="toggle">
-              <input
-                type="checkbox" role="switch"
-                checked={notifications}
-                onChange={e => {
-                  setNotificationsEnabled(e.target.checked)
-                  setNotifications(e.target.checked)
+                      {host.url === status.url ? (
+                        <>
+                          <span className="meta">{t('In use')}</span>
+                          <button className="link" onClick={() => onEditHost(host)}>
+                            {t('Connection Setup')}
+                          </button>
+                        </>
+                      ) : keptState(host.url) ? (
+                        <span className="meta">{keptStateLabel(keptState(host.url)!)}</span>
+                      ) : null}
+                      {host.url === status.url ? null : (
+                        <button className="link" onClick={() => void switchEndingCall(hostName(host.url)).then(ok => ok && window.conduit.switchHost(host.url))}>
+                          {t('Switch')}
+                        </button>
+                      )}
+                      {host.url !== status.url ? (
+                        <button
+                          className="link danger"
+                          onClick={async () => {
+                            if (await ask(t('Sign out of {host} on this computer?', { host: hostName(host.url) }))) {
+                              composerDrafts.dropHost(host.url)
+                              void window.conduit.removeHost(host.url)
+                            }
+                          }}
+                        >
+                          {t('Sign out')}
+                        </button>
+                      ) : null}
+                    </li>
+                  )
+                )}
+              </ul>
+              <button className="link add-host" onClick={onAddHost}>
+                {t('Add another Hermes…')}
+              </button>
+            </dd>
+            <dt data-setting="main.dashboard">{t('Dashboard')}</dt>
+            <dd>{status.url}</dd>
+            <dt data-setting="main.signedIn">{t('Signed in with')}</dt>
+            <dd>
+              {status.method ? methods[status.method] : '—'}
+              {status.username ? ` (${status.username})` : ''}{' '}
+              {/* Sign out sits with how you signed in, where Eric looked for it (2026-11-21). */}
+              <button
+                className="link danger"
+                onClick={() => {
+                  composerDrafts.dropHost(status.url ?? '')
+                  void window.conduit.signOut()
                 }}
+              >
+                {(status.hosts?.length ?? 0) > 1 ? t('Sign out of {host}', { host: status.hostLabel ?? '' }) : t('Sign out')}
+              </button>
+            </dd>
+            {status.url ? <HostActions host={status.url} connected={status.phase === 'open'} /> : null}
+          </dl>
+        </section>
+        <section className="settings-group">
+          <h2>Hermes</h2>
+          <dl className="settings-card">
+            <SettingsLink label={t('Models')} detail={t('Chat model and helper models')} disabled={status.phase !== 'open'} onOpen={() => setPage('models')} />
+            <SettingsLink label={t('Usage')} detail={t('Tokens, cost and provider quota')} disabled={status.phase !== 'open'} onOpen={() => setPage('usage')} />
+            <SettingsLink label={t('Chat')} detail={t('Response behavior, visibility, and timezone')} disabled={status.phase !== 'open'} onOpen={() => setPage('chat')} />
+            <SettingsLink label={t('Workspace & safety')} detail={t('Working directory, approvals, and privacy')} disabled={status.phase !== 'open'} onOpen={() => setPage('workspace')} />
+            <SettingsLink label={t('Memory & delegation')} detail={t('Memory, compression, and child agents')} disabled={status.phase !== 'open'} onOpen={() => setPage('memory')} />
+            <SettingsLink label={t('Advanced')} detail={t('Turn limits, terminal, and tool output')} disabled={status.phase !== 'open'} onOpen={() => setPage('advanced')} />
+            <SettingsLink label={t('Capabilities')} detail={t('Skills, tools, connectors, and plugins')} disabled={status.phase !== 'open'} onOpen={() => setPage('capabilities')} />
+            <SettingsLink label={t('Passwords & logins')} detail={t('Logins, cards and password managers Hermes signs in with')} disabled={status.phase !== 'open'} onOpen={() => setPage('vault')} />
+            {linksServed ? (
+              <SettingsLink label={t('Multiplayer')} detail={t("Rooms with other people's agents")} disabled={status.phase !== 'open'} onOpen={() => setPage('multiplayer')} />
+            ) : null}
+            <SettingsLink label={t('Pulse')} detail={t('When Pulse speaks up')} disabled={status.phase !== 'open'} onOpen={() => setPage('pulse')} />
+            <SettingsLink label={t('Conduit plugin')} detail={t('Version, updates and what it does here')} disabled={status.phase !== 'open'} onOpen={() => setPage('plugin')} />
+          </dl>
+        </section>
+        <section className="settings-group">
+          <h2>{t('Voice')}</h2>
+          <dl className="settings-card">
+            <SettingsLink label={t('Voice')} detail={t('Speech providers, credentials, and device opt-in')} onOpen={() => setPage('voice')} />
+            <SettingsLink label={t('Calls from Hermes')} detail={t('When Hermes may phone you')} onOpen={() => setPage('calls')} />
+          </dl>
+        </section>
+        <section className="settings-group">
+          <h2>{t('App')}</h2>
+          <dl className="settings-card">
+            <SettingsLink label={t('Appearance')} detail={t('Choose how Conduit appears across the app.')} onOpen={() => setPage('appearance')} />
+            <dt data-setting="main.textSize">{t('Chat text size')}</dt>
+            <dd>
+              <input
+                className="text-size-slider"
+                type="range"
+                min={0}
+                max={SCALES.length - 1}
+                step={1}
+                value={Math.max(0, SCALES.indexOf(chatScale))}
+                onChange={e => setChatScale(SCALES[Number(e.target.value)] ?? 1)}
+                aria-label={t('Chat text size')}
               />
-              {t('When a reply finishes or something needs you in a chat you’re not looking at')}
-            </label>
-          </dd>
-          <AppBadgeSetting />
-          <dt>{t('Language')}</dt>
-          <dd>
-            <Select
-              className="language-select"
-              value={window.conduit.language.choice}
-              onChange={picked => {
-                // The window reloads in the new language; come back to Settings.
-                try {
-                  sessionStorage.setItem(REOPEN_SECTION, 'settings')
-                } catch {
-                  // Opens on Chats instead.
-                }
-                window.conduit.setLanguage(picked as LanguageChoice)
-              }}
-              aria-label={t('Language')}
-            >
-              <option value="system">{t('Same as this computer')}</option>
-              {LANGUAGES.map(language => (
-                <option key={language} value={language} lang={language}>
-                  {LANGUAGE_NAMES[language]}
-                </option>
-              ))}
-            </Select>
-          </dd>
-          <SettingsLink label={t('Keyboard')} detail={t('Keyboard Shortcuts')} onOpen={onShortcuts} />
-          <HotkeySetting which="quickAsk" />
-          <HotkeySetting which="liveCall" />
-          <HotkeySetting which="liveCallHere" />
-          <AppLockSetting />
-          <AskDashboardSetting hosts={status.hosts?.length ?? 0} />
-          <CombineDashboardsSetting hosts={status.hosts ?? []} />
-          <LoginItemSetting />
-          <HideDockSetting />
-          <GraphicsSetting />
-          <UpdatesSetting />
-        </dl>
-      </section>
-      <PcControlSetting state={pcControlState} bots={bots} host={status.url ?? ''} />
-      <section className="settings-group">
-        <h2>{t('Support')}</h2>
-        <dl className="settings-card">
-          <SettingsLink label={t('Conduit on iPhone')} detail={t('iPhone, iPad, Apple Watch and CarPlay')} onOpen={() => setPage('iphone')} />
-          <dt>{t('Last live call')}</dt>
-          <dd>
-            <LastCallTrace />
-            <p className="meta">{t('The steps of the last Grok Live, Qwen Live, Local Live or GPT-Live call, without what was said, to paste into an issue.')}</p>
-          </dd>
-          <dt>{t('Last Read Aloud')}</dt>
-          <dd>
-            <LastCallTrace reading />
-            <p className="meta">{t('How the last reply read aloud went: the voice and playback, without the reply’s words, to paste into an issue.')}</p>
-          </dd>
-          <dt>{t('Device reports')}</dt>
-          <dd>
-            <DeviceReportsSetting />
-            <p className="meta">
-              {t(
-                'When part of Conduit stops or the window stops responding, it keeps a report of which part and why, never your messages, and asks once before sending it to Conduit’s developer.'
-              )}
-            </p>
-          </dd>
-        </dl>
-      </section>
+              <span className="meta">{Math.round(chatScale * 100)}%</span>
+            </dd>
+            <AttachmentLimitSetting />
+            <dt data-setting="main.notifications">{t('Notifications')}</dt>
+            <dd>
+              <label className="toggle">
+                <input
+                  type="checkbox" role="switch"
+                  checked={notifications}
+                  onChange={e => {
+                    setNotificationsEnabled(e.target.checked)
+                    setNotifications(e.target.checked)
+                  }}
+                />
+                {t('When a reply finishes or something needs you in a chat you’re not looking at')}
+              </label>
+            </dd>
+            <AppBadgeSetting />
+            <dt data-setting="main.language">{t('Language')}</dt>
+            <dd>
+              <Select
+                className="language-select"
+                value={window.conduit.language.choice}
+                onChange={picked => {
+                  // The window reloads in the new language; come back to Settings.
+                  try {
+                    sessionStorage.setItem(REOPEN_SECTION, 'settings')
+                  } catch {
+                    // Opens on Chats instead.
+                  }
+                  window.conduit.setLanguage(picked as LanguageChoice)
+                }}
+                aria-label={t('Language')}
+              >
+                <option value="system">{t('Same as this computer')}</option>
+                {LANGUAGES.map(language => (
+                  <option key={language} value={language} lang={language}>
+                    {LANGUAGE_NAMES[language]}
+                  </option>
+                ))}
+              </Select>
+            </dd>
+            <SettingsLink setting="main.keyboard" label={t('Keyboard')} detail={t('Keyboard Shortcuts')} onOpen={onShortcuts} />
+            <HotkeySetting which="quickAsk" />
+            <HotkeySetting which="liveCall" />
+            <HotkeySetting which="liveCallHere" />
+            <AppLockSetting />
+            <AskDashboardSetting hosts={status.hosts?.length ?? 0} />
+            <CombineDashboardsSetting hosts={status.hosts ?? []} />
+            <LoginItemSetting />
+            <HideDockSetting />
+            <GraphicsSetting />
+            <UpdatesSetting />
+          </dl>
+        </section>
+        <PcControlSetting state={pcControlState} bots={bots} host={status.url ?? ''} />
+        <section className="settings-group">
+          <h2>{t('Support')}</h2>
+          <dl className="settings-card">
+            <SettingsLink label={t('Conduit on iPhone')} detail={t('iPhone, iPad, Apple Watch and CarPlay')} onOpen={() => setPage('iphone')} />
+            <dt data-setting="main.lastCall">{t('Last live call')}</dt>
+            <dd>
+              <LastCallTrace />
+              <p className="meta">{t('The steps of the last Grok Live, Qwen Live, Local Live or GPT-Live call, without what was said, to paste into an issue.')}</p>
+            </dd>
+            <dt data-setting="main.lastReadAloud">{t('Last Read Aloud')}</dt>
+            <dd>
+              <LastCallTrace reading />
+              <p className="meta">{t('How the last reply read aloud went: the voice and playback, without the reply’s words, to paste into an issue.')}</p>
+            </dd>
+            <dt data-setting="main.deviceReports">{t('Device reports')}</dt>
+            <dd>
+              <DeviceReportsSetting />
+              <p className="meta">
+                {t(
+                  'When part of Conduit stops or the window stops responding, it keeps a report of which part and why, never your messages, and asks once before sending it to Conduit’s developer.'
+                )}
+              </p>
+            </dd>
+          </dl>
+        </section>
+      </div>
     </SettingsPane>
   )
 }

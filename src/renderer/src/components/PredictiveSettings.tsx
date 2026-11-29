@@ -119,7 +119,7 @@ export function PredictiveSettings() {
         )}
       </p>
       {served === false ? <p className="meta">{t('Needs Conduit plugin {version} or later.', { version: MINIMUM_PLUGIN })}</p> : null}
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.suggest">
         <span>{t('Suggest replies')}</span>
         <label className="switch-inline">
           <input
@@ -134,7 +134,7 @@ export function PredictiveSettings() {
           />
         </label>
       </div>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.suggestCount">
         <span>{t('How many')}</span>
         <Select
           className="language-select"
@@ -165,7 +165,7 @@ export function PredictiveSettings() {
           "When you stop typing for a moment, words to finish your message and whole messages you might mean. Your unsent draft goes to your agent's model to make them."
         )}
       </p>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.suggestPause">
         <span>{t('Suggest while I pause')}</span>
         <label className="switch-inline">
           <input
@@ -180,7 +180,7 @@ export function PredictiveSettings() {
           />
         </label>
       </div>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.pauseBefore">
         <span>{t('Pause before asking')}</span>
         <Select
           className="language-select"
@@ -211,7 +211,7 @@ export function PredictiveSettings() {
           'While a chat is on screen and you aren\'t writing, Hermes is asked now and then whether it has something useful to add. At most one follow-up per message you send, marked "Hermes followed up".'
         )}
       </p>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.followUp">
         <span>{t('Let Hermes follow up')}</span>
         <label className="switch-inline">
           <input
@@ -226,7 +226,7 @@ export function PredictiveSettings() {
           />
         </label>
       </div>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.startAfter">
         <span>{t('Start asking after')}</span>
         <Select
           className="language-select"
@@ -247,7 +247,7 @@ export function PredictiveSettings() {
         </Select>
       </div>
       <InstructionsBox kind="turn" on={followUp} served={instructionsOn} placeholder={t('Like: only for a finished result or something blocking me.')} />
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.predictionModel">
         <span>{t('Predictions use')}</span>
         <Select segments
           value={model}

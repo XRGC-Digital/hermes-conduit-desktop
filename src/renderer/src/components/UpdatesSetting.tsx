@@ -34,7 +34,7 @@ export function UpdatesSetting() {
                   : null
   return (
     <>
-      <dt>{t('Updates')}</dt>
+      <dt data-setting="main.updates">{t('Updates')}</dt>
       <dd className="updates-setting">
         <p>
           {t('Version {version}', { version: state.current })}

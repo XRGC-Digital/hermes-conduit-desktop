@@ -20,7 +20,7 @@ export function HideDockSetting() {
   if (on === null) return null
   return (
     <>
-      <dt>{t('Menu Bar')}</dt>
+      <dt data-setting="main.menuBar">{t('Menu Bar')}</dt>
       <dd>
         <label className="toggle">
           <input type="checkbox" role="switch" checked={on} onChange={e => void window.conduit.setHideDock(e.target.checked).then(next => next !== null && setOn(next), () => undefined)} />

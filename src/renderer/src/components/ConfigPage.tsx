@@ -16,6 +16,7 @@ import {
   type Section
 } from '../state/profileConfig'
 import { Icon } from './icons'
+import { configSettingId } from '../state/settingsIndex'
 import { useMouseBack } from '../state/mouseBack'
 import { Select } from './Select'
 
@@ -171,7 +172,7 @@ export function FieldRow({ field, value, busy, onSave }: { field: Field; value: 
   }
   const wide = control.kind === 'text' || control.kind === 'list' || control.kind === 'timezone'
   return (
-    <div className={`mem-row${wide ? ' wide' : ''}`}>
+    <div className={`mem-row${wide ? ' wide' : ''}`} data-setting={configSettingId(field.key)}>
       <div className="mem-text">
         <span>{field.label}</span>
         <span className="meta">{field.help}</span>

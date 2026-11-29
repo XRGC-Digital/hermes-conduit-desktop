@@ -1,0 +1,111 @@
+import { type KeyboardEvent, type RefObject } from 'react'
+import { t } from '@shared/i18n'
+import { settingPlace, type IndexedSetting } from '../state/settingsIndex'
+import { Icon } from './icons'
+
+/** Settings home's search field: under the title, always there, as the phone's. */
+export function SettingsSearchField({
+  query,
+  onQuery,
+  onFirst,
+  field
+}: {
+  query: string
+  onQuery: (query: string) => void
+  /** Enter, or Down to the list: the first result. */
+  onFirst: (open: boolean) => void
+  field: RefObject<HTMLInputElement | null>
+}) {
+  const keyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape' && query) {
+      e.preventDefault()
+      e.stopPropagation()
+      onQuery('')
+    } else if (e.key === 'Enter' && query.trim()) {
+      e.preventDefault()
+      onFirst(true)
+    } else if (e.key === 'ArrowDown' && query.trim()) {
+      e.preventDefault()
+      onFirst(false)
+    }
+  }
+  return (
+    <div className="settings-search model-search-field" role="search">
+      <Icon name="search" />
+      <input
+        ref={field}
+        type="search"
+        value={query}
+        placeholder={t('Search settings')}
+        aria-label={t('Search settings')}
+        aria-controls="settings-search-results"
+        onChange={e => onQuery(e.target.value)}
+        onKeyDown={keyDown}
+      />
+      {query ? (
+        <button className="settings-search-clear" aria-label={t('Clear search')} title={t('Clear search')} onClick={() => (onQuery(''), field.current?.focus())}>
+          <Icon name="close" />
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * What a Settings search found: each setting with where it is, a button
+ * that opens its page on it. Up and Down walk the list, Up from the first
+ * goes back to the field. The count is read out as it changes.
+ */
+export function SettingsSearchResults({
+  results,
+  query,
+  unavailable,
+  onOpen,
+  field,
+  list
+}: {
+  results: readonly IndexedSetting[]
+  query: string
+  /** Why a result can't be opened now (its page needs Hermes), or null. */
+  unavailable: (entry: IndexedSetting) => string | null
+  onOpen: (entry: IndexedSetting) => void
+  field: RefObject<HTMLInputElement | null>
+  list: RefObject<HTMLUListElement | null>
+}) {
+  const keyDown = (e: KeyboardEvent<HTMLUListElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (at < 0) return
+    e.preventDefault()
+    const next = e.key === 'ArrowDown' ? Math.min(at + 1, buttons.length - 1) : at - 1
+    if (next < 0) field.current?.focus()
+    else buttons[next]!.focus()
+  }
+  return (
+    <section className="settings-group settings-search-results" aria-label={t('Results')}>
+      <p className="meta" role="status" aria-live="polite">
+        {results.length ? t('Matching settings: {count}', { count: String(results.length) }) : t('No matching settings for “{query}”', { query: query.trim() })}
+      </p>
+      {results.length ? (
+        <ul id="settings-search-results" className="settings-card settings-search-list" ref={list} onKeyDown={keyDown}>
+          {results.map(entry => {
+            const why = unavailable(entry)
+            const place = settingPlace(entry).join(' › ')
+            return (
+              <li key={entry.id}>
+                <button className="settings-link" data-result={entry.id} disabled={why !== null} onClick={() => onOpen(entry)}>
+                  <span className="settings-link-label">{entry.label}</span>
+                  <span className="settings-link-detail">
+                    <span>{why ?? place}</span>
+                    <Icon name="chevron" />
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+    </section>
+  )
+}

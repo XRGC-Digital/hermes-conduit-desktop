@@ -159,7 +159,7 @@ export function ModelsPage({ bots, profile: initialProfile, onBack }: Props) {
       ) : (
         <>
           <section className="pset-section">
-            <h2 className="model-section-title">
+            <h2 className="model-section-title" data-setting="models.chat">
               {t('Chat model')}
               <RefreshModelsButton catalog={modelCatalog} />
             </h2>
@@ -173,7 +173,7 @@ export function ModelsPage({ bots, profile: initialProfile, onBack }: Props) {
             <p className="meta">{t('New chats start on this model. A chat that’s already open keeps its own until you change it there.')}</p>
           </section>
           <section className="pset-section">
-            <h2>{t('Helper models')}</h2>
+            <h2 data-setting="models.helpers">{t('Helper models')}</h2>
             <p className="meta">
               {settings.slots.length
                 ? `${t('Hermes runs these jobs on the chat model unless you pick one. A small, fast model saves time and money on most of them.')} ${helperSummary(settings.slots)}.`
@@ -204,7 +204,7 @@ export function ModelsPage({ bots, profile: initialProfile, onBack }: Props) {
           </section>
           <FallbackModels key={`fallbacks:${profile}`} profile={profile} />
           <section className="pset-section">
-            <h2>{t('Image generation')}</h2>
+            <h2 data-setting="models.image">{t('Image generation')}</h2>
             <p className="meta">{t('The backend and model Hermes makes pictures with, as in Capabilities > Tools.')}</p>
             <button className="pset-link" onClick={() => setImageOpen(true)}>
               <span>{t('Image generation')}</span>

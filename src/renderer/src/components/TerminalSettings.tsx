@@ -44,7 +44,7 @@ export function TerminalSettings() {
     <section className="pset-section">
       <h2>{t('Terminals')}</h2>
       <p className="meta">{t('The workbench beside a chat with a folder can open shells on this Hermes host, in that folder. This is for the whole host, every profile.')}</p>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="workspace.terminals">
         <span>{t('Allow terminals')}</span>
         <label className="switch-inline">
           <input type="checkbox" role="switch" checked={state.enabled} disabled={busy} aria-label={t('Allow terminals')} onChange={e => void change(e.target.checked)} />

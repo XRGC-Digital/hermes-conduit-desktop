@@ -20,7 +20,7 @@ export function PcControlSetting({ state, bots, host }: { state: PcControlState 
     <section className="settings-group">
       <h2>{t('Control from Hermes')}</h2>
       <dl className="settings-card pc-control-setting">
-        <dt>{t('Let bots control this computer')}</dt>
+        <dt data-setting="main.pcControl">{t('Let bots control this computer')}</dt>
         <dd>
           <label className="toggle">
             <input type="checkbox" role="switch" checked={state.on} onChange={e => set({ on: e.target.checked })} />
@@ -47,7 +47,7 @@ export function PcControlSetting({ state, bots, host }: { state: PcControlState 
         </dd>
         {state.on && (
           <>
-            <dt>{t('This computer’s name')}</dt>
+            <dt data-setting="main.pcName">{t('This computer’s name')}</dt>
             <dd>
               <input
                 type="text"
@@ -59,7 +59,7 @@ export function PcControlSetting({ state, bots, host }: { state: PcControlState 
               />
               <p className="meta">{t('Bots use it to tell your computers apart.')}</p>
             </dd>
-            <dt>{t('Bots allowed')}</dt>
+            <dt data-setting="main.pcBots">{t('Bots allowed')}</dt>
             <dd>
               {bots.map(bot => (
                 <label key={bot.name} className="toggle">

@@ -214,7 +214,7 @@ export function VaultPage({ bots, profile: initialProfile, onBack }: Props) {
 
       {managers.length ? (
         <section className="pset-section">
-          <h2>{t('Password managers')}</h2>
+          <h2 data-setting="vault.managers">{t('Password managers')}</h2>
           <p className="meta">
             {t(
               "Hermes picks up a password manager installed on its computer. It asks you to unlock one the first time it needs a login from it; only the manager's session stays in Hermes' memory, never your master password."

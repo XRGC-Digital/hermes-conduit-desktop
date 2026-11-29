@@ -1430,6 +1430,99 @@ a:hover {
   opacity: 0.7;
 }
 
+/* Settings search (components/SettingsSearch.tsx): the field under the title, and while it
+   holds words, a card of what it found in place of Settings home, which stays drawn, hidden. */
+.settings-home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-home[hidden] {
+  display: none;
+}
+
+.settings-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Its own clear button, which Tab reaches, in place of the browser's. */
+.settings-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.settings-search-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.settings-search-clear:hover {
+  background: var(--surface-hover);
+}
+
+.settings-search-clear svg {
+  width: 14px;
+  height: 14px;
+}
+
+.settings-search-results > p.meta {
+  margin: 0 0 0 4px;
+  white-space: normal;
+}
+
+.settings .settings-search-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-search-list > li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.settings-search-list > li:first-child > .settings-link {
+  border-top: 0;
+}
+
+/* The row a search result opened on, marked for a moment. */
+.setting-found {
+  border-radius: 8px;
+  animation: setting-found 2.4s ease-out;
+}
+
+@keyframes setting-found {
+  0%,
+  55% {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 6px var(--accent-soft), 0 0 0 7px var(--accent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 6px transparent, 0 0 0 7px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setting-found {
+    animation: none;
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 6px var(--accent-soft), 0 0 0 7px var(--accent);
+  }
+}
+
 /* Every dropdown (components/Select.tsx): a field that opens the app's rounded menu, never the
    system's square list. A screen's own class sets its size and colors; this is the default. */
 .conduit-select {

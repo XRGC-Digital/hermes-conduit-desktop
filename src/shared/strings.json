@@ -50173,5 +50173,50 @@
     "tr": "Bu, Conduit yeniden başlatıldığında uygulanır.",
     "zh-Hans": "Conduit 重新启动后生效。",
     "zh-Hant": "Conduit 重新啟動後生效。"
+  },
+  "Search settings": {
+    "de": "Einstellungen durchsuchen",
+    "es": "Buscar ajustes",
+    "fr": "Rechercher dans les réglages",
+    "id": "Cari pengaturan",
+    "it": "Cerca nelle impostazioni",
+    "ja": "設定を検索",
+    "ko": "설정 검색",
+    "pl": "Szukaj w ustawieniach",
+    "pt-BR": "Buscar ajustes",
+    "ru": "Поиск настроек",
+    "tr": "Ayarlarda ara",
+    "zh-Hans": "搜索设置",
+    "zh-Hant": "搜尋設定"
+  },
+  "Matching settings: {count}": {
+    "de": "Passende Einstellungen: {count}",
+    "es": "Ajustes que coinciden: {count}",
+    "fr": "Réglages correspondants : {count}",
+    "id": "Pengaturan yang cocok: {count}",
+    "it": "Impostazioni corrispondenti: {count}",
+    "ja": "一致する設定: {count}",
+    "ko": "일치하는 설정: {count}",
+    "pl": "Pasujące ustawienia: {count}",
+    "pt-BR": "Ajustes correspondentes: {count}",
+    "ru": "Подходящие настройки: {count}",
+    "tr": "Eşleşen ayarlar: {count}",
+    "zh-Hans": "匹配的设置：{count}",
+    "zh-Hant": "符合的設定：{count}"
+  },
+  "No matching settings for “{query}”": {
+    "de": "Keine passenden Einstellungen für „{query}“",
+    "es": "No hay ajustes que coincidan con «{query}»",
+    "fr": "Aucun réglage ne correspond à « {query} »",
+    "id": "Tidak ada pengaturan yang cocok dengan “{query}”",
+    "it": "Nessuna impostazione corrisponde a “{query}”",
+    "ja": "「{query}」に一致する設定はありません",
+    "ko": "“{query}”와(과) 일치하는 설정이 없습니다",
+    "pl": "Brak ustawień pasujących do „{query}”",
+    "pt-BR": "Nenhum ajuste corresponde a “{query}”",
+    "ru": "Нет настроек, подходящих под «{query}»",
+    "tr": "“{query}” ile eşleşen ayar yok",
+    "zh-Hans": "没有与“{query}”匹配的设置",
+    "zh-Hant": "沒有符合「{query}」的設定"
   }
 }

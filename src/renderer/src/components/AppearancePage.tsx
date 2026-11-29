@@ -113,7 +113,7 @@ export function AppearancePage({
 
       {host ? (
         <section className="pset-section">
-          <h2>{t('Open on')}</h2>
+          <h2 data-setting="appearance.openOn">{t('Open on')}</h2>
           <p className="meta">{t('The page Conduit shows when it starts. It’s kept with this dashboard, so a phone signed in to it opens on the same tab.')}</p>
           <div className="segmented" role="group" aria-label={t('Open on')}>
             {LAUNCH_CHOICES.map(page => (
@@ -135,7 +135,7 @@ export function AppearancePage({
       ) : null}
 
       <section className="pset-section">
-        <h2>{t('Theme')}</h2>
+        <h2 data-setting="appearance.theme">{t('Theme')}</h2>
         <p className="meta">{t('Choose how Conduit appears across this device.')}</p>
         <div className="segmented" role="group" aria-label={t('Theme')}>
           {THEMES.map(choice => (
@@ -154,7 +154,7 @@ export function AppearancePage({
       </section>
 
       <section className="pset-section">
-        <h2>{t('App icon')}</h2>
+        <h2 data-setting="appearance.icon">{t('App icon')}</h2>
         <p className="meta">
           {window.conduit.platform === 'darwin'
             ? t('Choose the icon shown in the Dock and the title bar.')
@@ -182,7 +182,7 @@ export function AppearancePage({
       ) : null}
 
       <section className="pset-section">
-        <h2>{t('Accent color')}</h2>
+        <h2 data-setting="appearance.accent">{t('Accent color')}</h2>
         <p className="meta">{t('Choose the color of your own messages and Conduit’s highlights.')}</p>
         <div className="accent-swatches" role="radiogroup" aria-label={t('Accent color')}>
           {ACCENTS.map(choice => {
@@ -241,7 +241,7 @@ export function AppearancePage({
       </section>
 
       <section className="pset-section">
-        <h2>{t('Chat text style')}</h2>
+        <h2 data-setting="appearance.textStyle">{t('Chat text style')}</h2>
         <p className="meta">{t('The typeface of messages in a chat. Code stays monospaced, and the rest of the interface keeps the system font.')}</p>
         <div className="segmented" role="group" aria-label={t('Chat text style')}>
           {CHAT_FONTS.map(style => (

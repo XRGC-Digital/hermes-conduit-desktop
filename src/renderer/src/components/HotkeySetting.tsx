@@ -4,13 +4,15 @@ import { acceleratorFromEvent, defaultHotkey, acceleratorLabel } from '@shared/a
 import { t } from '@shared/i18n'
 
 /** Each global shortcut's row: its name and what its keys do. */
-const ROWS: Record<HotkeyName, { label: () => string; caption: () => string }> = {
-  quickAsk: { label: () => t('Quick Ask'), caption: () => t('Opens a small window to ask Hermes from anywhere.') },
+const ROWS: Record<HotkeyName, { label: () => string; caption: () => string; setting: string }> = {
+  quickAsk: { setting: 'main.quickAsk', label: () => t('Quick Ask'), caption: () => t('Opens a small window to ask Hermes from anywhere.') },
   liveCall: {
+    setting: 'main.liveCallKey',
     label: () => t('Live Call'),
     caption: () => t('Starts a live call with the bot open in Conduit, in a small window over other apps. The tray menu has it too.')
   },
   liveCallHere: {
+    setting: 'main.liveCallHereKey',
     label: () => t('Call in This Chat'),
     caption: () => t('Starts a live call in the chat open in Conduit, as its Call button does, or in a small window when no chat is open.')
   }
@@ -109,7 +111,7 @@ export function HotkeySetting({ which }: { which: HotkeyName }) {
   const taken = refused ?? (accelerator && !registered ? accelerator : null)
   return (
     <>
-      <dt>{row.label()}</dt>
+      <dt data-setting={row.setting}>{row.label()}</dt>
       <dd className="hotkey-setting">
         {recording ? (
           <>

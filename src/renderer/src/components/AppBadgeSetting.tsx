@@ -12,7 +12,7 @@ export function AppBadgeSetting() {
   const [mode, setMode] = useState<BadgeMode>(loadBadgeMode)
   return (
     <>
-      <dt>{t('App icon badge')}</dt>
+      <dt data-setting="main.badge">{t('App icon badge')}</dt>
       <dd>
         <Select
           value={mode}

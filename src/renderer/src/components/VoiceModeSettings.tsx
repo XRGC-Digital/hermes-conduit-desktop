@@ -139,7 +139,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
   return (
     <div className="voice-mode-settings">
       <span className="meta">{t('Voice mode')}</span>
-      <div className="segmented" role="group" aria-label={t('Voice mode')}>
+      <div className="segmented" data-setting="voice.mode" role="group" aria-label={t('Voice mode')}>
         <button aria-pressed={mode === 'classic'} onClick={() => choose('classic')}>
           {t('Classic')}
         </button>
@@ -178,7 +178,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
                         : t('Gemini Live is not available on this Hermes server.')
                     : null}
           </p>
-          <label className="voice-mode-pick">
+          <label className="voice-mode-pick" data-setting="voice.liveVoice">
             <span className="meta">{t('Voice')}</span>
             <Select
               value={geminiPick}
@@ -197,7 +197,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
             </Select>
           </label>
           <p className="meta settings-caption">{t('The voice Gemini speaks with. Applies to the next conversation.')}</p>
-          <label className="voice-mode-pick">
+          <label className="voice-mode-pick" data-setting="voice.webLookups">
             <span className="meta">{t('Web lookups')}</span>
             <Select
               value={geminiSearch}
@@ -218,7 +218,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
               'How Gemini answers quick questions like weather or news. Hermes web search uses the search your Hermes server is set up with (SearXNG, Firecrawl…). Google Search has its own quota on your Gemini key. Automatic uses Hermes when it has a search set up, otherwise Google. Applies to the next conversation.'
             )}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.liveMemory">
             <input
               type="checkbox" role="switch"
               checked={geminiMemory}
@@ -234,7 +234,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
               'Gemini gets what your Hermes agent remembers about you, from whichever memory Hermes is set up with, and can search it for more. That memory is sent to Google with the conversation. Applies to the next conversation.'
             )}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.livePersonality">
             <input
               type="checkbox" role="switch"
               checked={geminiPersona}
@@ -271,7 +271,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
                         : t('Qwen Live is not available on this Hermes server.')
                     : null}
           </p>
-          <label className="voice-mode-pick">
+          <label className="voice-mode-pick" data-setting="voice.liveVoice">
             <span className="meta">{t('Voice')}</span>
             <input
               type="text"
@@ -287,7 +287,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
             />
           </label>
           <p className="meta settings-caption">{t('The voice Qwen speaks with. Applies to the next conversation.')}</p>
-          <div className="voice-mode-pick">
+          <div className="voice-mode-pick" data-setting="voice.webLookups">
             <span className="meta">{t('Web lookups')}</span>
             <Select segments aria-label={t('Web lookups')}
               value={qwenSearch}
@@ -303,7 +303,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
             </Select>
           </div>
           <p className="meta settings-caption">{t('Qwen uses Hermes web search. Native search is disabled while function tools are enabled.')}</p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.liveMemory">
             <input
               type="checkbox" role="switch"
               checked={qwenMemory}
@@ -319,7 +319,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
               'Qwen gets what your Hermes agent remembers about you, from whichever memory Hermes is set up with, and can search it for more. That memory is sent to Alibaba Cloud with the conversation. Applies to the next conversation.'
             )}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.livePersonality">
             <input
               type="checkbox" role="switch"
               checked={qwenPersona}
@@ -357,7 +357,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
                     : null}
           </p>
           <p className="meta settings-caption">{t("The voice and model are set on your Hermes server (voice.grok_live in the profile's config).")}</p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.liveMemory">
             <input
               type="checkbox" role="switch"
               checked={grokMemory}
@@ -373,7 +373,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
               'Grok Live gets what your Hermes agent remembers about you. That memory is sent to xAI with the conversation. Applies to the next conversation.'
             )}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.livePersonality">
             <input
               type="checkbox" role="switch"
               checked={grokPersona}
@@ -394,7 +394,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
       {mode === 'gpt' ? (
         <>
           <span className="meta">{t('Billing')}</span>
-          <div className="segmented" role="group" aria-label={t('Billing')}>
+          <div className="segmented" data-setting="voice.gptBilling" role="group" aria-label={t('Billing')}>
             <button aria-pressed={billing === 'subscription'} onClick={() => pay('subscription')}>
               {t('ChatGPT plan')}
             </button>
@@ -409,7 +409,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
                 )
               : t('Bills the ChatGPT subscription your Hermes server is signed in to. A call never moves to the API key on its own.')}
           </p>
-          <label className="voice-mode-pick">
+          <label className="voice-mode-pick" data-setting="voice.liveVoice">
             <span className="meta">{t('Voice')}</span>
             <Select
               value={voice}
@@ -446,7 +446,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
           </p>
           {billing === 'api' ? (
             <>
-              <label className="voice-mode-pick">
+              <label className="voice-mode-pick" data-setting="voice.gptLimit">
                 <span className="meta">{t('Time limit per call')}</span>
                 <Select
                   value={limit}
@@ -478,7 +478,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
                       : t('GPT-Live is not available on this Hermes server.')
                     : null}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.liveMemory">
             <input
               type="checkbox" role="switch"
               checked={memory}
@@ -494,7 +494,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
               'GPT-Live gets what your Hermes agent remembers about you. That memory is sent to OpenAI with the conversation. Applies to the next conversation.'
             )}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.livePersonality">
             <input
               type="checkbox" role="switch"
               checked={persona}
@@ -517,7 +517,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
           <p className="meta settings-caption">
             {t('Classic voice listens until you stop talking, sends what Hermes heard as your message, and speaks the reply with the Read Aloud voice above.')}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.pushToTalk">
             <input
               type="checkbox" role="switch"
               checked={holdToTalk}
@@ -531,7 +531,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
           <p className="meta settings-caption">
             {t('Hold the microphone button while you speak and let go to send, so pauses never end your turn. Slide off before letting go to cancel. Pressing while Hermes speaks stops the reply. Applies to the next call, on this computer.')}
           </p>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.continuous">
             <input
               type="checkbox" role="switch"
               checked={continuous}
@@ -548,7 +548,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
               ? t('Not used while push to talk is on: each turn starts when you hold the button.')
               : t('Conduit listens again after each reply. When off, the call stays open and you press Listen to start your next turn. Applies to the next call, on this computer.')}
           </p>
-          <span className="meta">{t('Speech to text')}</span>
+          <span className="meta" data-setting="voice.speechToText">{t('Speech to text')}</span>
           <p className="meta settings-caption">{t('How Hermes turns what you say into text. This is a Hermes setting, so your phone and Hermes’ own apps use it too.')}</p>
           <HermesSpeechSettings key={profile ?? ''} kind="stt" profile={profile} />
         </>
@@ -557,7 +557,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
       {isLive(mode) ? <ProviderConsentRow mode={mode} /> : null}
       {mode !== 'classic' && mode !== 'gpt' ? (
         <>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.talkOver">
             <input
               type="checkbox" role="switch"
               checked={talkOver}
@@ -577,7 +577,7 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
       ) : null}
       {mode !== 'classic' ? (
         <>
-          <label className="toggle">
+          <label className="toggle" data-setting="voice.saveCalls">
             <input
               type="checkbox" role="switch"
               checked={saveCalls}

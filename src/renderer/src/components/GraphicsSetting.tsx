@@ -24,7 +24,7 @@ export function GraphicsSetting() {
   if (!state) return null
   return (
     <>
-      <dt>{t('Graphics')}</dt>
+      <dt data-setting="main.graphics">{t('Graphics')}</dt>
       <dd>
         <label className="toggle">
           <input type="checkbox" role="switch" checked={state.on} onChange={e => void window.conduit.setGraphics(e.target.checked).then(setState, () => undefined)} />

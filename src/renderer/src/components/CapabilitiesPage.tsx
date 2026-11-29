@@ -57,6 +57,14 @@ function storedTab(): CapabilityTab {
 
 
 /** Each list's route (Plugins has its own page and reads; it never loads here). */
+/** Each tab's anchor for Settings search (settingsIndex.ts): a found tab opens. */
+const TAB_SETTINGS: Record<CapabilityTab, string> = {
+  skills: 'capabilities.skills',
+  tools: 'capabilities.tools',
+  connectors: 'capabilities.connectors',
+  plugins: 'capabilities.plugins'
+}
+
 const LIST_ROUTES: Record<CapabilityTab, string> = {
   skills: '/api/skills',
   tools: '/api/tools/toolsets',
@@ -507,7 +515,7 @@ export function CapabilitiesPage({ bots, profile: initialProfile, host, apps, on
       <div className="cap-bar">
         <div className="segmented" role="tablist" aria-label={t('Capabilities')}>
           {(['skills', 'tools', 'connectors', 'plugins'] as CapabilityTab[]).map(id => (
-            <button key={id} role="tab" aria-selected={tab === id} aria-pressed={tab === id} onClick={() => setTab(id)}>
+            <button key={id} role="tab" data-setting={TAB_SETTINGS[id]} aria-selected={tab === id} aria-pressed={tab === id} onClick={() => setTab(id)}>
               {id === 'skills' ? t('Skills') : id === 'tools' ? t('Tools') : id === 'connectors' ? t('Connectors') : t('Plugins')}
             </button>
           ))}

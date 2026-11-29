@@ -36,7 +36,7 @@ export function LiveCallStyleSettings({ mode, profile }: { mode: VoiceMode; prof
   return (
     <>
       <span className="meta">{t('Live call style')}</span>
-      <label className="toggle">
+      <label className="toggle" data-setting="voice.greeting">
         <input
           type="checkbox" role="switch"
           checked={greeting !== null}
@@ -72,7 +72,7 @@ export function LiveCallStyleSettings({ mode, profile }: { mode: VoiceMode; prof
           "The voice model greets you as soon as a call connects, so you know it's live. Leave the greeting empty for one in its own words. Local Live says a short fixed line instead. Applies to the next call."
         )}
       </p>
-      <label className="voice-mode-pick">
+      <label className="voice-mode-pick" data-setting="voice.tone">
         <span className="meta">{t('Tone')}</span>
         <Select
           value={style.tone ?? ''}
@@ -93,7 +93,7 @@ export function LiveCallStyleSettings({ mode, profile }: { mode: VoiceMode; prof
       <p className="meta settings-caption">
         {t("How live calls sound. Model default keeps the voice model's tone and your Hermes server's persona. Applies to the next call.")}
       </p>
-      <label className="voice-mode-pick">
+      <label className="voice-mode-pick" data-setting="voice.answerLength">
         <span className="meta">{t('Answer length')}</span>
         <Select
           value={style.answerLength}
@@ -116,7 +116,7 @@ export function LiveCallStyleSettings({ mode, profile }: { mode: VoiceMode; prof
           'How much the voice model says when you ask something. Concise gives the key point in one to three sentences, Default adds the details that make it useful, and Detailed goes in depth. Applies to the next call.'
         )}
       </p>
-      <label className="toggle">
+      <label className="toggle" data-setting="voice.backchannels">
         <input
           type="checkbox" role="switch"
           checked={style.backchannels}
@@ -129,7 +129,7 @@ export function LiveCallStyleSettings({ mode, profile }: { mode: VoiceMode; prof
         {t('Backchannels')}
       </label>
       <p className="meta settings-caption">{t('Short sounds like “mm-hmm” while you talk. Turn them off for a quieter listener. Applies to the next call.')}</p>
-      <label className="toggle">
+      <label className="toggle" data-setting="voice.askFirst">
         <input
           type="checkbox" role="switch"
           checked={asksFirst}
@@ -145,7 +145,7 @@ export function LiveCallStyleSettings({ mode, profile }: { mode: VoiceMode; prof
           "The voice model tells you what it will send and waits for your OK before Hermes starts on it. Say “send it to Hermes” to skip the question. Change it during a call with the call screen's button or by asking. Applies to the next call."
         )}
       </p>
-      <label className="local-live-field">
+      <label className="local-live-field" data-setting="voice.instructions">
         <span className="meta">{t('Your instructions')}</span>
         <textarea
           className="pset-note"
@@ -164,7 +164,7 @@ export function LiveCallStyleSettings({ mode, profile }: { mode: VoiceMode; prof
           "Added to every live call after Conduit's own instructions: its personality, how it words things, or anything it should know about you. Conduit's instructions can't be shortened or replaced, because jobs, approvals and the call's tools depend on them, so where yours disagree, Conduit's come first. Applies to the next call."
         )}
       </p>
-      <button className="secondary live-preview-open" onClick={() => setPreviewing(true)}>
+      <button className="secondary live-preview-open" data-setting="voice.whatSent" onClick={() => setPreviewing(true)}>
         {t('What Conduit sends')}
       </button>
       {previewing ? <LivePreviewSheet mode={mode} profile={profile} onClose={() => setPreviewing(false)} /> : null}

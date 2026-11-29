@@ -12,7 +12,7 @@ export function AttachmentLimitSetting() {
   const [megabytes, setMegabytes] = useState(() => attachmentLimitMB())
   return (
     <>
-      <dt>{t('Attachments')}</dt>
+      <dt data-setting="main.attachments">{t('Attachments')}</dt>
       <dd>
         <Select value={megabytes} onChange={picked => setMegabytes(setAttachmentLimitMB(Number(picked)))} aria-label={t('Maximum file size')}>
           {ATTACHMENT_LIMIT_CHOICES.map(choice => (

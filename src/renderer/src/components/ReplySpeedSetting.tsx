@@ -17,7 +17,7 @@ export function ReplySpeedSetting() {
           "Shows how fast each reply was written, in tokens per second, beside its time. The Conduit plugin measures it from your provider's token counts and the time the model spent writing, so replies from before plugin 0.204.0 show none."
         )}
       </p>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.replySpeed">
         <span>{t('Show reply speed')}</span>
         <label className="switch-inline">
           <input type="checkbox" role="switch" checked={shown} aria-label={t('Show reply speed')} onChange={e => setReplySpeedShown(e.target.checked)} />

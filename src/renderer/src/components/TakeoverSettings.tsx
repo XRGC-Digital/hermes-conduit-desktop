@@ -16,7 +16,7 @@ export function TakeoverSettings() {
       <p className="meta">
         {t('A reply running there always finishes first. If you go back to that app, reopen the chat there to see what you sent from Conduit.')}
       </p>
-      <div className="pset-row">
+      <div className="pset-row" data-setting="chat.takeover">
         <span>{t('Take over automatically')}</span>
         <label className="switch-inline">
           <input

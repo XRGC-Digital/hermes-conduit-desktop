@@ -49,7 +49,7 @@ export function SettingsProfileCard({
     <section className="settings-group">
       <h2>{current?.bot.title ?? t('Profile')}</h2>
       <dl className="settings-card">
-        <dt>{t('Profile')}</dt>
+        <dt data-setting="main.profile">{t('Profile')}</dt>
         <dd>
           <div className="settings-profile-row">
             {tiles.length > 1 ? (

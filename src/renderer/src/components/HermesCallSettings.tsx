@@ -73,15 +73,15 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
     if (cleaned !== draft.rules) change({ rules: cleaned })
   }
 
-  const toggle = (label: string, checked: boolean, onChange: (on: boolean) => void, disabled = false) => (
-    <label className="toggle">
+  const toggle = (setting: string, label: string, checked: boolean, onChange: (on: boolean) => void, disabled = false) => (
+    <label className="toggle" data-setting={setting}>
       <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
       {label}
     </label>
   )
 
-  const count = (label: string, value: number, b: Bounds, onChange: (n: number) => void) => (
-    <label className="voice-mode-pick">
+  const count = (setting: string, label: string, value: number, b: Bounds, onChange: (n: number) => void) => (
+    <label className="voice-mode-pick" data-setting={setting}>
       <span className="meta">{label}</span>
       <input
         className="pset-number"
@@ -107,7 +107,7 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
       ) : null}
       {status && draft ? (
         <>
-          {toggle(t('Hermes can call me'), draft.enabled, on => change({ enabled: on }), !status.canRing)}
+          {toggle('calls.enabled', t('Hermes can call me'), draft.enabled, on => change({ enabled: on }), !status.canRing)}
           <p className="meta settings-caption">
             {t(
               "When a job you asked about is done, Hermes calls you so you can talk it through. Conduit rings on this computer while it's open, and your iPhone rings too if you use Conduit there."
@@ -123,7 +123,7 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
           ) : null}
           {draft.enabled ? (
             <>
-              {toggle(t('Call when I ask'), draft.when_asked, on => change({ when_asked: on }))}
+              {toggle('calls.whenAsked', t('Call when I ask'), draft.when_asked, on => change({ when_asked: on }))}
               <p className="meta settings-caption">
                 {t(
                   "Say “call me when it's done” during a live call, or ask Hermes in a chat to call you. Hermes calls about that job once the call has ended; if it finishes while you're still talking, you hear about it in the call instead."
@@ -144,7 +144,7 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
               ) : null}
               {draft.decides !== undefined ? (
                 <>
-                  {toggle(t('Hermes decides when to call'), draft.decides, on => change({ decides: on }))}
+                  {toggle('calls.decides', t('Hermes decides when to call'), draft.decides, on => change({ decides: on }))}
                   <p className="meta settings-caption">
                     {t("Hermes may also call on its own when news can't wait, within your limits. It never calls for routine updates.")}
                   </p>
@@ -186,7 +186,7 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
               ) : null}
               {draft.alerts !== undefined ? (
                 <>
-                  {toggle(t('Call about approvals and questions'), draft.alerts, on => change({ alerts: on }))}
+                  {toggle('calls.alerts', t('Call about approvals and questions'), draft.alerts, on => change({ alerts: on }))}
                   <p className="meta settings-caption">
                     {draft.alerts && draft.quiet_at_screen
                       ? t('Hermes calls when it has waited for your OK or an answer, or when a request fails. In a live call you can answer out loud.')
@@ -198,7 +198,7 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
               ) : null}
               {draft.alerts && draft.quiet_at_screen !== undefined ? (
                 <>
-                  {toggle(t("Wait while I'm at a screen"), draft.quiet_at_screen, on => change({ quiet_at_screen: on }))}
+                  {toggle('calls.quietAtScreen', t("Wait while I'm at a screen"), draft.quiet_at_screen, on => change({ quiet_at_screen: on }))}
                   <p className="meta settings-caption">
                     {t(
                       "When this is on, Hermes waits longer before calling, up to 10 minutes, while you're talking to it in Hermes Desktop, the dashboard or a terminal, or have the chat open in Conduit, and a failed request there only sends a notification."
@@ -206,7 +206,7 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
                   </p>
                 </>
               ) : null}
-              <label className="voice-mode-pick">
+              <label className="voice-mode-pick" data-setting="calls.spacing">
                 <span className="meta">{t('Time between calls')}</span>
                 <Select
                   className="language-select"
@@ -221,8 +221,8 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
                   ))}
                 </Select>
               </label>
-              {count(t('Calls per hour'), draft.per_hour, status.bounds.per_hour, n => change({ per_hour: n }))}
-              {count(t('Calls per day'), draft.per_day, status.bounds.per_day, n => change({ per_day: n }))}
+              {count('calls.perHour', t('Calls per hour'), draft.per_hour, status.bounds.per_hour, n => change({ per_hour: n }))}
+              {count('calls.perDay', t('Calls per day'), draft.per_day, status.bounds.per_day, n => change({ per_day: n }))}
               <p className="meta settings-caption">
                 {t(
                   "Past a limit, a finished job sends its usual notification instead of calling. These settings are this profile's, kept on your Hermes host."
