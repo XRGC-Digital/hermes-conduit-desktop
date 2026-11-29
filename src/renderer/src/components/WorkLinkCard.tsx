@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect } from 'react'
 import { t } from '@shared/i18n'
 import { shownTitle, statusText, workTone, type WorkItem } from '../state/work'
-import type { WorkLink } from '../state/workLinks'
+import { workLinkTarget, type WorkLink } from '../state/workLinks'
 import { Icon } from './icons'
 
 /** What a reply's links to chats and work reach: the chat's column, and the open bot's work. */
@@ -45,7 +45,8 @@ export function WorkLinkCard({ link }: { link: WorkLink }) {
             ? 'stop'
             : 'check'
   const open = t('Open {ref}’s chat', { ref: link.ref })
-  const readAhead = () => actions?.readAhead?.(link.sessionId, link.profile)
+  const target = workLinkTarget(link, item)
+  const readAhead = () => actions?.readAhead?.(target.sessionId, target.profile)
   return (
     <button
       className="work-link-card"
@@ -53,7 +54,7 @@ export function WorkLinkCard({ link }: { link: WorkLink }) {
       disabled={!actions}
       onPointerEnter={readAhead}
       onFocus={readAhead}
-      onClick={() => actions?.open(link.sessionId, link.profile)}
+      onClick={() => actions?.open(target.sessionId, target.profile)}
     >
       <span className={`status-mark${tone ? ` tone-${tone}` : ' tone-link'}`} aria-hidden="true">
         <Icon name={mark} />

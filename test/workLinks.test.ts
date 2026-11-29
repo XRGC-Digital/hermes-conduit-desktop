@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { landsWithBots, linkNamedRefs, linkSessionRefs, sessionInLink, splitWorkLinks } from '../src/renderer/src/state/workLinks'
+import { landsWithBots, linkNamedRefs, linkSessionRefs, sessionInLink, splitWorkLinks, workLinkTarget } from '../src/renderer/src/state/workLinks'
 
 const W19 = 'conduit://session/20261120_165155_a24bea?profile=zhongli'
 
 describe('work links', () => {
+  it('opens the listed workstream when the link has a miscopied id', () => {
+    const good = 'local-8e11e4767d55f0ce9692dc3ea839017b33e4848fa899f893153eceebc4ef66c1'
+    const bad = 'local-8e11e4767d55f0ce9692dc3ea899f893153eceebc4ef66c1'
+    const [link] = splitWorkLinks(`In motion: [Open W32](conduit://session/${bad}) @session:${bad}`)?.links ?? []
+    expect(link?.sessionId).toBe(bad)
+    expect(workLinkTarget(link!, { sessionId: good })).toEqual({ sessionId: good, profile: undefined })
+    expect(workLinkTarget(link!, undefined)).toEqual({ sessionId: bad, profile: undefined })
+    expect(workLinkTarget(link!, { sessionId: '' })).toEqual({ sessionId: bad, profile: undefined })
+  })
+
   it('lifts a work link and its own @session reference out of the reply', () => {
     const text = `PR #14 is merged and deployed. Open W19 [Open W19](${W19}) @session:zhongli/20261120_165155_a24bea`
     const split = splitWorkLinks(text.replace('Open W19 [', '['))

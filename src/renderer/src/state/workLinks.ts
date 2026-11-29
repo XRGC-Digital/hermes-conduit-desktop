@@ -14,6 +14,18 @@ export interface WorkLink {
   profile?: string
 }
 
+/**
+ * The chat a work card opens: the link's, unless the workstream its ref names
+ * is listed with another id. Furina's W32 link lost 16 characters from the
+ * middle of its id (2026-11-29), so its card opened nothing while "W32" in her
+ * words opened the chat. The plugin puts such a link back from 0.208.3; this
+ * covers replies stored before it, as the phone's BotWorkLinks.target does.
+ */
+export function workLinkTarget(link: WorkLink, listed?: { sessionId: string }): { sessionId: string; profile?: string } {
+  const sessionId = listed?.sessionId && listed.sessionId !== link.sessionId ? listed.sessionId : link.sessionId
+  return { sessionId, profile: link.profile }
+}
+
 export const SESSION_LINK = 'conduit://session/'
 
 /** The stored id and profile a `conduit://session/<id>?profile=<p>` link names. */
