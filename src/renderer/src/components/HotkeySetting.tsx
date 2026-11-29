@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HotkeyName, HotkeyState } from '@shared/ipc'
-import { DEFAULT_HOTKEYS, acceleratorFromEvent, acceleratorLabel } from '@shared/accelerator'
+import { acceleratorFromEvent, defaultHotkey, acceleratorLabel } from '@shared/accelerator'
 import { t } from '@shared/i18n'
 
 /** Each global shortcut's row: its name and what its keys do. */
@@ -30,7 +30,6 @@ const LISTEN_EVENT = 'conduit:hotkey-listening'
  * refused with a line saying so.
  */
 export function HotkeySetting({ which }: { which: HotkeyName }) {
-  const fallback = DEFAULT_HOTKEYS[which]
   const row = ROWS[which]
   const [shortcut, setShortcut] = useState<HotkeyState | null>(null)
   const [recording, setRecording] = useState(false)
@@ -38,6 +37,7 @@ export function HotkeySetting({ which }: { which: HotkeyName }) {
   // Another of these shortcuts, when it's the one that has the keys just refused.
   const [refusedBy, setRefusedBy] = useState<HotkeyName | null>(null)
   const platform = window.conduit.platform
+  const fallback = defaultHotkey(which, platform)
   // Settings left mid-pick: the read made as listening ends lands after the row is gone.
   const mounted = useRef(true)
   useEffect(() => {

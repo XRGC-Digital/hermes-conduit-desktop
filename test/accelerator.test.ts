@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceleratorFromEvent, acceleratorLabel, validAccelerator } from '../src/shared/accelerator'
+import { acceleratorFromEvent, acceleratorLabel, defaultHotkey, validAccelerator } from '../src/shared/accelerator'
 
 const press = (key: string, code: string, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey', boolean>> = {}) => ({
   key,
@@ -64,5 +64,20 @@ describe('acceleratorLabel', () => {
     expect(acceleratorLabel('Super+H', 'win32')).toBe('Win+H')
     expect(acceleratorLabel('Super+H', 'linux')).toBe('Super+H')
     expect(acceleratorLabel('Ctrl+Return', 'win32')).toBe('Ctrl+Enter')
+  })
+})
+
+describe('defaultHotkey', () => {
+  it("leaves Alt+Space to the window's system menu on Windows and Linux, and VoiceOver's keys alone on the Mac", () => {
+    expect(defaultHotkey('quickAsk', 'win32')).toBe('Ctrl+Alt+Space')
+    expect(defaultHotkey('quickAsk', 'linux')).toBe('Ctrl+Alt+Space')
+    expect(defaultHotkey('quickAsk', 'darwin')).toBe('Alt+Space')
+  })
+
+  it('keeps the Live call keys off until picked', () => {
+    for (const platform of ['win32', 'linux', 'darwin']) {
+      expect(defaultHotkey('liveCall', platform)).toBeNull()
+      expect(defaultHotkey('liveCallHere', platform)).toBeNull()
+    }
   })
 })

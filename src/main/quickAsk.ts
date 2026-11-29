@@ -1,5 +1,5 @@
 /**
- * Quick ask: Alt+Space (Option+Space on the Mac) from anywhere opens a small
+ * Quick ask: Ctrl+Alt+Space (Option+Space on the Mac) from anywhere opens a small
  * window over everything to ask Hermes one thing. It hides again on Esc or
  * when it loses focus; the chat it started opens in the main window on
  * request. Settings > Quick Ask picks other keys, or none (main/hotkey.ts).

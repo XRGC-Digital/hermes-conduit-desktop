@@ -128,6 +128,18 @@ describe("Settings' global shortcut keys while they are picked", () => {
     expect(host.querySelector('kbd')).toBeNull()
   })
 
+  it("resets Quick Ask to Ctrl+Alt+Space on Windows, leaving Alt+Space to the window's system menu", async () => {
+    set.mockImplementation(async accelerator => {
+      state = { accelerator, registered: true }
+      return { ...state, changed: true }
+    })
+    click('Reset')
+    await settle()
+    expect(set).toHaveBeenLastCalledWith('Ctrl+Alt+Space')
+    expect(host.querySelector('kbd')?.textContent).toBe('Ctrl+Alt+Space')
+    expect(button('Reset')).toBeUndefined()
+  })
+
   it("names Quick Ask when the keys picked for the Live call are Quick Ask's", async () => {
     state = { accelerator: null, registered: false }
     asked = 'liveCall'

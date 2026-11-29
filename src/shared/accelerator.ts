@@ -7,11 +7,18 @@
 import type { HotkeyName } from './ipc'
 
 /**
- * Each global shortcut until another is picked: Quick Ask's is Option+Space
- * on the Mac; the two Live call ones are off until the user picks keys, as no
- * keys are free on every computer.
+ * Each global shortcut until another is picked. Quick Ask's is Ctrl+Alt+Space
+ * on Windows and Linux, where Alt+Space opens the window's system menu that
+ * screen reader users and keyboard users reach for (fastfinge on Reddit,
+ * Eric, 2026-11-29), and Option+Space on the Mac, where Ctrl+Option+Space is
+ * VoiceOver's own press. The two Live call ones are off until the user picks
+ * keys, as no keys are free on every computer. Keys picked in Settings are
+ * stored and kept; only a shortcut never changed follows the default.
  */
-export const DEFAULT_HOTKEYS: Record<HotkeyName, string | null> = { quickAsk: 'Alt+Space', liveCall: null, liveCallHere: null }
+export function defaultHotkey(which: HotkeyName, platform: string): string | null {
+  if (which !== 'quickAsk') return null
+  return platform === 'darwin' ? 'Alt+Space' : 'Ctrl+Alt+Space'
+}
 
 const MODIFIERS = ['Ctrl', 'Alt', 'Shift', 'Cmd', 'Super'] as const
 
