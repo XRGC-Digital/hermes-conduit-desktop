@@ -161,6 +161,7 @@ export function Composer({
   const [dismissed, setDismissed] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const focusTimer = useRef<number | null>(null)
   const recorder = useRecorder()
   const [transcribing, setTranscribing] = useState(false)
   // The recording's meter moves on the page each frame, not through a draw of the composer (desktop#545).
@@ -197,7 +198,11 @@ export function Composer({
     setAttachments(kept?.attachments ?? [])
     setNotice(null)
     setReplyTo(kept?.replyTo ?? null)
-    return () => composerDrafts.save(storeKey, shownDraft.current)
+    return () => {
+      // A staged file that finishes after the chat changed must not take the new chat's focus.
+      if (focusTimer.current) clearTimeout(focusTimer.current)
+      composerDrafts.save(storeKey, shownDraft.current)
+    }
   }, [storeKey])
 
   // A quote lands once per request.
@@ -242,6 +247,10 @@ export function Composer({
     const tooLarge = files.filter(f => f.size > limit)
     const fitting = files.filter(f => f.size <= limit)
     const unread: string[] = []
+    // A drop takes focus from the field; keep the place or selection it had, or the end of an unfocused draft.
+    const focused = document.activeElement === area.current
+    const from = focused ? (area.current?.selectionStart ?? caret) : text.length
+    const to = focused ? (area.current?.selectionEnd ?? from) : from
     setNotice(tooLarge.length ? tooLargeMessage(tooLarge.map(f => f.name)) : null)
     setStaging(n => n + 1)
     try {
@@ -257,18 +266,26 @@ export function Composer({
       if (unread.length) setNotice(t("Couldn't read {names}.", { names: unread.join(', ') }))
     } finally {
       setStaging(n => n - 1)
-      area.current?.focus()
+      // After the drop has finished: the browser's own focus change would otherwise take it back.
+      if (focusTimer.current) clearTimeout(focusTimer.current)
+      focusTimer.current = window.setTimeout(() => {
+        focusTimer.current = null
+        const field = area.current
+        if (!field || shownKey.current !== storeKey) return
+        const start = Math.min(from, field.value.length)
+        const end = Math.min(to, field.value.length)
+        field.focus()
+        field.setSelectionRange(start, end)
+      }, 0)
     }
   }
 
   // Files dropped on the chat around the composer attach too.
   const stageRef = useRef(stage)
   stageRef.current = stage
-  // A drop puts the cursor in the message box, so typing goes with the files (desktop#932).
+  // A drop puts the cursor in the message box, so typing goes with the files: stage focuses it once the drop is done (desktop#932).
   useEffect(() => {
-    if (!stageFiles?.files.length) return
-    void stageRef.current(stageFiles.files)
-    area.current?.focus()
+    if (stageFiles?.files.length) void stageRef.current(stageFiles.files)
   }, [stageFiles])
   useEffect(() => {
     const zone = dropZone?.current
@@ -294,9 +311,7 @@ export function Composer({
       event.preventDefault()
       depth = 0
       setDragging(false)
-      if (disabled) return
-      void stageRef.current(Array.from(event.dataTransfer?.files ?? []))
-      area.current?.focus()
+      if (!disabled) void stageRef.current(Array.from(event.dataTransfer?.files ?? []))
     }
     zone.addEventListener('dragover', over)
     zone.addEventListener('dragenter', enter)
@@ -906,6 +921,7 @@ export function Composer({
                 type="file"
                 multiple
                 hidden
+                aria-label={t('Attach')}
                 onChange={e => {
                   void stage(Array.from(e.target.files ?? []))
                   e.target.value = ''
