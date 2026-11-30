@@ -113,9 +113,12 @@ export function askedInChat(rows: readonly WaitingRow[], profile: string | undef
 
 /** Relayed questions answered on this computer: their cards go before the next read drops the row. */
 const settledRows = new Set<string>()
+/** The questions remembered as answered here; their rows leave the list within a read. */
+const MOST_SETTLED = 100
 
 export function noteRowSettled(requestId: string): void {
   settledRows.add(requestId)
+  if (settledRows.size > MOST_SETTLED) settledRows.delete(settledRows.values().next().value!)
 }
 
 /**

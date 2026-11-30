@@ -59,7 +59,7 @@ describe("answering a relayed question's card", () => {
 
   it('goes through the plugin one question at a time, and the card goes once the last is answered', async () => {
     const sent: unknown[] = []
-    const replies = [{ status: 'answered', remaining: ['q1'] }, { status: 'answered', remaining: [] }]
+    const replies = [{ status: 'answered', remaining: ['q1'] }, { status: 'answered', remaining: [] }, { status: 'not_waiting' }]
     const events: string[] = []
     vi.stubGlobal('window', {
       conduit: {
@@ -81,5 +81,8 @@ describe("answering a relayed question's card", () => {
     ])
     expect(events).toEqual(['conduit:waiting-changed'])
     expect(rowCards(rows, [], 'furina', ['live-1'])).toEqual([])
+    // Skip sends null, and a question Hermes no longer waits on reads as expired.
+    expect(await lockAnswer(drawn!, 'q1', null)).toEqual({ status: 'expired' })
+    expect(sent.at(-1)).toEqual(['POST', '/api/plugins/conduit_push/waiting/answer?profile=furina', { request_id: 'conduit-push-d', question_id: 'q1', answer: null }])
   })
 })

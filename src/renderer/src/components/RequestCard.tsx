@@ -61,7 +61,8 @@ function ClarifyCard({ request, chatTitle }: { request: PendingRequest; chatTitl
   const [locked, setLocked] = useState<Record<string, string | null>>(() => lockedAnswers(request.params))
   const [error, setError] = useState<string | null>(null)
 
-  const lock = async (question: ClarifyQuestion, answer: string | string[] | null) => {
+  /** False once Hermes no longer waits on the request (or the answer failed), so a Skip all stops there. */
+  const lock = async (question: ClarifyQuestion, answer: string | string[] | null): Promise<boolean> => {
     setError(null)
     try {
       const result = await lockAnswer(request, question.qid, answer)
@@ -69,15 +70,17 @@ function ClarifyCard({ request, chatTitle }: { request: PendingRequest; chatTitl
         // Kept in the chat with its choices, to answer in a message (expiredQuestions.ts).
         markExpired(request, locked)
         void window.conduit.dismissRequest(request.id)
-        return
+        return false
       }
       const shown = answer === null ? null : Array.isArray(answer) ? answer.join(', ') : answer
       noteLocked(request.id, question.qid, shown)
       setLocked(current => ({ ...current, [question.qid]: shown }))
       // The last answer settles the request on the gateway.
       if (Array.isArray(result?.remaining) && result.remaining.length === 0) void window.conduit.dismissRequest(request.id)
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+      return false
     }
   }
 
@@ -85,7 +88,7 @@ function ClarifyCard({ request, chatTitle }: { request: PendingRequest; chatTitl
     setError(null)
     // A relayed question's batch is left blank one question at a time, as the plugin takes it.
     if (request.relay) {
-      for (const q of questions) if (!(q.qid in locked)) await lock(q, null)
+      for (const q of questions) if (!(q.qid in locked) && !(await lock(q, null))) break
       return
     }
     try {
