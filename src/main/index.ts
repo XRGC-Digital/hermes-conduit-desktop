@@ -488,6 +488,20 @@ function keepChatWindowsForNextLaunch(): void {
   reopenListTaken = true
 }
 
+/**
+ * Windows signing out or shutting down: kept as a quit is, but a shutdown another app holds off can be cancelled
+ * and Conduit then runs on, so the list follows the windows again once Conduit is still here a while later.
+ */
+function keepChatWindowsAtSessionEnd(): void {
+  if (quitting || reopenListTaken) return
+  keepChatWindowsForNextLaunch()
+  setTimeout(() => {
+    if (quitting) return
+    reopenListTaken = false
+    rememberChatWindowsSoon()
+  }, 20_000)
+}
+
 /** Opens the waiting windows whose dashboard can have chat windows now. */
 function reopenWaitingChatWindows(): void {
   if (!mainWindowShown || !shownHost || reopenListTaken) return
@@ -496,8 +510,11 @@ function reopenWaitingChatWindows(): void {
   const { due, rest } = dueNow(waiting, chatWindowDashboards())
   reopenWaiting = rest
   for (const entry of due) {
-    if (entry.place) reopenPlaces.set(entry.chat.id, entry.place)
-    if (!chatWindows.show({ ...entry.chat, reopened: true })) reopenPlaces.delete(entry.chat.id)
+    // A chat that already has a window only comes forward: its place is for a new window alone.
+    const opens = entry.place && !chatWindows.ids().includes(entry.chat.id)
+    if (opens && entry.place) reopenPlaces.set(entry.chat.id, entry.place)
+    chatWindows.show({ ...entry.chat, reopened: true })
+    reopenPlaces.delete(entry.chat.id)
   }
   rememberChatWindowsSoon()
 }
@@ -512,7 +529,7 @@ function noteNotReopened(title: string, reason: string): void {
     notReopenedTimer = null
     const failed = notReopened
     notReopened = []
-    send(IPC.chatWindowsNotReopened, failed)
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.chatWindowsNotReopened, failed)
   }, 1500)
 }
 
@@ -714,7 +731,7 @@ function createWindow(): void {
     reopenWaitingChatWindows()
   })
   // Windows shutting down closes every window with no Quit first: the chat windows are kept before they close.
-  window.on('session-end', () => keepChatWindowsForNextLaunch())
+  window.on('session-end', () => keepChatWindowsAtSessionEnd())
   window.on('ready-to-show', () => {
     if (!startInTray) reveal(window)
     startInTray = false
