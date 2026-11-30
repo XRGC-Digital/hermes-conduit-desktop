@@ -44,10 +44,12 @@ function codes(error: unknown): { codes: string[]; names: string[]; unreachable:
 
 /**
  * An address macOS's Local Network privacy covers: a private or link-local
- * one (Tailscale's 100.64/10 goes through its own interface, so it isn't).
+ * one. Tailscale's 100.64/10 and fd7a:115c:a1e0::/48 go through its own
+ * interface, so they aren't.
  */
 export function isLocalNetworkAddress(address: string): boolean {
   const ip = address.toLowerCase().replace(/^::ffff:/, '')
+  if (ip.startsWith('fd7a:115c:a1e0:')) return false
   return (
     /^10\./.test(ip) ||
     /^192\.168\./.test(ip) ||
@@ -86,7 +88,7 @@ export function connectionFailureMessage(kind: ConnectionFailureKind): string {
     case 'unreachable':
       return t('Conduit could not connect to the dashboard at this address. Make sure the dashboard is running and that this device can reach it.')
     case 'localNetworkBlocked':
-      return t('macOS may be blocking Conduit from your local network. Turn on Conduit in System Settings > Privacy & Security > Local Network, then try again.')
+      return t('Conduit couldn’t reach the dashboard at this local address. If the Hermes machine is on and the dashboard is running, macOS may be blocking Conduit: turn it on in System Settings > Privacy & Security > Local Network, then try again.')
     case 'tlsUntrusted':
       return t(
         'Conduit reached the server, but this computer doesn’t trust its TLS certificate. If you use your own certificate authority, install its root certificate in this computer’s trusted certificates, then try again.'
