@@ -312,7 +312,7 @@ export function Workbench({
           )}
         </div>
         <div className="bench-view" hidden={shown !== 'files'}>
-          <FilesPanel root={root} profile={profile} refreshKey={refreshKey} reveal={opened} onInsertPath={onInsertPath} onClose={onClose} embedded />
+          <FilesPanel root={root} profile={profile} refreshKey={refreshKey} reveal={opened} onInsertPath={onInsertPath} onClose={onClose} embedded shown={shown === 'files'} />
         </div>
         {pages.map(page => (
           <div key={page.id} className="bench-view" hidden={shown !== pageKey(page)}>

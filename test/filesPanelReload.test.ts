@@ -72,24 +72,64 @@ describe('a file open in the Folder shows what the host has now', () => {
     await settle()
     expect(reads.length).toBe(readsAfterFocus)
 
-    // Being edited with changes: the draft stays, the editor says the file moved on.
+    // Being edited with no changes yet: the editor takes the new text.
     const edit = [...host.querySelectorAll('.ws-viewer-head button')].find(b => b.textContent === 'Edit') as HTMLButtonElement
     act(() => edit.click())
     await settle()
     const editor = host.querySelector('.ws-editor') as HTMLTextAreaElement
+    version = 4
+    act(() => (host.querySelector('.ws-head [aria-label="Refresh"]') as HTMLButtonElement).click())
+    await settle()
+    expect((host.querySelector('.ws-editor') as HTMLTextAreaElement).value).toBe('version 4')
+    expect(host.querySelector('.ws-viewer [role="status"]')).toBeNull()
+
+    // Being edited with changes: the draft stays, the editor says the file moved on.
     const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
     act(() => {
       setValue.call(editor, 'my words')
       editor.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await settle()
-    version = 4
+    version = 5
     const readsBeforeEdit = reads.length
     act(() => (host.querySelector('.ws-head [aria-label="Refresh"]') as HTMLButtonElement).click())
     await settle()
     expect((host.querySelector('.ws-editor') as HTMLTextAreaElement).value).toBe('my words')
     expect(host.querySelector('.ws-viewer [role="status"]')?.textContent).toContain('changed on your Hermes host')
     expect(reads.length).toBe(readsBeforeEdit)
+
+    // The changes undone: the next refresh takes the file's text and date, and the notice goes.
+    act(() => {
+      setValue.call(host.querySelector('.ws-editor'), 'version 4')
+      host.querySelector('.ws-editor')!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await settle()
+    version = 6
+    act(() => (host.querySelector('.ws-head [aria-label="Refresh"]') as HTMLButtonElement).click())
+    await settle()
+    expect((host.querySelector('.ws-editor') as HTMLTextAreaElement).value).toBe('version 6')
+    expect(host.querySelector('.ws-viewer [role="status"]')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('a panel the workbench keeps hidden doesn’t refresh as the window comes back', async () => {
+    const path = '../src/renderer/src/components/FilesPanel.tsx'
+    const { FilesPanel } = (await import(/* @vite-ignore */ path)) as { FilesPanel: unknown }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const props = { root: '/r', refreshKey: 0, onInsertPath: () => {}, onClose: () => {}, embedded: true }
+    act(() => root.render(createElement(FilesPanel as never, { ...props, shown: false } as never)))
+    await settle()
+    const row = [...host.querySelectorAll('.ws-tree .ws-row')].find(b => b.textContent?.includes('notes.md')) as HTMLButtonElement
+    act(() => row.click())
+    await settle()
+    expect(reads.length).toBe(1)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await settle()
+    expect(reads.length).toBe(1)
     act(() => root.unmount())
   })
 })
