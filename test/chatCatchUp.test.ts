@@ -186,6 +186,22 @@ describe('readUntilAnswered', () => {
     expect(queued).toEqual([])
   })
 
+  it('stops on a read that fails, leaving no rejection unhandled', async () => {
+    const waits: number[] = []
+    let reads = 0
+    readUntilAnswered(
+      async () => {
+        reads++
+        throw new Error('offline')
+      },
+      () => true,
+      (_again, ms) => waits.push(ms)
+    )
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(reads).toBe(1)
+    expect(waits).toEqual([])
+  })
+
   it('reads nothing when it is not wanted to begin with', () => {
     let reads = 0
     readUntilAnswered(async () => (reads++, null), () => false)

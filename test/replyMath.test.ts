@@ -105,6 +105,8 @@ describe('math in replies (issue 3572)', () => {
     expect(latex('see https://example.com/?q=$filter$ now')).toEqual([])
     // A bare address ends at a `)` it didn't open, and keeps one it did (issue 3612).
     expect(latex('see (https://example.com/)$x$ end')).toEqual(['x'])
+    // A formula wrapping the address closes after the ) the address left out.
+    expect(latex('$5 (https://example.com/buy)$ today')).toEqual(['5 (https://example.com/buy)'])
     expect(latex('see https://example.com/a_(b)$x$ end')).toEqual([])
     expect(withMathMarked('$$$\nx$$')).toBe('$$$\nx$$')
     expect(withMathMarked('Code:\n\n    - $x$\n')).toBe('Code:\n\n    - $x$\n')

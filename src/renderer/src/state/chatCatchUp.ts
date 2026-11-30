@@ -94,9 +94,10 @@ export function readUntilAnswered(
 ): void {
   const step = () => {
     if (!wanted()) return
-    void read().then(again => {
+    // A read that fails stops the loop, as one that answers nothing does.
+    read().then(again => {
       if (again !== null) schedule(step, again)
-    })
+    }).catch(() => undefined)
   }
   step()
 }
