@@ -215,7 +215,10 @@ function useWindowInFront(): boolean {
 
 const withProfile = (path: string, profile?: string) => (profile ? `${path}?profile=${encodeURIComponent(profile)}` : path)
 
-/** How often a docked chat asks whether the main window is in front while a turn runs. */
+/**
+ * How often a docked chat asks whether the main window is in front, while its pane is shown: between turns too, so
+ * a turn never starts from a stale answer and a turn's end doesn't let its last hold go before it runs out.
+ */
 const DOCKED_CHECK_MS = 5_000
 
 /** Whether the page is watched, by `watched` (a docked chat: the main window in front), asked while `asking`. */
@@ -230,6 +233,8 @@ function useWatched(watched: (() => Promise<boolean>) | undefined, asking: boole
     return () => {
       live = false
       clearInterval(timer)
+      // Shown again, it starts from a fresh answer, never the last one: a stale yes would hold, then release.
+      setOn(false)
     }
   }, [watched, asking])
   return on
@@ -249,7 +254,7 @@ export function useChatOnScreen(
   watched?: () => Promise<boolean>
 ): void {
   const ownFront = useWindowInFront()
-  const dockedFront = useWatched(watched, running && shown && connected)
+  const dockedFront = useWatched(watched, shown && connected)
   const inFront = watched ? dockedFront : ownFront
   const holder = useRef<ChatOnScreenHolder | null>(null)
   const device = deviceFor(window.conduit.platform)

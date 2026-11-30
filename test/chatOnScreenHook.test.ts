@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderHook, settle } from './hookHarness'
+import { ASK_AGAIN_MS, CHAT_ON_SCREEN_CAPABILITY, CHAT_ON_SCREEN_PATH, useChatOnScreen } from '../src/renderer/src/state/chatOnScreen'
+
+type Props = { running: boolean; watched?: () => Promise<boolean> }
+let puts: { path: string; body: Record<string, unknown> }[] = []
+let capabilities: string[] = []
+let asks = 0
+
+beforeEach(() => {
+  puts = []
+  asks = 0
+  capabilities = [CHAT_ON_SCREEN_CAPABILITY]
+  ;(window as unknown as { conduit: unknown }).conduit = {
+    platform: 'darwin',
+    httpOutcome: (method: string, path: string, body: Record<string, unknown>) => {
+      if (method === 'PUT' && path.startsWith(CHAT_ON_SCREEN_PATH)) puts.push({ path, body })
+      else asks++
+      return Promise.resolve({ ok: true, result: { version: '1', capabilities } })
+    }
+  }
+  // Someone just used the window.
+  window.dispatchEvent(new KeyboardEvent('keydown'))
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+async function flush() {
+  for (let i = 0; i < 6; i++) await settle()
+}
+
+const hook = (props: Props) =>
+  renderHook((p: Props) => useChatOnScreen('atlas', ['rt-1'], p.running, true, true, p.watched), props)
+
+describe('chat on screen in a window', () => {
+  it("holds a docked chat only while the main window says it's watched, and starts each turn from a fresh answer", async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+    let watched = true
+    const ask = () => Promise.resolve(watched)
+    const h = hook({ running: false, watched: ask })
+    // The window starts listening for use once mounted; then someone types and a turn starts.
+    window.dispatchEvent(new KeyboardEvent('keydown'))
+    h.rerender({ running: true, watched: ask })
+    await flush()
+    expect(puts.map(p => p.body.hold_s)).toEqual([90])
+    expect(puts[0]!.path).toBe(`${CHAT_ON_SCREEN_PATH}?profile=atlas`)
+
+    // The turn ends: its last hold runs out on its own, so the reply's hooks still find it.
+    h.rerender({ running: false, watched: ask })
+    await flush()
+    expect(puts.map(p => p.body.hold_s)).toEqual([90])
+
+    // The main window goes behind: the next answer lets the hold go, and the next turn holds nothing.
+    watched = false
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flush()
+    h.rerender({ running: true, watched: ask })
+    await flush()
+    expect(puts.map(p => p.body.hold_s)).toEqual([90, 0])
+    h.unmount()
+    vi.useRealTimers()
+  })
+
+  it("asks a plugin that didn't take reports again after a while", async () => {
+    capabilities = []
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    window.dispatchEvent(new KeyboardEvent('keydown'))
+    const h = hook({ running: true })
+    await flush()
+    expect(puts).toEqual([])
+    const asked = asks
+
+    // Updated on the host while the window stays open.
+    capabilities = [CHAT_ON_SCREEN_CAPABILITY]
+    h.rerender({ running: false })
+    h.rerender({ running: true })
+    await settle()
+    expect(asks).toBe(asked)
+    expect(puts).toEqual([])
+
+    now += ASK_AGAIN_MS + 1
+    window.dispatchEvent(new KeyboardEvent('keydown'))
+    h.rerender({ running: false })
+    h.rerender({ running: true })
+    await flush()
+    expect(puts.map(p => p.body.hold_s)).toEqual([90])
+    h.unmount()
+  })
+})
