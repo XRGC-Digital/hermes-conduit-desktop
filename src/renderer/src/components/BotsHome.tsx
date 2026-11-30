@@ -528,13 +528,15 @@ export function BotsHome({
    * starts a room with it, over a heading files it there, over the room
    * being started joins it; anywhere else it takes a place among the tiles
    * of its own kind, the others sliding aside. A group chat files on a
-   * heading, or takes another's place.
+   * heading, or takes another's place. Over one of those zones that can't
+   * take it, the drag is over nothing, so letting go leaves things as they were.
    */
   const collide: CollisionDetection = (args) => {
     const kind = (args.active.data.current as { kind?: string } | undefined)?.kind;
     const source = kind === "bot" ? tileOf(String(args.active.id)) : null;
     const zone = (id: UniqueIdentifier) => args.droppableContainers.find((c) => c.id === id)?.data.current as { zone?: string; key?: string; name?: string | null } | undefined;
-    const special = pointerWithin(args).filter(({ id }) => {
+    const zones = pointerWithin(args).filter(({ id }) => !!zone(id)?.zone);
+    const special = zones.filter(({ id }) => {
       const z = zone(id);
       if (z?.zone === "face") {
         const target = tileOf(z.key ?? null);
@@ -545,6 +547,9 @@ export function BotsHome({
       return false;
     });
     if (special.length) return [special[0]!];
+    // Let go on a face, heading or draft that can't take it (a full room, its own category): nothing happens,
+    // rather than the row under the pointer taking its place.
+    if (zones.length) return [];
     const sortable = args.droppableContainers.filter((c) => (c.data.current as { kind?: string } | undefined)?.kind === kind && (kind === "bot" ? canMove : canMoveRooms));
     return closestCenter({ ...args, droppableContainers: sortable });
   };
@@ -567,7 +572,8 @@ export function BotsHome({
     const source = tileOf(moved);
     if (!source) return;
     if (z?.zone === "face") {
-      const merge = merging(source, tileOf(z.key ?? null)!);
+      const target = tileOf(z.key ?? null);
+      const merge = target ? merging(source, target) : null;
       if (!merge) return;
       if (!merge.far.length && source.own) join(...merge.names);
       else joinMixed(merge.names, merge.far);

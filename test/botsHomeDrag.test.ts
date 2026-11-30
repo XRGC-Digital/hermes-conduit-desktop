@@ -86,4 +86,44 @@ describe('dragging on Bots', () => {
     expect(onMoveBot).not.toHaveBeenCalled()
     done()
   })
+
+  it("leaves a bot let go on its own category's heading where it was", async () => {
+    const file = vi.fn(async () => null)
+    const { host, row, box, onMoveBot, done } = await drawBots({
+      bots: [bot('ayaka', 'Work'), bot('bennett', 'Work'), bot('chongyun', 'Work')],
+      onEdit: () => {},
+      categories: { order: ['Work'], setOrder: () => {}, file }
+    })
+    const heading = [...host.querySelectorAll('.bot-category-head')].find(el => el.textContent?.includes('Work'))!
+    await drag(row('CHONGYUN'), 200, box(heading).top + 28)
+    await settle()
+    expect(file).not.toHaveBeenCalled()
+    expect(onMoveBot).not.toHaveBeenCalled()
+    done()
+  })
+
+  it('adds a bot dropped on the group chat being started', async () => {
+    const { host, row, box, done } = await drawBots()
+    const face = box(row('BENNETT').querySelector('.bot-tile-face')!)
+    await drag(row('AYAKA'), face.left + 20, face.top + 20)
+    await settle()
+    const form = host.querySelector<HTMLElement>('.room-draft')!
+    place(form, { left: 0, top: 400, width: 300, height: 120 })
+    place(row('CHONGYUN'), { left: 0, top: 120, width: 300, height: 56 })
+    await drag(row('CHONGYUN'), 150, 460)
+    await settle()
+    expect(host.querySelectorAll('.room-draft .draft-face')).toHaveLength(3)
+    done()
+  })
+
+  it('moves a group chat dropped beside another', async () => {
+    const onMoveRoom = vi.fn()
+    const room = (roomId: string, name: string) => ({ roomId, name, members: [], disbanded: false, linked: false })
+    const { row, box, onMoveBot, done } = await drawBots({ rooms: [room('r1', 'Alpha'), room('r2', 'Beta'), room('r3', 'Gamma')], onMoveRoom })
+    await drag(row('Gamma'), 200, box(row('Alpha')).top + 28)
+    await settle()
+    expect(onMoveRoom).toHaveBeenCalledWith('r3', 'r1', ['r1', 'r2', 'r3'])
+    expect(onMoveBot).not.toHaveBeenCalled()
+    done()
+  })
 })
