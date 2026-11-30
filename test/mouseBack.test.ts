@@ -121,6 +121,11 @@ describe("a Mac trackpad's two-finger swipe", () => {
     expect(backs([...swipeRight(10), ...scroll, ...swipeRight(10, -20, 160 + 20 * 16)])).toBe(2)
   })
 
+  it("doesn't go back twice when one glide frame after a Back runs more up-down than sideways", () => {
+    const glide = [{ at: 160, dx: -1, dy: 3 }, ...Array.from({ length: 20 }, (_, i) => ({ at: 176 + i * 16, dx: -15 }))]
+    expect(backs([...swipeRight(10), ...glide])).toBe(1)
+  })
+
   it('still goes back when the swipe follows straight on from an up-down scroll', () => {
     const scroll = Array.from({ length: 20 }, (_, i) => ({ at: i * 16, dx: 0, dy: 30 }))
     expect(backs([...scroll, ...swipeRight(10, -20, 20 * 16)])).toBe(1)
