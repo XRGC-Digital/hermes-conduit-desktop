@@ -79,15 +79,23 @@ export function restoreStorage(storage: Storage, backup: StorageBackup | null, n
   if (current) return { mark: current, restored: 0 }
   const mark = backup?.mark ?? newMark()
   let restored = 0
-  try {
-    for (const [key, value] of Object.entries(backup?.items ?? {})) {
+  // One value that won't go in (storage full) never keeps the rest out, nor the mark: an unmarked store sends no copy.
+  for (const [key, value] of Object.entries(backup?.items ?? {})) {
+    try {
       if (key === STORAGE_MARK_KEY || storage.getItem(key) !== null) continue
       storage.setItem(key, value)
       restored++
+    } catch {
+      // Left out.
     }
+  }
+  try {
     storage.setItem(STORAGE_MARK_KEY, mark)
   } catch {
-    // Storage full or blocked: the rest stays as it is.
+    // Storage blocked: nothing is copied this launch.
   }
   return { mark, restored }
 }
+
+/** What the main process answers when local-storage.json is there but couldn't be read (locked, no access): the preload then leaves the store unmarked, so nothing overwrites the copy this launch. */
+export const BACKUP_UNREADABLE = 'unreadable'

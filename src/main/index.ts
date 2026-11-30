@@ -1623,10 +1623,11 @@ if (!app.requestSingleInstanceLock()) {
   // After every window has closed, so a move or maximize just before Quit is kept too.
   app.on('will-quit', () => {
     saveWindowPlaces()
-    flushStorageBackup()
+    flushStorageBackup(true)
   })
   app.on('before-quit', () => {
     quitting = true
+    flushStorageBackup()
     // Before the windows close, so each chat window is kept with its place (issue 931).
     keepChatWindowsForNextLaunch()
     saveWindowPlaces()

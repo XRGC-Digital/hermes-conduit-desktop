@@ -16,11 +16,13 @@ import {
   type Platform,
   type RpcOutcome
 } from '../shared/ipc'
-import { cleanBackup, restoreStorage } from '../shared/storageBackup'
+import { BACKUP_UNREADABLE, cleanBackup, restoreStorage } from '../shared/storageBackup'
 
 // Before the page's scripts read it: local storage that came up empty gets the copy back (shared/storageBackup.ts).
+// A copy that's there but couldn't be read leaves the store unmarked, so nothing overwrites the copy this launch.
 try {
-  restoreStorage(window.localStorage, cleanBackup(ipcRenderer.sendSync(IPC.storageBackup)), () => crypto.randomUUID())
+  const backup: unknown = ipcRenderer.sendSync(IPC.storageBackup)
+  if (backup !== BACKUP_UNREADABLE) restoreStorage(window.localStorage, cleanBackup(backup), () => crypto.randomUUID())
 } catch {
   // No storage in this frame: nothing to restore.
 }
