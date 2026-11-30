@@ -51868,5 +51868,35 @@
     "tr": "Eğik çizgi komutu kullanmak için aramanın sohbetini açın.",
     "zh-Hans": "打开通话的聊天才能使用斜杠命令。",
     "zh-Hant": "打開通話的聊天才能使用斜線指令。"
+  },
+  "macOS may be blocking Conduit from your local network. Turn on Conduit in System Settings > Privacy & Security > Local Network, then try again.": {
+    "de": "macOS blockiert Conduit möglicherweise im lokalen Netzwerk. Aktiviere Conduit unter Systemeinstellungen > Datenschutz & Sicherheit > Lokales Netzwerk und versuche es erneut.",
+    "es": "Puede que macOS esté bloqueando el acceso de Conduit a tu red local. Activa Conduit en Ajustes del Sistema > Privacidad y seguridad > Red local y vuelve a intentarlo.",
+    "fr": "macOS bloque peut-être l'accès de Conduit à votre réseau local. Activez Conduit dans Réglages Système > Confidentialité et sécurité > Réseau local, puis réessayez.",
+    "id": "macOS mungkin memblokir Conduit dari jaringan lokal Anda. Aktifkan Conduit di Pengaturan Sistem > Privasi & Keamanan > Jaringan Lokal, lalu coba lagi.",
+    "it": "macOS potrebbe impedire a Conduit di accedere alla rete locale. Attiva Conduit in Impostazioni di Sistema > Privacy e sicurezza > Rete locale, poi riprova.",
+    "ja": "macOSがConduitのローカルネットワークへのアクセスをブロックしている可能性があります。システム設定 > プライバシーとセキュリティ > ローカルネットワークでConduitをオンにしてから、もう一度お試しください。",
+    "ko": "macOS가 Conduit의 로컬 네트워크 접근을 막고 있을 수 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크에서 Conduit을 켠 다음 다시 시도하세요.",
+    "pl": "macOS może blokować Conduit w sieci lokalnej. Włącz Conduit w Ustawienia systemowe > Prywatność i ochrona > Sieć lokalna, a potem spróbuj ponownie.",
+    "pt-BR": "O macOS pode estar bloqueando o acesso do Conduit à sua rede local. Ative o Conduit em Ajustes do Sistema > Privacidade e Segurança > Rede Local e tente novamente.",
+    "ru": "Возможно, macOS блокирует Conduit доступ к локальной сети. Включите Conduit в разделе Системные настройки > Конфиденциальность и безопасность > Локальная сеть и повторите попытку.",
+    "tr": "macOS, Conduit'in yerel ağınıza erişimini engelliyor olabilir. Sistem Ayarları > Gizlilik ve Güvenlik > Yerel Ağ bölümünde Conduit'i açın ve yeniden deneyin.",
+    "zh-Hans": "macOS 可能阻止了 Conduit 访问你的本地网络。请在“系统设置 > 隐私与安全性 > 本地网络”中打开 Conduit，然后重试。",
+    "zh-Hant": "macOS 可能阻擋了 Conduit 存取你的區域網路。請在「系統設定 > 隱私權與安全性 > 區域網路」中開啟 Conduit，然後再試一次。"
+  },
+  "On a Mac, Conduit needs Local Network access: turn it on in System Settings > Privacy & Security > Local Network. If Conduit isn’t listed and macOS never asks, macOS saved a refusal earlier that only a reset can clear; Tailscale or an HTTPS domain still works.": {
+    "de": "Auf einem Mac braucht Conduit Zugriff auf das lokale Netzwerk: Aktiviere ihn unter Systemeinstellungen > Datenschutz & Sicherheit > Lokales Netzwerk. Wenn Conduit dort fehlt und macOS nie fragt, hat macOS früher eine Ablehnung gespeichert, die nur ein Zurücksetzen löscht; Tailscale oder eine HTTPS-Domain funktionieren weiterhin.",
+    "es": "En un Mac, Conduit necesita acceso a la red local: actívalo en Ajustes del Sistema > Privacidad y seguridad > Red local. Si Conduit no aparece y macOS nunca lo pregunta, macOS guardó antes un rechazo que solo un restablecimiento puede borrar; Tailscale o un dominio HTTPS siguen funcionando.",
+    "fr": "Sur un Mac, Conduit a besoin de l'accès au réseau local : activez-le dans Réglages Système > Confidentialité et sécurité > Réseau local. Si Conduit n'y figure pas et que macOS ne demande jamais, macOS a enregistré un refus plus tôt que seule une réinitialisation efface ; Tailscale ou un domaine HTTPS fonctionnent toujours.",
+    "id": "Di Mac, Conduit memerlukan akses Jaringan Lokal: aktifkan di Pengaturan Sistem > Privasi & Keamanan > Jaringan Lokal. Jika Conduit tidak tercantum dan macOS tidak pernah bertanya, macOS telah menyimpan penolakan sebelumnya yang hanya bisa dihapus dengan reset; Tailscale atau domain HTTPS tetap berfungsi.",
+    "it": "Su un Mac, Conduit ha bisogno dell'accesso alla rete locale: attivalo in Impostazioni di Sistema > Privacy e sicurezza > Rete locale. Se Conduit non è elencato e macOS non lo chiede mai, macOS ha salvato in precedenza un rifiuto che solo un ripristino può cancellare; Tailscale o un dominio HTTPS funzionano comunque.",
+    "ja": "Macでは、Conduitにローカルネットワークへのアクセスが必要です。システム設定 > プライバシーとセキュリティ > ローカルネットワークでオンにしてください。Conduitが一覧になく、macOSが一度も確認しない場合は、以前に保存された拒否をmacOSがリセットでしか消せない状態です。Tailscaleやhttpsドメインは引き続き使えます。",
+    "ko": "Mac에서는 Conduit에 로컬 네트워크 접근 권한이 필요해요. 시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크에서 켜세요. Conduit이 목록에 없고 macOS가 묻지도 않는다면, macOS가 이전에 거부를 저장해 재설정으로만 지울 수 있는 상태예요. Tailscale이나 HTTPS 도메인은 계속 쓸 수 있어요.",
+    "pl": "Na Macu Conduit potrzebuje dostępu do sieci lokalnej: włącz go w Ustawienia systemowe > Prywatność i ochrona > Sieć lokalna. Jeśli Conduit nie ma na liście, a macOS nigdy nie pyta, macOS zapisał wcześniej odmowę, którą usunie tylko reset; Tailscale lub domena HTTPS nadal działają.",
+    "pt-BR": "No Mac, o Conduit precisa de acesso à Rede Local: ative em Ajustes do Sistema > Privacidade e Segurança > Rede Local. Se o Conduit não aparecer e o macOS nunca perguntar, o macOS salvou uma recusa antes que só uma redefinição apaga; Tailscale ou um domínio HTTPS continuam funcionando.",
+    "ru": "На Mac Conduit нужен доступ к локальной сети: включите его в разделе Системные настройки > Конфиденциальность и безопасность > Локальная сеть. Если Conduit там нет и macOS никогда не спрашивает, macOS ранее сохранила отказ, который снимает только сброс; Tailscale или HTTPS-домен по-прежнему работают.",
+    "tr": "Mac'te Conduit'in Yerel Ağ erişimine ihtiyacı var: Sistem Ayarları > Gizlilik ve Güvenlik > Yerel Ağ bölümünden açın. Conduit listede yoksa ve macOS hiç sormuyorsa, macOS daha önce yalnızca sıfırlamayla silinebilen bir reddi kaydetmiştir; Tailscale veya bir HTTPS alan adı yine çalışır.",
+    "zh-Hans": "在 Mac 上，Conduit 需要本地网络访问权限：请在“系统设置 > 隐私与安全性 > 本地网络”中打开。如果 Conduit 不在列表中且 macOS 从未询问，说明 macOS 之前保存了一次拒绝，只有重置才能清除；Tailscale 或 HTTPS 域名仍然可用。",
+    "zh-Hant": "在 Mac 上，Conduit 需要區域網路存取權限：請在「系統設定 > 隱私權與安全性 > 區域網路」中開啟。如果 Conduit 不在列表中且 macOS 從未詢問，表示 macOS 先前儲存了一次拒絕，只有重設才能清除；Tailscale 或 HTTPS 網域仍可使用。"
   }
 }
