@@ -45,4 +45,22 @@ describe('a folded card (issue desktop#785)', () => {
     expect(html).toContain('<strong>release</strong>')
     expect(html).not.toContain('## ')
   })
+
+  it('opens in full when Settings > Chat > Open reports in full is on, and stays folded when it is off', async () => {
+    const { CronReportCard } = await load()
+    const report = '### Done\n\nAll **good**.'
+    const folded = renderToStaticMarkup(createElement(CronReportCard as never, { job: 'Nightly', report }))
+    expect(folded).toContain('folded-markdown')
+    expect(folded).toContain('Show all')
+    localStorage.setItem('conduit.cronReportsOpenInFull', 'true')
+    try {
+      const open = renderToStaticMarkup(createElement(CronReportCard as never, { job: 'Nightly', report }))
+      expect(open).not.toContain('folded-markdown')
+      expect(open).toContain('Show less')
+      expect(open).toContain('aria-expanded="true"')
+      expect(open).toContain('<strong>good</strong>')
+    } finally {
+      localStorage.removeItem('conduit.cronReportsOpenInFull')
+    }
+  })
 })

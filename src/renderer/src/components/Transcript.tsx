@@ -19,6 +19,7 @@ import { heldStart, nearTop, olderStart, registerRowOpener, rowElement, rowIndex
 import { WorkLinkCard, WorkLinks } from './WorkLinkCard'
 import { linkNamedRefs, linkSessionRefs, splitWorkLinks } from '../state/workLinks'
 import { Markdown, StreamingMarkdown } from './Markdown'
+import { useCronReportsOpenInFull } from '../state/cronReports'
 import { GatewayPicture, PictureImage, PictureProfile } from './Picture'
 import { gateway } from '../gateway'
 import { readDataUrlPath } from '../state/gatewayPictures'
@@ -701,7 +702,8 @@ function FoldedMarkdown({ text, lines }: { text: string; lines: number }) {
     return () => observer.disconnect()
   }, [text])
   return (
-    <div ref={ref} className={cut ? 'folded-markdown cut' : 'folded-markdown'} style={{ '--folded-lines': lines } as CSSProperties}>
+    // Inert: Show all is the card's one control, so a link clipped out of sight never takes focus.
+    <div ref={ref} className={cut ? 'folded-markdown cut' : 'folded-markdown'} style={{ '--folded-lines': lines } as CSSProperties} inert>
       <Markdown text={text} />
     </div>
   )
@@ -709,7 +711,10 @@ function FoldedMarkdown({ text, lines }: { text: string; lines: number }) {
 
 /** A scheduled job's report the bot was only shown, after the phone's CronReportCard: folded to a preview, Show all opens it. */
 export function CronReportCard({ job, report, at }: { job: string; report: string; at?: number }) {
-  const [open, setOpen] = useState(false)
+  // Settings > Chat > Open reports in full sets where it starts; Show all and Show less still fold one.
+  const opensInFull = useCronReportsOpenInFull()
+  const [tapped, setTapped] = useState<boolean | null>(null)
+  const open = tapped ?? opensInFull
   const shown = useMemo(() => cronReportMediaTags(report), [report])
   const folded = useMemo(() => cronReportPreview(report), [report])
   return (
@@ -719,7 +724,7 @@ export function CronReportCard({ job, report, at }: { job: string; report: strin
         <strong>{job}</strong>
         <span className="spacer" />
         {report ? (
-          <button className="link" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          <button className="link" aria-expanded={open} onClick={() => setTapped(!open)}>
             {open ? t('Show less') : t('Show all')}
           </button>
         ) : null}

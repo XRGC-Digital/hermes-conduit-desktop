@@ -215,6 +215,7 @@ import {
 import { categoryFiler, categoryPatch, refilingRooms, useCategoryOrder, useRoomCategories } from './state/botCategories'
 import { StepSummarySettings } from './components/StepSummarySettings'
 import { ReplySpeedSetting } from './components/ReplySpeedSetting'
+import { CronReportSetting } from './components/CronReportSetting'
 import { PromptCacheSetting } from './components/PromptCacheSetting'
 import { PredictiveSettings } from './components/PredictiveSettings'
 import { advancedSections, chatSections, workspaceSections } from './state/profileConfig'
@@ -4403,6 +4404,7 @@ function Settings({
           <TakeoverSettings />
           <StepSummarySettings />
           <ReplySpeedSetting />
+          <CronReportSetting />
           <PromptCacheSetting />
           <PredictiveSettings />
         </ConfigPage>
