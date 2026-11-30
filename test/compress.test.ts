@@ -47,6 +47,18 @@ describe('/compress', () => {
     expect(calls[1]![1]).toMatchObject({ operation: 'compress', payload: { focus: 'focus' } })
   })
 
+  it('leaves a gateway with neither route to slash.exec', async () => {
+    const { http } = recorder()
+    const methods: string[] = []
+    const rpc = async <T,>(method: string): Promise<T> => {
+      methods.push(method)
+      throw Object.assign(new Error(`unknown method: ${method}`), { code: -32601 })
+    }
+    const refusal = await compressChat(rpc, http, 's1', undefined, false, '').catch(e => e)
+    expect(methods).toEqual(['session.compress', 'session.mutate'])
+    expect(missingMethod(refusal)).toBe(true)
+  })
+
   it('keeps any other refusal of session.compress', async () => {
     const { http } = recorder()
     const rpc = async <T,>(): Promise<T> => {
@@ -58,6 +70,9 @@ describe('/compress', () => {
   it('goes back to slash.exec only for a gateway without the method', () => {
     expect(missingMethod(Object.assign(new Error('unknown method: session.compress'), { code: -32601 }))).toBe(true)
     expect(missingMethod(new Error('method not found'))).toBe(true)
+    // Worded without a code, as older gateways answer.
+    expect(missingMethod(new Error('no such method: session.compress'))).toBe(true)
+    expect(missingMethod(new Error('unknown method'))).toBe(true)
     expect(missingMethod(Object.assign(new Error('unsupported_command'), { code: 4001 }))).toBe(false)
     expect(missingMethod(new Error('request timed out'))).toBe(false)
   })
