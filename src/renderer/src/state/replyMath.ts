@@ -67,13 +67,14 @@ export function linkDestinations(text: string): Array<[number, number]> {
     for (const m of text.matchAll(/\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"\n]*")?\)/g)) found.push([m.index + 1, m.index + m[0].length])
   }
   if (text.includes(']:')) {
-    for (const m of text.matchAll(/^ {0,3}\[[^\]\n]+\]:[^\n]*/gm)) found.push([m.index, m.index + m[0].length])
+    // `[^1]:` is a footnote, whose text is the reply's own.
+    for (const m of text.matchAll(/^ {0,3}\[(?!\^)[^\]\n]+\]:[^\n]*/gm)) found.push([m.index, m.index + m[0].length])
   }
   if (text.includes('<')) {
     for (const m of text.matchAll(/<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>/g)) found.push([m.index, m.index + m[0].length])
   }
   if (text.includes('://') || text.includes('www.')) {
-    for (const m of text.matchAll(/\b(?:https?:\/\/|www\.)[^\s<]*/g)) found.push([m.index, m.index + m[0].length])
+    for (const m of text.matchAll(/\b(?:https?:\/\/|www\.)(?:[^\s<]*[^\s<$])?/g)) found.push([m.index, m.index + m[0].length])
   }
   return found
 }
@@ -86,9 +87,14 @@ const isWordCharacter = (c: string | undefined) => c !== undefined && /[\p{L}\p{
 /** The inline formulas in a paragraph's text, outside its code spans. */
 export function inlineMath(text: string): MathSpan[] {
   if (!text.includes('$') && !text.includes('\\(')) return []
-  const code = [...codeSpans(text), ...linkDestinations(text)]
-  const inCode = (at: number) => code.some(([s, e]) => at >= s && at < e)
-  const overlapsCode = (start: number, end: number) => code.some(([s, e]) => start < e && s < end)
+  const code = codeSpans(text)
+  // A link address keeps its own dollars: a formula may not open or close inside one, though a
+  // formula may hold an address (`$$\text{https://example.com}$$`).
+  const links = linkDestinations(text)
+  const inLink = (at: number) => links.some(([s, e]) => at >= s && at < e)
+  const inCode = (at: number) => inLink(at) || code.some(([s, e]) => at >= s && at < e)
+  const overlapsCode = (start: number, end: number) =>
+    code.some(([s, e]) => start < e && s < end) || inLink(start) || inLink(end - 1)
   const spans: MathSpan[] = []
   let i = 0
   while (i < text.length) {
@@ -241,12 +247,15 @@ export function withMathMarked(text: string): string {
     const fenceMatch = FENCE.exec(line)
     if (fenceMatch) {
       flush()
+      if (/^ {0,3}\S/.test(line)) inList = false
       fence = fenceMatch[1]!
       out.push(line)
       continue
     }
     // Indented four spaces or more, a line is code or a list item's text, never a formula.
     const opensBlock = /^ {0,3}\S/.test(line)
+    // A block at the margin ends a list: a heading, a quote, a rule, a fence or a formula block.
+    if (opensBlock && /^ {0,3}(#{1,6}(\s|$)|>|([-*_])\s*(\3\s*){2,}$|\$\$|\\\[)/.test(line)) inList = false
     if (opensBlock && (trimmed === '$$' || trimmed === '\\[')) {
       flush()
       mathClose = trimmed === '$$' ? '$$' : '\\]'

@@ -113,4 +113,12 @@ describe('math in replies (issue 3572)', () => {
     expect(latex('\\(' + ' '.repeat(1300) + 'x\\)')).toEqual([])
     expect(latex('so \\( x \\) holds')).toEqual(['x'])
   })
+
+  it("reads #894's review cases", () => {
+    expect(latex('Note[^1].\n\n[^1]: The energy is $E=mc^2$.')).toEqual(['E=mc^2'])
+    expect(latex('so $$\\text{docs: https://example.com/a}$$ holds')).toEqual(['\\text{docs: https://example.com/a}'])
+    expect(latex('see https://example.com/?a=$b$c now')).toEqual([])
+    expect(withMathMarked('- item\n## Head\n\n    $x$')).toBe('- item\n## Head\n\n    $x$')
+    expect(withMathMarked('1. Item\n\n$$x$$\n\n    $y$')).toBe('1. Item\n\n$$\nx\n$$\n\n    $y$')
+  })
 })
