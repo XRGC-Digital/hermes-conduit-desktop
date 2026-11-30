@@ -672,7 +672,10 @@ export function ChatList({
     const rect = box.getBoundingClientRect()
     const step = edgeScrollStep(state.y, rect.top, rect.bottom)
     if (!step) return
+    const before = box.scrollTop
     box.scrollTop += step
+    // At the list's end the scroll doesn't move: stop until the next move near an edge.
+    if (box.scrollTop === before) return
     state.frame = requestAnimationFrame(edgeScroll)
   }
   useEffect(() => {

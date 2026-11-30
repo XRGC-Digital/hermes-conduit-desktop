@@ -894,11 +894,14 @@ export function BotsHome({
     </SortableButton>
   );
   /** One of this host's group chats; its right-click menu files it under a category, and a drag moves it among the others. */
-  const ownRoomRow = (room: Room) => (
-    <SortableContext key={room.roomId} items={roomIds} strategy={verticalListSortingStrategy}>
-      {ownRoomRowButton(room)}
-    </SortableContext>
-  );
+  const ownRoomRow = (room: Room) =>
+    canMoveRooms ? (
+      <SortableContext key={room.roomId} items={roomIds} strategy={verticalListSortingStrategy}>
+        {ownRoomRowButton(room)}
+      </SortableContext>
+    ) : (
+      ownRoomRowButton(room)
+    );
   const ownRoomRowButton = (room: Room) =>
     roomRow(
       room.roomId,

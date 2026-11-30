@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { settle } from './hookHarness'
-import { drag, place } from './pointerDrag'
+import { drag, hold, letGo, place } from './pointerDrag'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -124,6 +124,17 @@ describe('dragging on Bots', () => {
     await settle()
     expect(onMoveRoom).toHaveBeenCalledWith('r3', 'r1', ['r1', 'r2', 'r3'])
     expect(onMoveBot).not.toHaveBeenCalled()
+    done()
+  })
+
+  it('slides the other group chats aside while one is dragged over them', async () => {
+    const room = (roomId: string, name: string) => ({ roomId, name, members: [], disbanded: false, linked: false })
+    const { row, box, done } = await drawBots({ rooms: [room('r1', 'Alpha'), room('r2', 'Beta'), room('r3', 'Gamma')], onMoveRoom: () => {} })
+    const at = box(row('Alpha')).top + 28
+    await hold(row('Gamma'), 200, at)
+    expect(row('Alpha').style.transform).toMatch(/translate3d\(0px, [1-9]/)
+    expect(row('Beta').style.transform).toMatch(/translate3d\(0px, [1-9]/)
+    await letGo(row('Gamma'), 200, at)
     done()
   })
 })
