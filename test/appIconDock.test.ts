@@ -13,7 +13,7 @@ const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 
 async function macModule() {
   vi.resetModules()
-  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   return import('../src/main/appIcon')
 }
 
