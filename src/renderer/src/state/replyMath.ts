@@ -74,7 +74,7 @@ export function linkDestinations(text: string): Array<[number, number]> {
     for (const m of text.matchAll(/<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>/g)) found.push([m.index, m.index + m[0].length])
   }
   if (text.includes('://') || text.includes('www.')) {
-    for (const m of text.matchAll(/\b(?:https?:\/\/|www\.)(?:[^\s<]*[^\s<$])?/g)) found.push([m.index, m.index + m[0].length])
+    for (const m of text.matchAll(/\b(?:https?:\/\/|www\.)(?:[^\s<$]|\$(?!\$))*/g)) found.push([m.index, m.index + m[0].length])
   }
   return found
 }
