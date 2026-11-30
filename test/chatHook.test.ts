@@ -996,6 +996,19 @@ describe("a new chat's context baseline", () => {
     expect(baselineReads.at(-1)).toContain('model=claude-opus-4-6&provider=anthropic')
   })
 
+  it("drops the last model's baseline on a pick, so a failed read leaves the ring at 0%", async () => {
+    const hook = mount(chatInApp, { storedId: null, connected: true, url: 'h1', profile: 'work', draft: 1 })
+    await settle()
+    expect(hook.result().chat.context?.max).toBe(200000)
+    const conduit = (window as unknown as { conduit: Record<string, unknown> }).conduit
+    conduit.httpOutcome = async () => ({ ok: false, error: 'unavailable', code: 503 })
+    await act(async () => {
+      await hook.result().setModel('claude-opus-4-6', 'anthropic')
+    })
+    await settle()
+    expect(hook.result().chat.context).toBeUndefined()
+  })
+
   it('is never read for a stored chat', async () => {
     mount(chatInApp, { storedId: 'a', connected: true, url: 'h1' })
     await settle()
