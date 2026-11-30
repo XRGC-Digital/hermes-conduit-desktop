@@ -217,14 +217,15 @@ const withProfile = (path: string, profile?: string) => (profile ? `${path}?prof
 
 /**
  * How often a docked chat asks whether the main window is in front, while its pane is shown: between turns too, so
- * a turn never starts from a stale answer and a turn's end doesn't let its last hold go before it runs out. The
- * main window coming back to front shows by the next ask, so a reply in the first few seconds after may still push.
+ * a turn never starts from a stale answer and a turn's end doesn't let its last hold go before it runs out. A turn
+ * starting asks at once too, so the main window just brought to front counts from its first hold.
  */
 const DOCKED_CHECK_MS = 5_000
 
 /** Whether the page is watched, by `watched` (a docked chat: the main window in front), asked while `asking`. */
-function useWatched(watched: (() => Promise<boolean>) | undefined, asking: boolean): boolean {
+function useWatched(watched: (() => Promise<boolean>) | undefined, asking: boolean, running: boolean): boolean {
   const [on, setOn] = useState(false)
+  const askNow = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (!watched || !asking) return
     let live = true
@@ -240,14 +241,20 @@ function useWatched(watched: (() => Promise<boolean>) | undefined, asking: boole
         })
     }
     ask()
+    askNow.current = ask
     const timer = setInterval(ask, DOCKED_CHECK_MS)
     return () => {
       live = false
+      askNow.current = null
       clearInterval(timer)
       // Shown again, it starts from a fresh answer, never the last one: a stale yes would hold, then release.
       setOn(false)
     }
   }, [watched, asking])
+  // A turn starting asks at once, so the main window just brought to front counts without waiting for the next ask.
+  useEffect(() => {
+    if (running) askNow.current?.()
+  }, [running])
   return on
 }
 
@@ -265,7 +272,7 @@ export function useChatOnScreen(
   watched?: () => Promise<boolean>
 ): void {
   const ownFront = useWindowInFront()
-  const dockedFront = useWatched(watched, shown && connected)
+  const dockedFront = useWatched(watched, shown && connected, running)
   const inFront = watched ? dockedFront : ownFront
   const holder = useRef<ChatOnScreenHolder | null>(null)
   const device = deviceFor(window.conduit.platform)
