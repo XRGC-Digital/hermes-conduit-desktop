@@ -572,7 +572,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
   const pickDraft = useCallback((patch: Pick<OpenChat, 'model' | 'provider' | 'reasoning' | 'speed' | 'yolo'>) => {
     draftOverrides.current = { ...draftOverrides.current, ...patch }
     // Another model's window isn't this one's: the ring waits for its own baseline.
-    setChat(c => ({ ...c, ...patch, ...(patch.model !== c.model || patch.provider !== c.provider ? { context: undefined } : {}) }))
+    setChat(c => ({ ...c, ...patch, ...(('model' in patch && patch.model !== c.model) || ('provider' in patch && patch.provider !== c.provider) ? { context: undefined } : {}) }))
   }, [])
   /** Another app holds the chat and Take over automatically is off: the offer, naming who holds it. */
   const [takeover, setTakeover] = useState<{ surface?: string; busy: boolean } | null>(null)

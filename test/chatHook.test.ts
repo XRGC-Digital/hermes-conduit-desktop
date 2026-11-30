@@ -996,6 +996,21 @@ describe("a new chat's context baseline", () => {
     expect(baselineReads.at(-1)).toContain('model=claude-opus-4-6&provider=anthropic')
   })
 
+  it('keeps the baseline through a reasoning pick after a model pick', async () => {
+    const hook = mount(chatInApp, { storedId: null, connected: true, url: 'h1', profile: 'work', draft: 1 })
+    await settle()
+    await act(async () => {
+      await hook.result().setModel('claude-opus-4-6', 'anthropic')
+    })
+    await settle()
+    expect(hook.result().chat.context?.max).toBe(200000)
+    await act(async () => {
+      await hook.result().setReasoning('high')
+    })
+    await settle()
+    expect(hook.result().chat.context?.max).toBe(200000)
+  })
+
   it("drops the last model's baseline on a pick, so a failed read leaves the ring at 0%", async () => {
     const hook = mount(chatInApp, { storedId: null, connected: true, url: 'h1', profile: 'work', draft: 1 })
     await settle()
