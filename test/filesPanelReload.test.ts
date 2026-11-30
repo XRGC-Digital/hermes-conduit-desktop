@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // The host's file: its text and date move on as a scheduled job rewrites it.
 let version = 1
 const reads: string[] = []
+// While set, a text read waits until `release` is called.
+let held: (() => void) | null = null
+let holdReads = false
 vi.mock('../src/renderer/src/gateway', () => ({
   gateway: {
     http: async (_method: string, path: string) => {
@@ -13,8 +16,11 @@ vi.mock('../src/renderer/src/gateway', () => ({
       if (url.pathname.endsWith('/list')) return { entries: [{ name: 'notes.md', path: '/r/notes.md', mtime: version }] }
       if (url.pathname.endsWith('/read-text')) {
         reads.push(url.searchParams.get('path')!)
-        return { path: '/r/notes.md', text: `version ${version}` }
+        const text = `version ${version}`
+        if (holdReads) await new Promise<void>(resolve => (held = resolve))
+        return { path: '/r/notes.md', text }
       }
+      if (url.pathname.endsWith('/save')) return { entry: { mtime: 100 } }
       return {}
     }
   },
@@ -22,6 +28,8 @@ vi.mock('../src/renderer/src/gateway', () => ({
 }))
 
 beforeEach(() => {
+  holdReads = false
+  held = null
   version = 1
   reads.length = 0
   localStorage.clear()
@@ -112,7 +120,50 @@ describe('a file open in the Folder shows what the host has now', () => {
     act(() => root.unmount())
   })
 
-  it('a panel the workbench keeps hidden doesn’t refresh as the window comes back', async () => {
+  it('a read still out when a save lands leaves the saved text alone', async () => {
+    const path = '../src/renderer/src/components/FilesPanel.tsx'
+    const { FilesPanel } = (await import(/* @vite-ignore */ path)) as { FilesPanel: unknown }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    act(() => root.render(createElement(FilesPanel as never, { root: '/r', refreshKey: 0, onInsertPath: () => {}, onClose: () => {} } as never)))
+    await settle()
+    const row = [...host.querySelectorAll('.ws-tree .ws-row')].find(b => b.textContent?.includes('notes.md')) as HTMLButtonElement
+    act(() => row.click())
+    await settle()
+    const edit = [...host.querySelectorAll('.ws-viewer-head button')].find(b => b.textContent === 'Edit') as HTMLButtonElement
+    act(() => edit.click())
+    await settle()
+
+    // A refresh's read goes out with the draft still unchanged, and waits.
+    version = 2
+    holdReads = true
+    act(() => (host.querySelector('.ws-head [aria-label="Refresh"]') as HTMLButtonElement).click())
+    await settle()
+    expect(held).not.toBeNull()
+
+    // Typed and saved meanwhile.
+    const editor = host.querySelector('.ws-editor') as HTMLTextAreaElement
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setValue.call(editor, 'mine')
+      editor.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await settle()
+    act(() => ([...host.querySelectorAll('.ws-viewer-head button')].find(b => b.textContent === 'Save') as HTMLButtonElement).click())
+    await settle()
+    expect(host.querySelector('.ws-code')?.textContent).toContain('mine')
+
+    // The old read lands: the saved text stays.
+    holdReads = false
+    act(() => held!())
+    await settle()
+    expect(host.querySelector('.ws-code')?.textContent).toContain('mine')
+    expect(host.querySelector('.ws-viewer [role="status"]')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('a panel the workbench keeps hidden doesn’t refresh as the window comes back, and catches up when shown', async () => {
     const path = '../src/renderer/src/components/FilesPanel.tsx'
     const { FilesPanel } = (await import(/* @vite-ignore */ path)) as { FilesPanel: unknown }
     const host = document.createElement('div')
@@ -130,6 +181,13 @@ describe('a file open in the Folder shows what the host has now', () => {
     })
     await settle()
     expect(reads.length).toBe(1)
+
+    // Shown again: the file is read again, with what changed while hidden.
+    version = 2
+    act(() => root.render(createElement(FilesPanel as never, { ...props, shown: true } as never)))
+    await settle()
+    expect(reads.length).toBe(2)
+    expect(host.querySelector('.ws-code')?.textContent).toContain('version 2')
     act(() => root.unmount())
   })
 })

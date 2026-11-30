@@ -186,12 +186,15 @@ export function FilesPanel({ root, profile, refreshKey, reveal, onInsertPath, on
       const preview = parsePreview(await gateway.http('GET', readTextPath(path, profile)))
       if (mine !== generation.current) return
       setTab(path, tab => {
-        // Saved, or read again, since this read began: what the tab has is newer.
-        if (tab.saving || !tab.preview || tab.entry.mtime !== shown.entry.mtime) return tab
+        // Saved, or read again, since this read began: kept, unless this read dates the file later still.
+        const newer = dated.mtime !== undefined && tab.entry.mtime !== undefined && dated.mtime > tab.entry.mtime
+        if (tab.saving || !tab.preview || (tab.entry.mtime !== shown.entry.mtime && !newer)) return tab
         // Typed into meanwhile: the changes stay, on the text they began from.
         if (tab.draft !== undefined && tab.draft !== tab.preview.text) return tab
         // Text and date both current again: a save no longer asks, so the notice goes.
-        return { ...tab, entry: dated, preview, error: undefined, stale: false, changedOnHost: undefined, draft: tab.draft === undefined ? undefined : preview.text }
+        // Without a date read just now the save still checks the old one, and asks.
+        const changedOnHost = dated.mtime === undefined ? tab.changedOnHost : undefined
+        return { ...tab, entry: dated, preview, error: undefined, stale: false, changedOnHost, draft: tab.draft === undefined ? undefined : preview.text }
       })
     } catch {
       // The text shown stays; a file that's gone shows its failure when opened again.
@@ -218,6 +221,13 @@ export function FilesPanel({ root, profile, refreshKey, reveal, onInsertPath, on
     }))
     void reloadShown()
   }, [expanded, list, profile, reloadShown])
+
+  // Shown again in the workbench after another view: read what changed meanwhile.
+  const wasOnScreen = useRef(onScreen)
+  useEffect(() => {
+    if (onScreen && !wasOnScreen.current) refresh()
+    wasOnScreen.current = onScreen
+  }, [onScreen, refresh])
 
   // Back to this window: a scheduled job or another app may have changed the open files.
   // At most once in a few seconds, as focus comes and goes.
