@@ -1,0 +1,152 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { motionStill } from './panelMotion'
+
+/**
+ * Rows that glide to their new place when a list reorders, instead of
+ * jumping (docs/design/animation-libraries.md in hermes-conduit, "Lists that
+ * reorder"): a bot that starts working or a group chat that moves up in the
+ * Bots sidebar, a chat that moves up in Chats, a Kanban card changing column.
+ *
+ * Each row carries `data-motion-key`, unique in its list. After every render
+ * the hook compares where each row is now with where it was, inside the
+ * container (so scrolling isn't a move), and plays the difference back as a
+ * `translate` that settles to nothing. Only transform moves, so many rows stay
+ * smooth, and a move already under way carries on from where it is.
+ *
+ * `enter` fades a new row in; `exit` fades a removed one out where it was,
+ * from a copy laid over the list (React has already taken the row away).
+ * Nothing moves the first time the list draws, or under Reduce Motion.
+ */
+export const LIST_MOVE_MS = 240
+const EASE = 'cubic-bezier(0.2, 0, 0, 1)'
+
+/** Where a row is in its list's content (scrolling aside), and how far the boxes inside the list had scrolled it then. */
+type Place = { x: number; y: number; width: number; height: number; scrollX: number; scrollY: number }
+
+export function useListMotion(container: RefObject<HTMLElement | null>, options: { enter?: boolean; exit?: boolean } = {}) {
+  const places = useRef<Map<string, Place> | null>(null)
+  const rows = useRef(new Map<string, HTMLElement>())
+  const moving = useRef(new Map<string, Animation>())
+  const drawnIn = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const box = container.current
+    // A list drawn afresh (its box went away and came back) starts still, as on its first draw.
+    if (box !== drawnIn.current) {
+      places.current = null
+      rows.current = new Map()
+      moving.current = new Map()
+      drawnIn.current = box
+    }
+    if (!box) return
+    const boxRect = box.getBoundingClientRect()
+    const originX = boxRect.left - box.scrollLeft
+    const originY = boxRect.top - box.scrollTop
+    const before = places.current
+    const still = motionStill()
+    const next = new Map<string, Place>()
+    const nextRows = new Map<string, HTMLElement>()
+    const starts: { row: HTMLElement; key: string; dx: number; dy: number; entering: boolean }[] = []
+    for (const row of box.querySelectorAll<HTMLElement>('[data-motion-key]')) {
+      const key = row.dataset.motionKey!
+      if (nextRows.has(key)) continue
+      // Where a move under way has it now, so a second move starts there rather than snapping.
+      const [offsetX, offsetY] = moving.current.has(key) ? currentTranslate(row) : [0, 0]
+      const rect = row.getBoundingClientRect()
+      // Inside the list's own scrolling (a Kanban lane scrolls by itself), so a scroll is never a move.
+      const [scrollX, scrollY] = scrolledWithin(row, box)
+      const place = { x: rect.left - originX - offsetX + scrollX, y: rect.top - originY - offsetY + scrollY, width: rect.width, height: rect.height, scrollX, scrollY }
+      next.set(key, place)
+      nextRows.set(key, row)
+      if (!before || still || typeof row.animate !== 'function') continue
+      const was = before.get(key)
+      if (!was) {
+        if (options.enter) starts.push({ row, key, dx: 0, dy: 0, entering: true })
+        continue
+      }
+      // Moved in the list's content: played back from where it was seen (a card from one lane to
+      // another, each scrolled its own way), to where it's seen now.
+      const moved = Math.abs(was.x - place.x) >= 1 || Math.abs(was.y - place.y) >= 1
+      const dx = was.x - was.scrollX + offsetX - (place.x - place.scrollX)
+      const dy = was.y - was.scrollY + offsetY - (place.y - place.scrollY)
+      // A row that didn't move this time keeps any move under way as it is.
+      if (moved && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) starts.push({ row, key, dx, dy, entering: false })
+    }
+    for (const { row, key, dx, dy, entering } of starts) {
+      moving.current.get(key)?.cancel()
+      const animation = entering
+        ? row.animate(
+            [
+              { opacity: 0, translate: '0 -4px' },
+              { opacity: 1, translate: '0 0' }
+            ],
+            { duration: LIST_MOVE_MS, easing: EASE }
+          )
+        : row.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: LIST_MOVE_MS, easing: EASE })
+      moving.current.set(key, animation)
+      animation.onfinish = () => {
+        if (moving.current.get(key) === animation) moving.current.delete(key)
+      }
+    }
+    // A row that's gone takes its move with it.
+    for (const key of moving.current.keys()) if (!nextRows.has(key)) moving.current.delete(key)
+    if (options.exit && before && !still) {
+      for (const [key, was] of before) {
+        const gone = rows.current.get(key)
+        if (next.has(key) || !gone) continue
+        leave(box, gone, was)
+      }
+    }
+    places.current = next
+    rows.current = nextRows
+  })
+}
+
+/** How far the boxes between a row and its list have scrolled it. */
+function scrolledWithin(row: HTMLElement, box: HTMLElement): [number, number] {
+  let x = 0
+  let y = 0
+  for (let at = row.parentElement; at && at !== box; at = at.parentElement) {
+    x += at.scrollLeft
+    y += at.scrollTop
+  }
+  return [x, y]
+}
+
+/** The `translate` a running move has a row at now, in pixels. */
+function currentTranslate(row: HTMLElement): [number, number] {
+  const value = getComputedStyle(row).translate
+  if (!value || value === 'none') return [0, 0]
+  const [x = '0', y = '0'] = value.split(/\s+/)
+  return [parseFloat(x) || 0, parseFloat(y) || 0]
+}
+
+/** Fades a copy of a removed row out where the row was, then takes the copy away. */
+function leave(box: HTMLElement, gone: HTMLElement, was: Place) {
+  const ghost = gone.cloneNode(true) as HTMLElement
+  if (typeof ghost.animate !== 'function') return
+  if (getComputedStyle(box).position === 'static') box.style.position = 'relative'
+  ghost.removeAttribute('data-motion-key')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.inert = true
+  Object.assign(ghost.style, {
+    position: 'absolute',
+    left: `${was.x - was.scrollX}px`,
+    top: `${was.y - was.scrollY}px`,
+    width: `${was.width}px`,
+    height: `${was.height}px`,
+    margin: '0',
+    pointerEvents: 'none'
+  })
+  box.appendChild(ghost)
+  const animation = ghost.animate(
+    [
+      { opacity: 1, scale: '1' },
+      { opacity: 0, scale: '0.98' }
+    ],
+    { duration: LIST_MOVE_MS, easing: EASE, fill: 'forwards' }
+  )
+  const remove = () => ghost.remove()
+  animation.onfinish = remove
+  // A move that never finishes (a hidden window may not run it) still goes.
+  window.setTimeout(remove, LIST_MOVE_MS + 150)
+}

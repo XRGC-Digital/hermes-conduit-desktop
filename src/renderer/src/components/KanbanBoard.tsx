@@ -13,6 +13,7 @@ import type { HostBadge } from '../state/keptHosts'
 import { HostBadgeMark } from './CombinedDashboards'
 import { useBoardScroll } from '../state/useBoardScroll'
 import { useFittedMenu } from '../state/menuFit'
+import { useListMotion } from '../state/listMotion'
 
 interface Props {
   connected: boolean
@@ -80,6 +81,8 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
   )
   // The lanes container goes away while the board is unavailable, so its key changes then too.
   const scroll = useBoardScroll(lanesRef, kanban.unavailable ? '' : columns.map(column => column.name).join(' '))
+  // A card that changes column glides there (docs/design/animation-libraries.md).
+  useListMotion(lanesRef)
   const openTask = kanban.board?.columns.flatMap(c => c.tasks).find(task => task.id === openId) ?? null
   const assignees = useMemo(() => {
     const names = new Set([...(kanban.board?.assignees ?? []), ...(bots ?? []).map(b => b.name)])
@@ -338,6 +341,7 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
                   {column.tasks.map(task => (
                     <button
                       key={task.id}
+                      data-motion-key={task.id}
                       className="card"
                       aria-current={task.id === openId ? 'true' : undefined}
                       draggable

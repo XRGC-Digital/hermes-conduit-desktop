@@ -6,6 +6,8 @@ import { HostBadgeMark } from './CombinedDashboards'
 import { Icon } from './icons'
 import { RequestCard } from './RequestCard'
 import { t } from '@shared/i18n'
+import { useRef } from 'react'
+import { useListMotion } from '../state/listMotion'
 
 interface Props {
   /** Requests this window holds: answered right here. */
@@ -26,9 +28,12 @@ interface Props {
 export function NeedsYou({ requests, waiting, listAvailable, titleFor, onOpen, otherWaiting = [], badgeFor, onOpenOther, onOpenLive, openLiveId }: Props) {
   const empty = requests.length === 0 && waiting.length === 0 && otherWaiting.length === 0
   const rows: (WaitingRow | KeptWaitingRow)[] = [...waiting, ...otherWaiting].sort((a, b) => b.at - a.at)
+  // A card eases in as it arrives and out once it's answered, and the rest glide to close the gap.
+  const list = useRef<HTMLDivElement>(null)
+  useListMotion(list, { enter: true, exit: true })
   return (
     <main className="needs">
-      <div className="needs-inner">
+      <div className="needs-inner" ref={list}>
         <h1>{t('Needs you')}</h1>
         <p className="needs-sub">{t('Approvals and questions Hermes is waiting on, in every chat.')}</p>
         {empty ? (
@@ -43,7 +48,7 @@ export function NeedsYou({ requests, waiting, listAvailable, titleFor, onOpen, o
           </div>
         ) : null}
         {requests.map(request => (
-          <div key={request.id} className="needs-item">
+          <div key={request.id} data-motion-key={`request\n${request.id}`} className="needs-item">
             <RequestCard request={request} chatTitle={titleFor(request.sessionId)} />
             {request.sessionId === openLiveId ? (
               <button className="link" onClick={() => onOpenLive(request.sessionId)}>
@@ -55,7 +60,12 @@ export function NeedsYou({ requests, waiting, listAvailable, titleFor, onOpen, o
         {rows.map(row => {
           const badge = 'host' in row ? (badgeFor?.(row.host) ?? null) : null
           return (
-          <button key={'host' in row ? `${row.host}\n${row.id}` : row.id} className="needs-row" onClick={() => ('host' in row ? onOpenOther?.(row) : onOpen(row))}>
+          <button
+            key={'host' in row ? `${row.host}\n${row.id}` : row.id}
+            data-motion-key={'host' in row ? `row\n${row.host}\n${row.id}` : `row\n${row.id}`}
+            className="needs-row"
+            onClick={() => ('host' in row ? onOpenOther?.(row) : onOpen(row))}
+          >
             <span className={`needs-kind ${row.kind}`}>
               <Icon name={row.kind === 'approval' ? 'code' : 'chats'} />
               {badge ? <HostBadgeMark badge={badge} /> : null}

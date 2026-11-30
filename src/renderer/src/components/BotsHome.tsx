@@ -31,6 +31,7 @@ import { canAddFar, mixedBotKey, mixedTiles, neighbour, type MixedTile } from ".
 import type { OwnHermesBot } from "../state/roomDrafts";
 import { HostBadgeMark } from "./CombinedDashboards";
 import { botSideScroll } from "../state/keptScroll";
+import { useListMotion } from "../state/listMotion";
 import { categorySections, movingCategory, renamingCategory, refileTiles, sameCategory, cleanName, useFoldedCategories, type CategorySection } from "../state/botCategories";
 import { ask, askText } from "../state/dialogs";
 
@@ -968,6 +969,7 @@ export function BotsHome({
   const roomRow = (key: string, faces: ReactNode, name: string, line: string | null, onClick: () => void, extra?: { className?: string; current?: boolean; waiting?: boolean; drag?: object; onContextMenu?: (e: MouseEvent) => void }) => (
     <button
       key={key}
+      data-motion-key={key}
       className={`row bot-side-bot bot-side-room${extra?.className ? ` ${extra.className}` : ""}`}
       aria-current={extra?.current ? "true" : undefined}
       onClick={onClick}
@@ -1048,6 +1050,7 @@ export function BotsHome({
     return (
       <button
         key={tile.key}
+        data-motion-key={tile.key}
         className={`row bot-side-bot${open ? " open" : ""}${picked ? " picked" : ""}${dropTarget === tile.key ? " drop-target" : ""}${moveTarget === tile.key ? " move-target" : ""}`}
         aria-current={open ? "true" : undefined}
         aria-pressed={picked || undefined}
@@ -1107,6 +1110,8 @@ export function BotsHome({
   useLayoutEffect(() => {
     if (scroller.current) botSideScroll.drew(scroller.current);
   });
+  // A bot that starts working, or a group chat with news, glides up to its new place.
+  useListMotion(scroller);
   // Other hosts' group chats, and this host's copies (one may wait for your
   // approval), show though this host's rooms aren't read (or can't be).
   const showRooms =

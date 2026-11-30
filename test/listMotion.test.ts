@@ -1,0 +1,149 @@
+// @vitest-environment happy-dom
+import { act, createElement, useRef } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LIST_MOVE_MS, useListMotion } from '../src/renderer/src/state/listMotion'
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+type Started = { target: Element; keyframes: Keyframe[]; options: KeyframeAnimationOptions; cancelled: boolean; onfinish: (() => void) | null }
+let started: Started[] = []
+let still = false
+const realAnimate = Element.prototype.animate
+const realRect = Element.prototype.getBoundingClientRect
+const realMatchMedia = window.matchMedia
+
+/** happy-dom lays nothing out: a row sits 10px below the row before it, in a lane 100px right of the lane before. */
+function rect(this: Element): DOMRect {
+  let top = 0
+  let left = 0
+  if (this instanceof HTMLElement && this.dataset.motionKey) {
+    const siblings = [...(this.parentElement?.children ?? [])].filter(el => (el as HTMLElement).dataset.motionKey)
+    top = siblings.indexOf(this) * 10
+    left = Number(this.parentElement?.getAttribute('data-lane') ?? 0) * 100
+  }
+  return { width: 80, height: 10, x: left, y: top, top, left, right: left + 80, bottom: top + 10, toJSON() {} } as DOMRect
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  started = []
+  still = false
+  Element.prototype.getBoundingClientRect = rect
+  Element.prototype.animate = function (this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+    const fake: Started = { target: this, keyframes, options, cancelled: false, onfinish: null }
+    started.push(fake)
+    return {
+      ...fake,
+      cancel: () => (fake.cancelled = true),
+      set onfinish(f: (() => void) | null) {
+        fake.onfinish = f
+      }
+    } as unknown as Animation
+  } as typeof Element.prototype.animate
+  window.matchMedia = ((query: string) => ({
+    matches: still && query.includes('reduce'),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {}
+  })) as unknown as typeof window.matchMedia
+})
+
+const mounted: { root: Root; host: HTMLElement }[] = []
+afterEach(() => {
+  for (const { root, host } of mounted.splice(0)) {
+    act(() => root.unmount())
+    host.remove()
+  }
+  Element.prototype.animate = realAnimate
+  Element.prototype.getBoundingClientRect = realRect
+  window.matchMedia = realMatchMedia
+  vi.useRealTimers()
+})
+
+type Lanes = string[][]
+function List({ lanes, enter, exit }: { lanes: Lanes; enter?: boolean; exit?: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  useListMotion(box, { enter, exit })
+  return createElement(
+    'div',
+    { ref: box },
+    lanes.map((keys, lane) =>
+      createElement(
+        'div',
+        { key: lane, 'data-lane': lane },
+        keys.map(key => createElement('div', { key, 'data-motion-key': key }, key))
+      )
+    )
+  )
+}
+
+function mount(lanes: Lanes, options: { enter?: boolean; exit?: boolean } = {}) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+  const draw = (next: Lanes) => act(() => root.render(createElement(List, { lanes: next, ...options })))
+  draw(lanes)
+  return { host, draw }
+}
+
+const moveOf = (key: string) => started.find(s => s.target.getAttribute('data-motion-key') === key && !s.cancelled)
+
+describe('useListMotion', () => {
+  it('draws the first time still', () => {
+    mount([['a', 'b', 'c']], { enter: true })
+    expect(started).toEqual([])
+  })
+
+  it('glides rows that moved from where they were to their new place', () => {
+    const { draw } = mount([['a', 'b', 'c']])
+    draw([['c', 'a', 'b']])
+    expect(moveOf('c')?.keyframes).toEqual([{ translate: '0px 20px' }, { translate: '0 0' }])
+    expect(moveOf('a')?.keyframes).toEqual([{ translate: '0px -10px' }, { translate: '0 0' }])
+    expect(moveOf('a')?.options.duration).toBe(LIST_MOVE_MS)
+  })
+
+  it('leaves rows that stayed where they were', () => {
+    const { draw } = mount([['a', 'b', 'c']])
+    draw([['b', 'a', 'c']])
+    expect(moveOf('c')).toBeUndefined()
+    expect(started).toHaveLength(2)
+  })
+
+  it('glides a card to another lane', () => {
+    const { draw } = mount([['a', 'b'], ['c']])
+    draw([['a'], ['c', 'b']])
+    expect(moveOf('b')?.keyframes[0]).toEqual({ translate: '-100px 0px' })
+  })
+
+  it('moves nothing under Reduce Motion', () => {
+    still = true
+    const { draw } = mount([['a', 'b', 'c']], { enter: true, exit: true })
+    draw([['c', 'd']])
+    expect(started).toEqual([])
+    expect(document.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0)
+  })
+
+  it('fades a new row in only when asked to', () => {
+    const plain = mount([['a']])
+    plain.draw([['b', 'a']])
+    expect(moveOf('b')).toBeUndefined()
+    started = []
+    const entering = mount([['a']], { enter: true })
+    entering.draw([['b', 'a']])
+    expect(moveOf('b')?.keyframes[0]).toMatchObject({ opacity: 0 })
+  })
+
+  it('fades a removed row out from a copy where it was, then takes the copy away', () => {
+    const { host, draw } = mount([['a', 'b', 'c']], { exit: true })
+    draw([['a', 'c']])
+    const ghost = host.querySelector<HTMLElement>('[aria-hidden="true"]')
+    expect(ghost?.textContent).toBe('b')
+    expect(ghost?.style.top).toBe('10px')
+    expect(ghost?.hasAttribute('data-motion-key')).toBe(false)
+    // c closes the gap.
+    expect(moveOf('c')?.keyframes[0]).toEqual({ translate: '0px 10px' })
+    act(() => vi.advanceTimersByTime(LIST_MOVE_MS + 200))
+    expect(host.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+})

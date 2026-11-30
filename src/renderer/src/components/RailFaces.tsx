@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { useRef, type MouseEvent } from 'react'
 import { t } from '@shared/i18n'
 import type { MixedTile } from '../state/botOrder'
 import type { HostBadge } from '../state/keptHosts'
@@ -6,6 +6,7 @@ import type { BotWork } from '../state/useWork'
 import { WorkRing } from './WorkRing'
 import { BotAvatar } from './BotsHome'
 import { HostBadgeMark } from './CombinedDashboards'
+import { useListMotion } from '../state/listMotion'
 
 /**
  * The collapsed strip of faces (the floating glass shell, Eric 2026-11-26):
@@ -33,9 +34,13 @@ export function RailFaces({
   badgeFor?: (tile: MixedTile) => HostBadge | null
   onOpen: (tile: MixedTile) => void
 }) {
+  // A bot that starts working moves up here as in the Bots list, gliding there.
+  const faces = useRef<HTMLDivElement>(null)
+  useListMotion(faces)
   if (!tiles.length) return null
   return (
     <div
+      ref={faces}
       className="rail-faces"
       role="group"
       aria-label={t('Bots')}
@@ -55,6 +60,7 @@ export function RailFaces({
         return (
           <button
             key={tile.key}
+            data-motion-key={tile.key}
             className="rail-face"
             data-profile={bot.name}
             aria-label={state ? `${name} · ${state}` : name}

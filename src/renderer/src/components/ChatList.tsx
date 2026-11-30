@@ -28,6 +28,7 @@ import type { Project } from '../state/projects'
 import { ProfileColumn } from './ProfileColumn'
 import type { MixedTile } from '../state/botOrder'
 import { Spinner } from './Spinner'
+import { useListMotion } from '../state/listMotion'
 
 const EXPANDED_NESTS = 'conduit.expanded-nests'
 function readExpandedNests(): Set<string> {
@@ -649,6 +650,8 @@ export function ChatList({
   // Bring the open chat into view once its row is there: a chat just made
   // from the composer shows up a moment after its first send.
   const scroller = useRef<HTMLDivElement>(null)
+  // A chat with a new message glides up to its new place (docs/design/animation-libraries.md).
+  useListMotion(scroller)
   const revealed = useRef<string | null>(null)
   // Dragging a pinned chat near the list's top or bottom edge scrolls it, so a chat far down moves to the
   // top in one drag (issue 396). dragover fires steadily while held, even still, so the loop runs while it does.
@@ -986,6 +989,7 @@ export function ChatList({
                 return (
                   <div
                     key={`${row.host}\n${row.id}`}
+                    data-motion-key={`${row.host}\n${row.id}`}
                     className="row-wrap"
                     onContextMenu={
                       onOpenInWindow
@@ -1435,6 +1439,7 @@ const ChatRowItem = memo(function ChatRowItem({
 }) {
   return (
     <div
+      data-motion-key={row.id}
       style={depth ? { marginInlineStart: `${14 + (depth - 1) * 16}px` } : undefined}
       className={`row-wrap${depth ? ' nested' : ''}${dragging ? ' dragging' : ''}${drop ? (drop === 'after' ? ' drop-after' : ' drop-before') : ''}`}
       draggable={draggable ? true : undefined}
