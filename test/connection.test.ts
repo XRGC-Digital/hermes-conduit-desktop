@@ -664,6 +664,48 @@ describe('the connection', () => {
     expect(sockets.at(-1)!.headers.Cookie).toBe('hermes_session=s2')
   })
 
+  it('doesn’t sign in again with the password of a host signed out of while its request was out', async () => {
+    let session = 0
+    let live = ''
+    let answer = () => {}
+    const log: string[] = []
+    const fetchImpl: Fetch = async input => {
+      const path = new URL(String(input)).pathname
+      log.push(path)
+      if (path === '/auth/password-login') {
+        live = `s${++session}`
+        return json({ ok: true }, 200, { 'Set-Cookie': `hermes_session=${live}; Path=/` })
+      }
+      if (path === '/api/slow') {
+        await new Promise<void>(resolve => (answer = resolve))
+        return json({ detail: 'invalid_or_expired_session' }, 401)
+      }
+      if (path === '/api/auth/ws-ticket') return json({ ticket: 'T' })
+      if (path === '/api/profiles/sessions') return json({ sessions: [] })
+      return json({ ok: path })
+    }
+    let saved: SavedConnection | null = null
+    const connection = new Connection({
+      fetch: fetchImpl,
+      store: { load: () => saved, save: s => (saved = { ...s }), clear: () => (saved = null) },
+      createSocket: (url, headers) => new FakeSocket(url, headers) as unknown as WebSocketLike,
+      onStatus: () => undefined,
+      onEvent: () => undefined,
+      onRequests: () => undefined,
+      setTimeout: () => undefined,
+      clearTimeout: () => undefined
+    })
+    await connection.signIn({ url: 'https://h', method: 'password', username: 'eric', password: 'pw' })
+    await until(() => connection.current().phase === 'open')
+    const slow = connection.http('GET', '/api/slow')
+    await until(() => log.includes('/api/slow'))
+    connection.signOut()
+    log.length = 0
+    answer()
+    await expect(slow).rejects.toThrow()
+    expect(log).not.toContain('/auth/password-login')
+  })
+
   it('refuses a wrong password without saving anything', async () => {
     const h = harness()
     const result = await h.connection.signIn({ url: 'https://h', method: 'password', username: 'eric', password: '' })
