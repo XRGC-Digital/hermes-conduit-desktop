@@ -38,6 +38,14 @@ export function useListMotion(container: RefObject<HTMLElement | null>, options:
       drawnIn.current = box
     }
     if (!box) return
+    // A list kept but hidden (display: none) measures every row at nothing: it starts still once it shows again.
+    if (!box.getClientRects().length) {
+      for (const animation of moving.current.values()) animation.cancel()
+      places.current = null
+      rows.current = new Map()
+      moving.current = new Map()
+      return
+    }
     const boxRect = box.getBoundingClientRect()
     const originX = boxRect.left - box.scrollLeft
     const originY = boxRect.top - box.scrollTop
@@ -120,11 +128,20 @@ function currentTranslate(row: HTMLElement): [number, number] {
   return [parseFloat(x) || 0, parseFloat(y) || 0]
 }
 
+/** Lists given `position: relative` for their ghosts: how many ghosts are up, and the inline position to put back. */
+const ghosts = new WeakMap<HTMLElement, { count: number; position: string }>()
+
 /** Fades a copy of a removed row out where the row was, then takes the copy away. */
 function leave(box: HTMLElement, gone: HTMLElement, was: Place) {
   const ghost = gone.cloneNode(true) as HTMLElement
   if (typeof ghost.animate !== 'function') return
-  if (getComputedStyle(box).position === 'static') box.style.position = 'relative'
+  // The ghosts need a positioned box; the list's own position comes back once the last one goes.
+  if (!ghosts.has(box) && ['static', ''].includes(getComputedStyle(box).position)) {
+    ghosts.set(box, { count: 0, position: box.style.position })
+    box.style.position = 'relative'
+  }
+  const held = ghosts.get(box)
+  if (held) held.count++
   ghost.removeAttribute('data-motion-key')
   ghost.setAttribute('aria-hidden', 'true')
   ghost.inert = true
@@ -145,7 +162,16 @@ function leave(box: HTMLElement, gone: HTMLElement, was: Place) {
     ],
     { duration: LIST_MOVE_MS, easing: EASE, fill: 'forwards' }
   )
-  const remove = () => ghost.remove()
+  let removed = false
+  const remove = () => {
+    if (removed) return
+    removed = true
+    ghost.remove()
+    if (held && --held.count === 0) {
+      box.style.position = held.position
+      ghosts.delete(box)
+    }
+  }
   animation.onfinish = remove
   // A move that never finishes (a hidden window may not run it) still goes.
   window.setTimeout(remove, LIST_MOVE_MS + 150)

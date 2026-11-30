@@ -10,6 +10,9 @@ let started: Started[] = []
 let still = false
 const realAnimate = Element.prototype.animate
 const realRect = Element.prototype.getBoundingClientRect
+const realClientRects = Element.prototype.getClientRects
+/** A list kept but hidden lays nothing out. */
+let hidden = false
 const realMatchMedia = window.matchMedia
 
 /** happy-dom lays nothing out: a row sits 10px below the row before it, in a lane 100px right of the lane before. */
@@ -28,7 +31,11 @@ beforeEach(() => {
   vi.useFakeTimers()
   started = []
   still = false
+  hidden = false
   Element.prototype.getBoundingClientRect = rect
+  Element.prototype.getClientRects = function (this: Element) {
+    return (hidden ? [] : [rect.call(this)]) as unknown as DOMRectList
+  }
   Element.prototype.animate = function (this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
     const fake: Started = { target: this, keyframes, options, cancelled: false, onfinish: null }
     started.push(fake)
@@ -56,6 +63,7 @@ afterEach(() => {
   }
   Element.prototype.animate = realAnimate
   Element.prototype.getBoundingClientRect = realRect
+  Element.prototype.getClientRects = realClientRects
   window.matchMedia = realMatchMedia
   vi.useRealTimers()
 })
@@ -145,5 +153,25 @@ describe('useListMotion', () => {
     expect(moveOf('c')?.keyframes[0]).toEqual({ translate: '0px 10px' })
     act(() => vi.advanceTimersByTime(LIST_MOVE_MS + 200))
     expect(host.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it('starts still when a list kept hidden shows again', () => {
+    const { draw } = mount([['a', 'b', 'c']])
+    hidden = true
+    draw([['c', 'a', 'b']])
+    hidden = false
+    draw([['c', 'a', 'b']])
+    expect(started).toEqual([])
+    draw([['a', 'c', 'b']])
+    expect(moveOf('a')?.keyframes[0]).toEqual({ translate: '0px 10px' })
+  })
+
+  it('gives the list its own position back once the last ghost goes', () => {
+    const { host, draw } = mount([['a', 'b', 'c']], { exit: true })
+    const box = host.firstElementChild as HTMLElement
+    draw([['a', 'c']])
+    expect(box.style.position).toBe('relative')
+    act(() => vi.advanceTimersByTime(LIST_MOVE_MS + 200))
+    expect(box.style.position).toBe('')
   })
 })
