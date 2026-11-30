@@ -20,7 +20,10 @@ let image: NativeImage | null = null
 /** The Mac's Dock wears a picture set at run time, not the bundle's icon. */
 let dockSet = false
 
-/** The packaged icon for a choice: the Mac's has the inset its Dock expects. */
+/**
+ * The packaged icon for a choice: the Mac's has the inset its Dock expects. The Mac ships only the light
+ * one (the dark is the bundle's own), so its Dock asks macDockIcon, never this.
+ */
 export function appIconFile(choice: AppIconChoice, platform: string = process.platform): string {
   return platform === 'darwin' ? `app-icon-${choice}-mac.png` : `app-icon-${choice}.png`
 }
@@ -32,7 +35,7 @@ function iconImage(): NativeImage {
 
 /** The picture the Mac's Dock is given for a choice, or null for the bundle's own icon. */
 export function macDockIcon(choice: AppIconChoice): string | null {
-  return choice === 'dark' ? null : appIconFile(choice, 'darwin')
+  return choice === 'dark' ? null : `app-icon-${choice}-mac.png`
 }
 
 /** Shows the choice wherever a running app can. */
@@ -40,8 +43,10 @@ export function applyAppIcon(choice: AppIconChoice): void {
   current = choice
   image = null
   if (mac) {
-    if (macDockIcon(choice) !== null) {
-      app.dock?.setIcon(iconImage())
+    const file = macDockIcon(choice)
+    if (file !== null) {
+      if (!app.dock) return
+      app.dock.setIcon(nativeImage.createFromPath(trayIconPath(file)))
       dockSet = true
     } else if (dockSet) {
       // Electron takes null (its types leave it out) and puts the bundle's icon back; an Electron that
