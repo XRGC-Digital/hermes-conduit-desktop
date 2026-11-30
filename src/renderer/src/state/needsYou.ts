@@ -68,7 +68,7 @@ function rowDecision(raw: unknown): WaitingRow['decision'] {
   const questions = batch.length
     ? batch
     : typeof card.question === 'string' && card.question.trim()
-      ? clarifyQuestions({ questions: [{ qid: '0', question: card.question, choices: card.choices }] })
+      ? clarifyQuestions({ questions: [{ qid: '0', question: card.question, choices: card.choices, multi_select: card.multi_select === true }] })
       : []
   return questions.length ? { requestId, questions } : undefined
 }

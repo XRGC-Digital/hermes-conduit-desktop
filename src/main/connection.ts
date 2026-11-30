@@ -622,6 +622,8 @@ export class Connection {
     this.openToken = handed.openToken
     this.attempt = 0
     for (const each of handed.pending) this.pending.set(each.entry.id, each)
+    // The chats' profiles are the handed host's, never the one this connection had.
+    this.profiles.clear()
     for (const [session, profile] of handed.profiles ?? []) this.noteProfile(session, profile)
     // Not sent: the client's state, read as soon as it's attached, says open.
     this.status = { phase: 'connecting', ...this.identityOf(saved), sessionAuthority: handed.sessionAuthority }
@@ -653,6 +655,8 @@ export class Connection {
     const generation = ++this.generation
     this.teardown()
     this.retryPendingSignOuts(saved.url)
+    // Another host's chats may share a session id: its profile never routes an answer here.
+    if (this.saved?.url !== saved.url) this.profiles.clear()
     this.saved = saved
     this.openToken = null
     this.attempt = 0

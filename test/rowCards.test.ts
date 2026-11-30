@@ -29,6 +29,9 @@ describe("a relayed question's card, drawn from its Needs you row (issue 3626)",
     expect(waitingFromResponse({ waiting: [single], card_answers: true })[0]!.decision?.questions).toEqual([
       { qid: '0', question: 'Go on?', choices: ['Yes', 'No'], multiSelect: false }
     ])
+    // ...and keeps letting the user pick several when it says so.
+    const several = { ...row, decision: { kind: 'clarify', request_id: 'conduit-push-f', question: 'Which?', choices: ['a', 'b'], multi_select: true } }
+    expect(waitingFromResponse({ waiting: [several], card_answers: true })[0]!.decision?.questions[0]!.multiSelect).toBe(true)
   })
 
   it("is drawn in the chat that asked, on its profile, unless Hermes' own card holds the question there", () => {
