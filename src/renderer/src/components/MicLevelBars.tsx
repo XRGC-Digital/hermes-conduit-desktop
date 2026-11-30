@@ -7,7 +7,7 @@ import type { CallBarPhase } from '../state/callLevel'
  * level while the call listens, so you can see it hears you. Its own
  * analyser, read each frame into the bars without drawing again through React.
  */
-export function MicOrb({ stream, phase, muted }: { stream: MediaStream | null; phase: CallBarPhase; muted: boolean }) {
+export function MicLevelBars({ stream, phase, muted }: { stream: MediaStream | null; phase: CallBarPhase; muted: boolean }) {
   const level = useRef(0)
   const active = phase === 'listening' && !muted
   useEffect(() => {

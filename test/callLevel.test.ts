@@ -12,6 +12,7 @@ import {
   levelMoves,
   levelPhase,
   levelTint,
+  micFraction,
   setAnimatesCall
 } from '../src/renderer/src/state/callLevel'
 
@@ -73,6 +74,13 @@ describe("a call's level bars, the phone's V2 call screen", () => {
     expect(loud).toBeGreaterThan(quiet * 3)
     expect(barLevel(5, 12, 1, 'listening', true, Number.NaN)).toBe(barLevel(5, 12, 1, 'listening', true))
     expect(glowBreath(0, false)).toBe(0.5)
+    // The phone's dBFS mapping: quiet speech shows.
+    expect(micFraction(0)).toBe(0)
+    expect(micFraction(-1)).toBe(0)
+    expect(micFraction(1)).toBe(1)
+    expect(micFraction(0.001)).toBeCloseTo(0)
+    expect(micFraction(0.02)).toBeCloseTo(0.434, 2)
+    expect(micFraction(Infinity)).toBe(1)
   })
 
   it('"Animate the call orb" is on until turned off, on this computer, under the phone\'s key', () => {
@@ -99,7 +107,7 @@ describe("a call's level bars, the phone's V2 call screen", () => {
     for (const file of ['VoiceCall.tsx', 'GptLiveCall.tsx', 'GeminiLiveCall.tsx', 'GrokLiveCall.tsx', 'LocalLiveCall.tsx']) {
       const source = read(`components/${file}`)
       expect(source, file).not.toContain('voice-call-orb')
-      expect(/<CallLevelBars |<MicOrb /.test(source), file).toBe(true)
+      expect(/<CallLevelBars |<MicLevelBars /.test(source), file).toBe(true)
     }
     expect(read('styles/app.css')).not.toContain('.voice-call-orb')
     expect(read('components/VoiceModeSettings.tsx')).toContain('data-setting="voice.animateCallOrb"')

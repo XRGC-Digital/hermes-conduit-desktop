@@ -74,7 +74,7 @@ import { ANSWER_APPROVAL, ANSWER_QUESTION, answerApproval, answerQuestion, openQ
 import { approvalView, clarifyQuestions } from '../state/needsYou'
 import { newCallId, saveCall, type CallResume, type CallTurn } from '../state/voiceSave'
 import { Icon } from './icons'
-import { MicOrb } from './MicOrb'
+import { MicLevelBars } from './MicLevelBars'
 import { spokenGreeting } from '../state/liveGreeting'
 import { AskFirst, SEND_REQUEST, SET_ASK_FIRST, liveAsksFirst, switchedNote } from '../state/askFirst'
 import { AskFirstButton } from './AskFirstButton'
@@ -1105,7 +1105,7 @@ export function LocalLiveCall({
       <CallCards cards={cards} jobs={jobList} />
       <div className={`voice-call live phase-${phase}`} role="region" aria-label={t('Voice call')}>
         <div className="voice-call-status">
-          <MicOrb stream={micStream} phase={phase} muted={muted} />
+          <MicLevelBars stream={micStream} phase={phase} muted={muted} />
           <div className="voice-call-words">
             <strong>{status}</strong>
             {problem ? <span className="voice-call-problem">{problem}</span> : modeMenu ? null : <span className="meta">{t('Local Live')}</span>}

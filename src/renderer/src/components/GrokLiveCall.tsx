@@ -41,7 +41,7 @@ import { newCallId, saveCall, type CallResume, type CallTurn } from '../state/vo
 import type { PendingRequest } from '@shared/ipc'
 import { ANSWER_APPROVAL, ANSWER_QUESTION, answerApproval, answerQuestion, requestUpdate } from '../state/liveRequests'
 import { Icon } from './icons'
-import { MicOrb } from './MicOrb'
+import { MicLevelBars } from './MicLevelBars'
 import { openingTurn } from '../state/liveGreeting'
 import { AskFirst, SEND_REQUEST, SET_ASK_FIRST, liveAsksFirst, switchedNote } from '../state/askFirst'
 import { AskFirstButton } from './AskFirstButton'
@@ -805,7 +805,7 @@ export function GrokLiveCall({
         aria-label={t('Voice call')}
       >
         <div className="voice-call-status">
-          <MicOrb stream={micStream} phase={phase} muted={muted} />
+          <MicLevelBars stream={micStream} phase={phase} muted={muted} />
           <div className="voice-call-words">
             <strong>{status}</strong>
             {problem ? <span className="voice-call-problem">{problem}</span> : modeMenu ? null : <span className="meta">{t('Grok Live')}</span>}

@@ -56,7 +56,7 @@ import { JOB_STARTED, VoiceJobs, asksForBackground, jobFollowUpMarker, type Voic
 import { CallCards } from './CallCards'
 import { Icon } from './icons'
 import { pictureNoteText, type PictureNote } from '../state/callPicture'
-import { MicOrb } from './MicOrb'
+import { MicLevelBars } from './MicLevelBars'
 import { openingTurn } from '../state/liveGreeting'
 import { DelegatedAskFirst, liveAsksFirst, switchedNote, type DelegatedStep } from '../state/askFirst'
 import { AskFirstButton } from './AskFirstButton'
@@ -726,7 +726,7 @@ export function GptLiveCall({
         aria-label={t('Voice call')}
       >
         <div className="voice-call-status">
-          <MicOrb stream={micStream} phase={phase} muted={muted} />
+          <MicLevelBars stream={micStream} phase={phase} muted={muted} />
           <div className="voice-call-words">
             <strong>{status}</strong>
             {problem ? (

@@ -76,6 +76,17 @@ export function levelTint(phase: LevelPhase): string {
   }
 }
 
+/**
+ * A microphone peak (0...1, linear) as the bars' lift: the phone's
+ * VoiceLevelMeterMath.displayFraction, in dBFS from -60 to 0, so quiet
+ * speech (0.01 to 0.05) shows instead of barely moving.
+ */
+export function micFraction(level: number): number {
+  if (!(level > 0)) return 0
+  if (!Number.isFinite(level)) return 1
+  return Math.min(1, Math.max(0, (20 * Math.log10(level) + 60) / 60))
+}
+
 /** Whether the bars move: a phase with motion, Reduce Motion off and "Animate the call orb" on. */
 export const levelMoves = (phase: LevelPhase, animate: boolean) => animate && levelMotion(phase).amplitude > 0
 
@@ -88,6 +99,7 @@ export const levelMoves = (phase: LevelPhase, animate: boolean) => animate && le
 export function barLevel(index: number, count: number, seconds: number, phase: LevelPhase, moves: boolean, input?: number): number {
   const position = index / Math.max(1, count - 1)
   const arch = 0.25 + 0.5 * Math.sin(position * Math.PI)
+  // Still: flat when muted or waiting; otherwise, a failed call included, the arch at rest, as the phone's.
   if (!moves) return phase === 'muted' || phase === 'idle' ? 0.08 : arch * 0.6
   const motion = levelMotion(phase)
   if (phase === 'listening' && input !== undefined && Number.isFinite(input)) {
