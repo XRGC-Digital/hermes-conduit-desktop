@@ -20,11 +20,21 @@ function pointer(type: string, target: EventTarget, x: number, y: number): void 
 
 /** Presses the middle of `source`, drags it to (x, y) in a few steps and lets go. */
 export async function drag(source: Element, x: number, y: number): Promise<void> {
+  await hold(source, x, y)
+  await letGo(source, x, y)
+}
+
+/** Presses the middle of `source` and drags it to (x, y) in a few steps, still holding it there. */
+export async function hold(source: Element, x: number, y: number): Promise<void> {
   const box = source.getBoundingClientRect()
   const from = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
   await act(async () => pointer('pointerdown', source, from.x, from.y))
   for (const step of [0.1, 0.5, 1]) {
     await act(async () => pointer('pointermove', source.ownerDocument, from.x + (x - from.x) * step, from.y + (y - from.y) * step))
   }
+}
+
+/** Lets go of a drag `hold` started, at (x, y). */
+export async function letGo(source: Element, x: number, y: number): Promise<void> {
   await act(async () => pointer('pointerup', source.ownerDocument, x, y))
 }

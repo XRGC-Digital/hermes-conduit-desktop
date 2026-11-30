@@ -21,7 +21,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy, type SortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
+import { useMemo, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 
 /** No words spoken for a pointer drag: the menus are the accessible way to move things. */
 const SILENT = {
@@ -116,12 +116,12 @@ export function SortableList({
  */
 export function useSortableItem(id: UniqueIdentifier, disabled = false) {
   const { setNodeRef, listeners, transform, transition, isDragging, isSorting } = useSortable({ id, disabled })
-  const style: CSSProperties = {
-    transform: CSS.Translate.toString(transform),
-    transition,
-    ...(isDragging ? { position: 'relative', zIndex: 5 } : null)
-  }
-  return { ref: setNodeRef, listeners: disabled ? undefined : listeners, style, isDragging, isSorting }
+  const css = CSS.Translate.toString(transform)
+  // One object while nothing changes, so a memoized row that takes it doesn't redraw with its list.
+  return useMemo(() => {
+    const style: CSSProperties = { transform: css, transition, ...(isDragging ? { position: 'relative', zIndex: 5 } : null) }
+    return { ref: setNodeRef, listeners: disabled ? undefined : listeners, style, isDragging, isSorting }
+  }, [css, transition, isDragging, isSorting, setNodeRef, listeners, disabled])
 }
 
 /**

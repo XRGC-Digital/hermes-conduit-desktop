@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { settle } from './hookHarness'
-import { drag, place } from './pointerDrag'
+import { drag, hold, letGo, place } from './pointerDrag'
 
 const patch = vi.fn(async () => undefined)
 const task = (id: string, status: string) => ({ id, title: `Task ${id}`, status, priority: 0, commentCount: 0 })
@@ -83,6 +83,28 @@ describe('dragging a Kanban card between lanes', () => {
     act(() => card('a').click())
     await settle()
     expect(host.querySelector('aside.task-panel')).not.toBeNull()
+    act(() => root.unmount())
+    host.remove()
+  })
+
+  it('keeps rolling the board while a card is held still at its edge, and stops on the drop', async () => {
+    const { host, root, card } = await drawBoard()
+    const lanes = host.querySelector<HTMLElement>('.board-lanes')!
+    place(lanes, { left: 0, top: 100, width: 600, height: 600 })
+    Object.defineProperty(lanes, 'scrollWidth', { configurable: true, value: 1e9 })
+    Object.defineProperty(lanes, 'clientWidth', { configurable: true, value: 600 })
+    const wait = (ms: number) => act(() => new Promise(done => setTimeout(done, ms)))
+    // Held at the right edge with no further moves, past the 400 ms a dragover-fed roll used to give up after.
+    await hold(card('a'), 598, 300)
+    await wait(500)
+    const after = lanes.scrollLeft
+    await wait(150)
+    expect(after).toBeGreaterThan(0)
+    expect(lanes.scrollLeft).toBeGreaterThan(after)
+    await letGo(card('a'), 598, 300)
+    const dropped = lanes.scrollLeft
+    await wait(100)
+    expect(lanes.scrollLeft).toBe(dropped)
     act(() => root.unmount())
     host.remove()
   })

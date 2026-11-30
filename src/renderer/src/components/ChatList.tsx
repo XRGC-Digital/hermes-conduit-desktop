@@ -18,7 +18,7 @@ import { UpdatingCapsule } from './UpdatingCapsule'
 import { facetOf, isSourceKey, isStarred, isUnread, parseSelection, selectRows, settingFilter, showsUnread, type ChatFilterKey, type ChatMarks } from '../state/chatMarks'
 import { sourceName, sourcesIn, type ChatSource } from '../state/chatSources'
 import { contentRows, useContentSearch } from '../state/contentSearch'
-import { arrangePinned, edgeScrollDecision, moved, usePinnedOrder } from '../state/pinnedOrder'
+import { arrangePinned, edgeScrollStep, moved, usePinnedOrder } from '../state/pinnedOrder'
 import { gateway } from '../gateway'
 import type { HostBadge, OtherChatRow } from '../state/keptHosts'
 import { HostBadgeMark } from './CombinedDashboards'
@@ -657,8 +657,9 @@ export function ChatList({
   useListMotion(scroller)
   const revealed = useRef<string | null>(null)
   // Dragging a pinned chat near the list's top or bottom edge scrolls it, so a chat far down moves to the
-  // top in one drag (issue 396). dragover fires steadily while held, even still, so the loop runs while it does.
-  const edge = useRef<{ y: number; at: number; frame: number }>({ y: 0, at: 0, frame: 0 })
+  // top in one drag (issue 396). The loop runs every frame while the pointer stays near an edge, held still or
+  // moving, and stops when it leaves both edges or the drag ends; the next move near an edge starts it again.
+  const edge = useRef<{ y: number; frame: number }>({ y: 0, frame: 0 })
   const stopEdgeScroll = () => {
     cancelAnimationFrame(edge.current.frame)
     edge.current.frame = 0
@@ -669,8 +670,7 @@ export function ChatList({
     state.frame = 0
     if (!box) return
     const rect = box.getBoundingClientRect()
-    // The hold and the away-from-both-edges stop are one decision, tested beside edgeScrollStep.
-    const step = edgeScrollDecision(state.y, performance.now(), state.at, rect.top, rect.bottom)
+    const step = edgeScrollStep(state.y, rect.top, rect.bottom)
     if (!step) return
     box.scrollTop += step
     state.frame = requestAnimationFrame(edgeScroll)
@@ -917,7 +917,7 @@ export function ChatList({
         <DragArea
           collisionDetection={closestCenter}
           modifiers={[onlyVertical]}
-          // The list rolls on near its edges by its own rule (edgeScrollDecision), not dnd kit's.
+          // The list rolls on near its edges by its own rule (edgeScrollStep), not dnd kit's.
           autoScroll={false}
           onDragStart={event => {
             setMenu(null)
@@ -925,7 +925,6 @@ export function ChatList({
           }}
           onDragMove={event => {
             edge.current.y = (event.activatorEvent as PointerEvent).clientY + event.delta.y
-            edge.current.at = performance.now()
             if (!edge.current.frame) edge.current.frame = requestAnimationFrame(edgeScroll)
           }}
           onDragEnd={({ active, over }) => {
@@ -1020,7 +1019,7 @@ export function ChatList({
               const waits = waitingIds.has(row.id)
               const running = !waits && runningIds.has(row.id)
               const selected = row.id === selectedId
-              const RowItem = canReorder && row.pinned && !renaming ? SortableChatRow : ChatRowItem
+              const RowItem = canReorder && row.pinned && renaming?.id !== row.id ? SortableChatRow : ChatRowItem
               return (
                 <RowItem
                   key={row.id}

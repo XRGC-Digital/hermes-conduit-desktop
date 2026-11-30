@@ -536,7 +536,10 @@ export function BotsHome({
     const zone = (id: UniqueIdentifier) => args.droppableContainers.find((c) => c.id === id)?.data.current as { zone?: string; key?: string; name?: string | null } | undefined;
     const special = pointerWithin(args).filter(({ id }) => {
       const z = zone(id);
-      if (z?.zone === "face") return !!source && !!merging(source, tileOf(z.key ?? null)!);
+      if (z?.zone === "face") {
+        const target = tileOf(z.key ?? null);
+        return !!source && !!target && !!merging(source, target);
+      }
       if (z?.zone === "heading") return kind === "room" ? !!categories?.fileRoom : !!source && !!onEdit && !!categories && !sameCategory(source.bot.category?.name, z.name ?? null);
       if (z?.zone === "draft") return !!source?.own && canDrag;
       return false;

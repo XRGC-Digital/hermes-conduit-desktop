@@ -109,13 +109,11 @@ export function useBoardScroll(lanes: RefObject<HTMLDivElement | null>, laneKey:
   }, [lanes, laneKey])
 
   // A dragged card near the board's side rolls it on, until the card leaves the edge or is dropped.
-  const edge = useRef<{ x: number; frame: number; stale: number }>({ x: 0, frame: 0, stale: 0 })
+  const edge = useRef<{ x: number; frame: number }>({ x: 0, frame: 0 })
   const stopEdge = useCallback(() => {
     const state = edge.current
     if (state.frame) cancelAnimationFrame(state.frame)
-    if (state.stale) window.clearTimeout(state.stale)
     state.frame = 0
-    state.stale = 0
   }, [])
   const dragAt = useCallback(
     (x: number) => {
@@ -123,9 +121,7 @@ export function useBoardScroll(lanes: RefObject<HTMLDivElement | null>, laneKey:
       if (!el) return
       const state = edge.current
       state.x = x
-      // Dragover keeps coming while the card is held still; when it stops, so does the board.
-      if (state.stale) window.clearTimeout(state.stale)
-      state.stale = window.setTimeout(stopEdge, 400)
+      // The roll keeps going while the card is held still at an edge; leaving the edge or the drop (stopEdge) ends it.
       if (state.frame) return
       const roll = () => {
         const box = el.getBoundingClientRect()
