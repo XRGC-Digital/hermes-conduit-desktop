@@ -217,6 +217,8 @@ export class Connection {
   private readonly pending = new Map<string, Waiting>()
   /** The profile each chat's calls name, for answering the authority's prompts in a chat on another profile. */
   private readonly profiles = new Map<string, string>()
+  /** The host whose chats `profiles` holds: another host's chats may share a session id. */
+  private profilesHost: string | null = null
   /** The app's own asks, answered here (see `ask`). */
   private readonly asks = new Map<string, { entry: PendingRequest; settle: (result: Record<string, unknown> | null) => void }>()
   private readonly setTimer: (fn: () => void, ms: number) => unknown
@@ -257,7 +259,7 @@ export class Connection {
     const params: Record<string, unknown> = { session_id: entry.sessionId, execution_generation: prompt.generation, prompt_id: entry.id }
     if (prompt.kind === 'approval') params.choice = typeof result.choice === 'string' ? result.choice : 'deny'
     else params.answer = clarifyAnswer(result)
-    const profile = this.profiles.get(entry.sessionId)
+    const profile = this.profilesHost === this.saved?.url ? this.profiles.get(entry.sessionId) : undefined
     if (profile) params.profile = profile
     try {
       const reply = await this.rpc<{ status?: string } | null>(`${prompt.kind}.respond`, params)
@@ -282,6 +284,11 @@ export class Connection {
   }
 
   private noteProfile(sessionId: string, profile: string): void {
+    const host = this.saved?.url ?? null
+    if (this.profilesHost !== host) {
+      this.profiles.clear()
+      this.profilesHost = host
+    }
     this.profiles.delete(sessionId)
     this.profiles.set(sessionId, profile)
     // The chats seen lately are enough: the oldest goes first.
@@ -606,7 +613,7 @@ export class Connection {
   handOver(): HandedSocket | null {
     const { client, saved } = this
     if (this.status.phase !== 'open' || !client || !saved) return null
-    const handed: HandedSocket = { url: saved.url, client, openToken: this.openToken, sessionAuthority: this.status.sessionAuthority, pending: [...this.pending.values()], profiles: [...this.profiles] }
+    const handed: HandedSocket = { url: saved.url, client, openToken: this.openToken, sessionAuthority: this.status.sessionAuthority, pending: [...this.pending.values()], profiles: this.profilesHost === saved.url ? [...this.profiles] : [] }
     this.unbindClient()
     this.client = null
     this.pending.clear()
@@ -622,8 +629,6 @@ export class Connection {
     this.openToken = handed.openToken
     this.attempt = 0
     for (const each of handed.pending) this.pending.set(each.entry.id, each)
-    // The chats' profiles are the handed host's, never the one this connection had.
-    this.profiles.clear()
     for (const [session, profile] of handed.profiles ?? []) this.noteProfile(session, profile)
     // Not sent: the client's state, read as soon as it's attached, says open.
     this.status = { phase: 'connecting', ...this.identityOf(saved), sessionAuthority: handed.sessionAuthority }
@@ -655,8 +660,6 @@ export class Connection {
     const generation = ++this.generation
     this.teardown()
     this.retryPendingSignOuts(saved.url)
-    // Another host's chats may share a session id: its profile never routes an answer here.
-    if (this.saved?.url !== saved.url) this.profiles.clear()
     this.saved = saved
     this.openToken = null
     this.attempt = 0

@@ -670,6 +670,24 @@ describe('Needs you requests', () => {
     expect(h.connection.requests()).toEqual([])
   })
 
+  it("never routes another host's chat to a profile learned on the last host, however the switch came", async () => {
+    const h = await open()
+    const first = h.sockets[0]!
+    const opened = h.connection.rpc('session.resume', { session_id: 'live-1', profile: 'furina' })
+    await replyTo(first, 'session.resume', { session_id: 'live-1', running: true, execution_generation: 3, prompts: [] })
+    await opened
+    // Signed out, then into another Hermes whose chat shares the session id.
+    h.connection.signOut()
+    expect(await h.connection.signIn({ url: 'https://other', method: 'token', token: 'tok' })).toEqual({ ok: true })
+    await tick()
+    const second = h.sockets.at(-1)!
+    expect(second).not.toBe(first)
+    second.serverSends(event('clarify.request', { kind: 'clarify', prompt_id: 'clr-9', execution_generation: 1, question: 'Which?', choices: ['A'] }))
+    const answered = h.connection.answerRequest('clr-9', { answer: 'A' })
+    expect(await replyTo(second, 'clarify.respond', { status: 'resolved', prompt_id: 'clr-9' })).toEqual({ session_id: 'live-1', execution_generation: 1, prompt_id: 'clr-9', answer: 'A' })
+    await expect(answered).resolves.toBe(true)
+  })
+
   it("answers the authority's approval with approval.respond; one answered elsewhere reads as gone", async () => {
     const h = await open()
     const socket = h.sockets[0]!
