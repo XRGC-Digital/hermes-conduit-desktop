@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { ANIMATE_CALL_EVENT, animatesCall, barLevel, micFraction, glowBreath, levelMotion, levelMoves, levelPhase, levelTint, type CallBarPhase } from '../state/callLevel'
+import { ANIMATE_CALL_EVENT, ANIMATE_CALL_KEY, animatesCall, barLevel, micFraction, glowBreath, levelMotion, levelMoves, levelPhase, levelTint, type CallBarPhase } from '../state/callLevel'
 
 /** Twelve bars: the call bar sits between the phone's minimised bar (five) and its call screen (thirty). */
 export const CALL_BARS = 12
@@ -43,13 +43,19 @@ export function CallLevelBars({ phase, muted = false, level }: { phase: CallBarP
       if (levelMoves(shown, !motion?.matches && animatesCall())) frame = requestAnimationFrame(tick)
       else paint(0, false)
     }
+    // The switch flipped in another window (the Live call window, a chat window) arrives as a storage change.
+    const stored = (event: StorageEvent) => {
+      if (event.key === ANIMATE_CALL_KEY) sync()
+    }
     sync()
     motion?.addEventListener?.('change', sync)
     window.addEventListener(ANIMATE_CALL_EVENT, sync)
+    window.addEventListener('storage', stored)
     return () => {
       cancelAnimationFrame(frame)
       motion?.removeEventListener?.('change', sync)
       window.removeEventListener(ANIMATE_CALL_EVENT, sync)
+      window.removeEventListener('storage', stored)
     }
   }, [shown, level])
 

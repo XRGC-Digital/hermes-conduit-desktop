@@ -76,7 +76,7 @@ import { Select } from './Select'
 import { LiveCallStyleSettings } from './LiveCallStyleSettings'
 import { HermesSpeechSettings } from './HermesSpeechSettings'
 import { continuousConversation, pushToTalk, setContinuousConversation, setPushToTalk } from '../state/classicVoice'
-import { animatesCall, setAnimatesCall } from '../state/callLevel'
+import { ANIMATE_CALL_EVENT, animatesCall, setAnimatesCall } from '../state/callLevel'
 import { setTalksOver, talksOver } from '../state/speakerGate'
 
 /** Settings > Voice's mode, after the phone's Voice mode: Classic, or GPT-Live with how it's paid for. */
@@ -95,6 +95,16 @@ export function VoiceModeSettings({ profile }: { profile?: string }) {
   const [holdToTalk, setHoldToTalk] = useState(pushToTalk)
   const [continuous, setContinuous] = useState(continuousConversation)
   const [animateOrb, setAnimateOrb] = useState(() => animatesCall())
+  // Follows the switch flipped in another window, or by a call's own window.
+  useEffect(() => {
+    const follow = () => setAnimateOrb(animatesCall())
+    window.addEventListener('storage', follow)
+    window.addEventListener(ANIMATE_CALL_EVENT, follow)
+    return () => {
+      window.removeEventListener('storage', follow)
+      window.removeEventListener(ANIMATE_CALL_EVENT, follow)
+    }
+  }, [])
   const [geminiMemory, setGeminiMemory] = useState(geminiSendsMemory)
   const [geminiPersona, setGeminiPersona] = useState(geminiSendsPersona)
   const [geminiPick, setGeminiPick] = useState(geminiVoice)

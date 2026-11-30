@@ -111,5 +111,8 @@ describe("a call's level bars, the phone's V2 call screen", () => {
     }
     expect(read('styles/app.css')).not.toContain('.voice-call-orb')
     expect(read('components/VoiceModeSettings.tsx')).toContain('data-setting="voice.animateCallOrb"')
+    // The switch flipped in another window reaches a call there, and the switch itself.
+    expect(read('components/CallLevelBars.tsx')).toMatch(/addEventListener\('storage'/)
+    expect(read('components/VoiceModeSettings.tsx')).toMatch(/addEventListener\('storage', follow\)/)
   })
 })
