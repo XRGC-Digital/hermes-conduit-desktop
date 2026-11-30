@@ -44,7 +44,7 @@ vi.mock('react-dom/client', async original => {
 
 afterEach(async () => {
   if (typeof document === 'undefined') return
-  const still = drawn.some(host => host.innerHTML) ? portaled() : []
+  const still = drawn.length ? portaled() : []
   const html = [...new Set([...unmounted, ...drawn.map(host => host.innerHTML), ...still].filter(Boolean))]
   drawn.length = 0
   unmounted.length = 0

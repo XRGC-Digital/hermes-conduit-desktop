@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { t } from '@shared/i18n'
+import { CLOSE_KEYS, closeAndRefocus, closesTab } from '../state/tabClose'
 
 /** What a tab shows: its name, the bot it's with, and whether it works or waits on you. */
 export interface TabLabel {
@@ -68,16 +69,9 @@ export function TabStrip<T>({
     }
   })
   const arrowTo = (e: React.KeyboardEvent<HTMLButtonElement>, at: number, fixed: boolean) => {
-    // Delete closes the focused tab (Backspace too: a Mac's Delete key): its × is for the pointer, out of the tab order (a tab list holds only tabs).
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !fixed && onClose) {
+    if (closesTab(e) && !fixed && onClose) {
       e.preventDefault()
-      const strip = e.currentTarget.closest('[role="tablist"]')
-      onClose(tabs[at]!)
-      // Focus goes to the tab that takes the closed one's place, or the one before it at the end, not to the page.
-      requestAnimationFrame(() => {
-        const left = strip?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []
-        left[Math.min(at, left.length - 1)]?.focus()
-      })
+      void closeAndRefocus(e.currentTarget, () => onClose(tabs[at]!))
       return
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -106,7 +100,7 @@ export function TabStrip<T>({
                 tabIndex={on ? 0 : -1}
                 title={[shown.title, shown.bot, status, shown.hint].filter(Boolean).join(' · ')}
                 onClick={() => onPick(tab)}
-                aria-keyshortcuts={fixed ? undefined : 'Delete Backspace'}
+                aria-keyshortcuts={fixed ? undefined : CLOSE_KEYS}
                 onKeyDown={e => arrowTo(e, at, fixed)}
                 {...middleCloses(tab, fixed)}
               >

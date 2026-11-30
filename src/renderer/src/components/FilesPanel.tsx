@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
+import { CLOSE_KEYS, closeAndRefocus, closesTab } from '../state/tabClose'
 import { gateway } from '../gateway'
 import { answerKeeper, keptAnswer } from '../state/keptAnswers'
 import {
@@ -483,20 +484,11 @@ export function FilesPanel({ root, profile, refreshKey, reveal, onInsertPath, on
                       : void openFile(file.entry)
                 }
                 onAuxClick={e => e.button === 1 && void closeFile(file)}
-                aria-keyshortcuts="Delete Backspace"
-                // Delete closes the focused tab (Backspace too: a Mac's Delete key): its × is for the pointer, out of the tab order.
+                aria-keyshortcuts={CLOSE_KEYS}
                 onKeyDown={e => {
-                  if (e.key !== 'Delete' && e.key !== 'Backspace') return
+                  if (!closesTab(e)) return
                   e.preventDefault()
-                  const strip = e.currentTarget.closest('[role="tablist"]')
-                  const at = files.files.indexOf(file)
-                  // Focus goes to the tab that takes the closed one's place, or the one before it at the end, not to the page.
-                  void closeFile(file).then(() =>
-                    requestAnimationFrame(() => {
-                      const left = strip?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []
-                      left[Math.min(at, left.length - 1)]?.focus()
-                    })
-                  )
+                  void closeAndRefocus(e.currentTarget, () => closeFile(file))
                 }}
               >
                 {file.draft !== undefined ? <span className="ws-tab-dot" aria-hidden="true" /> : null}
