@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseRailLayout, pinnedSections, serializeRailLayout } from '../src/renderer/src/state/railSections'
 import type { RailLayout, RailSection } from '../src/renderer/src/state/railSections'
+import { drag, place } from './pointerDrag'
 
 beforeEach(() => {
   ;(window as unknown as { conduit: unknown }).conduit = {
@@ -193,7 +194,7 @@ describe('SectionRail context menu and customization', () => {
     act(() => root.unmount())
   })
 
-  it('reorders sections when dragged and dropped on another rail icon', async () => {
+  it('reorders sections when one is dragged over another rail icon', async () => {
     const SectionRail = await loadComponent()
     let latest = parseRailLayout(undefined)
     const onChangeLayout = vi.fn((next: RailLayout) => {
@@ -222,29 +223,9 @@ describe('SectionRail context menu and customization', () => {
     })
 
     const buttons = [...host.querySelectorAll('.rail-sections .railbtn')] as HTMLButtonElement[]
-    const botsBtn = buttons[0]!
-    const chatsBtn = buttons[1]!
-    botsBtn.getBoundingClientRect = () => ({ top: 10, bottom: 54, height: 44, left: 0, right: 44, width: 44, x: 0, y: 10, toJSON: () => ({}) })
-
-    const carried = new Map<string, string>()
-    act(() => {
-      const start = new Event('dragstart', { bubbles: true, cancelable: true })
-      Object.defineProperty(start, 'dataTransfer', {
-        value: { effectAllowed: 'none', dropEffect: 'none', setData: (type: string, value: string) => void carried.set(type, value) }
-      })
-      chatsBtn.dispatchEvent(start)
-    })
-    expect([...carried.keys()]).toEqual(['application/x-conduit-rail-move'])
-    expect(carried.get('application/x-conduit-rail-move')).toBe('chats')
-    act(() => {
-      const over = new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 16 })
-      botsBtn.dispatchEvent(over)
-    })
-    act(() => {
-      const drop = new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 16 })
-      botsBtn.dispatchEvent(drop)
-    })
-
+    buttons.forEach((button, at) => place(button, { left: 0, top: 10 + at * 54, width: 44, height: 44 }))
+    // Chats (the second) dragged up over Bots (the first) takes its place.
+    await drag(buttons[1]!, 22, 20)
     expect(serializeRailLayout(latest)).toEqual(['chats', 'bots', 'tasks', 'pulse', 'artifacts', 'needs'])
     act(() => root.unmount())
   })

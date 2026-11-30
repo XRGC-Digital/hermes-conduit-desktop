@@ -1,6 +1,9 @@
 import { searchFold } from '../state/searchFold'
 import { opensInTab } from '../state/workspaceTabs'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { closestCenter } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { DragArea, onlyVertical, reorderedIds, useSortableItem } from './Sortable'
 import { underSource } from '../state/voiceList'
 import { includedInAll, newChatProfiles, profileGroups, readClosedSections, readGroupByProfile, readLeftOut, shownInAll, writeClosedSections, writeGroupByProfile, writeLeftOut } from '../state/profileGroups'
 import { matchesBot } from '../state/botSearch'
@@ -538,6 +541,7 @@ export function ChatList({
     const next = moved(pins, from, to)
     if (next !== pins) pinOrder.reorder(next)
   }
+  const rowsById = useMemo(() => new Map(sections.flatMap(section => section.rows).map(row => [row.id, row] as const)), [sections])
   const [expandedNests, setExpandedNests] = useState<Set<string>>(readExpandedNests)
   // The open chat's parents stay open, so its row shows.
   const openAncestors = useMemo(() => ancestorsOf(nesting, selectedId), [nesting, selectedId])
@@ -564,7 +568,6 @@ export function ChatList({
     return out
   }
   const [dragging, setDragging] = useState<string | null>(null)
-  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null)
   // In messages: Hermes' full-text search, on the profile shown or every profile the list holds.
   // Another dashboard's face searches none of this one's (its chats aren't searchable from here).
   const searchProfiles = useMemo(
@@ -672,12 +675,6 @@ export function ChatList({
     box.scrollTop += step
     state.frame = requestAnimationFrame(edgeScroll)
   }
-  const dragOverList = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!dragging) return
-    edge.current.y = e.clientY
-    edge.current.at = performance.now()
-    if (!edge.current.frame) edge.current.frame = requestAnimationFrame(edgeScroll)
-  }
   useEffect(() => {
     if (!dragging) stopEdgeScroll()
   }, [dragging])
@@ -709,42 +706,14 @@ export function ChatList({
   }, [listedAs, selectedId])
 
   // What a row's handlers read, so they keep one identity and memoized rows skip a redraw (desktop#199).
-  const latest = useRef({ onSelect, onOpenInTab, dropAt, dragging, pinsBeside, movePinned, finishRename, dropPin: pinOrder.drop, searchScope })
-  latest.current = { onSelect, onOpenInTab, dropAt, dragging, pinsBeside, movePinned, finishRename, dropPin: pinOrder.drop, searchScope }
+  const latest = useRef({ onSelect, onOpenInTab, finishRename, dropPin: pinOrder.drop, searchScope })
+  latest.current = { onSelect, onOpenInTab, finishRename, dropPin: pinOrder.drop, searchScope }
   const rowHandlers = useMemo<RowHandlers>(
     () => ({
       select: (row, e) => {
         const { onSelect, onOpenInTab } = latest.current
         if (e && onOpenInTab && opensInTab(e)) onOpenInTab(row)
         else onSelect(row)
-      },
-      dragStart: (row, e) => {
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('text/plain', row.title)
-        setDragging(row.id)
-      },
-      dragOver: (row, e) => {
-        e.preventDefault()
-        const box = e.currentTarget.getBoundingClientRect()
-        const after = e.clientY > box.top + box.height / 2
-        const at = latest.current.dropAt
-        if (at?.id !== row.id || at.after !== after) setDropAt({ id: row.id, after })
-      },
-      drop: (row, e) => {
-        e.preventDefault()
-        const { dragging, dropAt, pinsBeside, movePinned } = latest.current
-        const pins = pinsBeside(row)
-        const moving = pins.find(r => r.id === dragging)
-        const from = pins.findIndex(r => r.id === dragging)
-        let to = pins.findIndex(r => r.id === row.id) + (dropAt?.after ? 1 : 0)
-        if (from < to) to -= 1
-        if (moving) movePinned(moving, to)
-        setDragging(null)
-        setDropAt(null)
-      },
-      dragEnd: () => {
-        setDragging(null)
-        setDropAt(null)
       },
       menuAt: (row, x, y) => setMenu({ row, x, y }),
       toggleMenu: (row, x, y) => setMenu(m => (m?.row.id === row.id ? null : { row, x, y })),
@@ -907,7 +876,7 @@ export function ChatList({
           </button>
         </div>
       ) : null}
-      <div className="chatlist-scroll" ref={scroller} onDragOver={dragOverList}>
+      <div className="chatlist-scroll" ref={scroller}>
         {rows === null && !error ? <div className="empty">{t('Loading chats…')}</div> : null}
         {error ? <div className="empty">{t('Couldn’t load your chats: {error}', { error })}</div> : null}
         {othersMissing ? <div className="empty">{t('This version of Hermes lists the chats of one profile only. Update it on the host to see every profile’s chats.')}</div> : null}
@@ -945,8 +914,32 @@ export function ChatList({
                         : t('No chats yet. Start one with the + button.')}
           </div>
         ) : null}
+        <DragArea
+          collisionDetection={closestCenter}
+          modifiers={[onlyVertical]}
+          // The list rolls on near its edges by its own rule (edgeScrollDecision), not dnd kit's.
+          autoScroll={false}
+          onDragStart={event => {
+            setMenu(null)
+            setDragging(String(event.active.id))
+          }}
+          onDragMove={event => {
+            edge.current.y = (event.activatorEvent as PointerEvent).clientY + event.delta.y
+            edge.current.at = performance.now()
+            if (!edge.current.frame) edge.current.frame = requestAnimationFrame(edgeScroll)
+          }}
+          onDragEnd={({ active, over }) => {
+            setDragging(null)
+            const row = rowsById.get(String(active.id))
+            if (!row || !over) return
+            const order = reorderedIds(pinsBeside(row).map(r => r.id), active.id, over.id)
+            if (order) movePinned(row, order.indexOf(row.id))
+          }}
+          onDragCancel={() => setDragging(null)}
+        >
         {sections.map(section => (
-          <div key={sectionKey(section)} role="group" aria-label={section.title}>
+          <SortableContext key={sectionKey(section)} items={canReorder ? section.rows.filter(r => r.pinned && !isOther(r)).map(r => r.id) : []} strategy={verticalListSortingStrategy}>
+          <div role="group" aria-label={section.title}>
             {(() => {
               const closed = sectionClosed(section)
               return (
@@ -1027,8 +1020,9 @@ export function ChatList({
               const waits = waitingIds.has(row.id)
               const running = !waits && runningIds.has(row.id)
               const selected = row.id === selectedId
+              const RowItem = canReorder && row.pinned && !renaming ? SortableChatRow : ChatRowItem
               return (
-                <ChatRowItem
+                <RowItem
                   key={row.id}
                   row={row}
                   depth={depth}
@@ -1044,10 +1038,6 @@ export function ChatList({
                   muted={!!muteOf?.(row)}
                   windowed={!!windowIds?.includes(row.id)}
                   botName={botName(row)}
-                  draggable={canReorder && row.pinned && !renaming}
-                  dragging={dragging === row.id}
-                  drop={dropAt?.id === row.id ? (dropAt.after ? 'after' : 'before') : null}
-                  acceptsDrop={!!dragging && row.pinned && pinsBeside(row).some(r => r.id === dragging)}
                   renameTitle={renaming?.id === row.id ? renaming.title : null}
                   hasActions={hasActions}
                   on={rowHandlers}
@@ -1070,7 +1060,9 @@ export function ChatList({
               </button>
             ) : null}
           </div>
+          </SortableContext>
         ))}
+        </DragArea>
         {query.trim() && (contentMatches.length || content.searching) ? (
           <div role="group" aria-label={t('In messages')}>
             <div className="sect content-sect">
@@ -1376,10 +1368,6 @@ function ShowInAll({
 
 interface RowHandlers {
   select: (row: ChatRow, e?: React.MouseEvent) => void
-  dragStart: (row: ChatRow, e: React.DragEvent<HTMLDivElement>) => void
-  dragOver: (row: ChatRow, e: React.DragEvent<HTMLDivElement>) => void
-  drop: (row: ChatRow, e: React.DragEvent<HTMLDivElement>) => void
-  dragEnd: () => void
   menuAt: (row: ChatRow, x: number, y: number) => void
   toggleMenu: (row: ChatRow, x: number, y: number) => void
   rename: (id: string, title: string) => void
@@ -1406,10 +1394,7 @@ const ChatRowItem = memo(function ChatRowItem({
   muted,
   windowed,
   botName,
-  draggable,
-  dragging,
-  drop,
-  acceptsDrop,
+  drag,
   renameTitle,
   hasActions,
   on
@@ -1429,24 +1414,19 @@ const ChatRowItem = memo(function ChatRowItem({
   /** The chat is open in a window of its own (desktop#479): its row says so, and a click brings that window forward. */
   windowed: boolean
   botName: string | null
-  draggable: boolean
-  dragging: boolean
-  drop: 'before' | 'after' | null
-  acceptsDrop: boolean
+  /** A pinned row the list can reorder: dnd kit's ref, slide and pointer listener (SortableChatRow). */
+  drag?: ReturnType<typeof useSortableItem>
   renameTitle: string | null
   hasActions: boolean
   on: RowHandlers
 }) {
   return (
     <div
+      ref={drag?.ref}
       data-motion-key={row.id}
-      style={depth ? { marginInlineStart: `${14 + (depth - 1) * 16}px` } : undefined}
-      className={`row-wrap${depth ? ' nested' : ''}${dragging ? ' dragging' : ''}${drop ? (drop === 'after' ? ' drop-after' : ' drop-before') : ''}`}
-      draggable={draggable ? true : undefined}
-      onDragStart={draggable ? e => on.dragStart(row, e) : undefined}
-      onDragOver={acceptsDrop ? e => on.dragOver(row, e) : undefined}
-      onDrop={acceptsDrop ? e => on.drop(row, e) : undefined}
-      onDragEnd={on.dragEnd}
+      style={depth || drag ? { ...drag?.style, ...(depth ? { marginInlineStart: `${14 + (depth - 1) * 16}px` } : null) } : undefined}
+      className={`row-wrap${depth ? ' nested' : ''}${drag?.isDragging ? ' dragging' : ''}`}
+      {...drag?.listeners}
       onContextMenu={
         hasActions
           ? e => {
@@ -1531,3 +1511,9 @@ const ChatRowItem = memo(function ChatRowItem({
     </div>
   )
 })
+
+/** A pinned row the list reorders by dragging: the row lifts and the other pins slide aside (Sortable.tsx). */
+function SortableChatRow(props: Omit<ComponentProps<typeof ChatRowItem>, 'drag'>) {
+  const drag = useSortableItem(props.row.id)
+  return <ChatRowItem {...props} drag={drag} />
+}

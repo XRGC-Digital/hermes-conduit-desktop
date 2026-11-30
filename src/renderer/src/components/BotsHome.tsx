@@ -1,5 +1,5 @@
 import { WorkRing } from "./WorkRing";
-import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type FormEvent, type MouseEvent, type ReactNode, type SetStateAction } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import type { BotWork } from "../state/useWork";
 import { timeLabel } from "../state/chats";
 import { keptColor, type Bot } from "../state/bots";
@@ -32,14 +32,12 @@ import type { OwnHermesBot } from "../state/roomDrafts";
 import { HostBadgeMark } from "./CombinedDashboards";
 import { botSideScroll } from "../state/keptScroll";
 import { useListMotion } from "../state/listMotion";
+import { MeasuringStrategy, closestCenter, pointerWithin, useDroppable, type CollisionDetection, type DragEndEvent, type DragOverEvent, type UniqueIdentifier } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { DragArea, SortableButton, onlyVertical } from "./Sortable";
 import { categorySections, movingCategory, renamingCategory, refileTiles, sameCategory, cleanName, useFoldedCategories, type CategorySection } from "../state/botCategories";
 import { ask, askText } from "../state/dialogs";
 
-const BOT_DRAG = "application/x-conduit-bot";
-/** A portrait carried to another place: its tile key (the bot's name, or the mixed grid's key). */
-const BOT_MOVE = "application/x-conduit-bot-move";
-/** A group chat's tile carried to another place: its room id. */
-const ROOM_MOVE = "application/x-conduit-room-move";
 
 /** What a bot's right-click menu can do, besides Edit Bot. */
 export type BotAction = "pin" | "unpin" | "duplicate" | "hide" | "show" | "delete";
@@ -407,8 +405,6 @@ export function BotsHome({
     const next = neighbour(shownKeys, key, by);
     return next ? () => move(key, next) : null;
   };
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [moveTarget, setMoveTarget] = useState<string | null>(null);
   const ownBadge = hostUrl && badgeFor ? badgeFor(hostUrl) : null;
   const [ownDraft, setOwnDraft] = useState<BotsDraft | null>(null);
   const draft = onDraft ? (keptDraft ?? null) : ownDraft;
@@ -502,14 +498,9 @@ export function BotsHome({
     }
   };
 
-  // A portrait dropped on another's face starts a room (this host's bots,
-  // when it can make one); dropped anywhere else on its cell, it takes that
-  // place, as an app does on the Home Screen.
-  const overFace = (e: DragEvent) => !!(e.target as Element | null)?.closest?.(".bot-tile-face");
   const endDrag = () => {
     setDropTarget(null);
-    setMoveTarget(null);
-    setDragging(null);
+    setHeadingTarget(null);
   };
   /**
    * Whether `source` held over `target`'s face starts (or grows) a room:
@@ -527,118 +518,62 @@ export function BotsHome({
     return farFits(members.length, draft?.far ?? [], far as FarMember[]) ? { names, far: far as FarMember[] } : null;
   };
   const tileOf = (key: string | null) => (key ? tiles.find((tile) => tile.key === key) ?? null : null);
-  const tileDrag = (tile: MixedTile) => {
-    const { bot, key } = tile;
-    const roomsHere = canStartRooms && (tile.own ? canDrag || !!onCreateFarDraft : !!farOf(tile));
-    if (!roomsHere && !canMove) return {};
-    return {
-      draggable: true,
-      onDragStart: (e: DragEvent) => {
-        if (tile.own && canDrag) e.dataTransfer.setData(BOT_DRAG, bot.name);
-        e.dataTransfer.setData(BOT_MOVE, key);
-        e.dataTransfer.effectAllowed = "copyMove";
-        setDragging(key);
-      },
-      onDragOver: (e: DragEvent) => {
-        const types = e.dataTransfer.types;
-        const source = tileOf(dragging);
-        const room = !!source && overFace(e) && !!merging(source, tile);
-        const moves = canMove && types.includes(BOT_MOVE) && !room && dragging !== key;
-        if (!room && !moves && !(source && overFace(e))) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = room ? "copy" : "move";
-        setDropTarget(room ? key : null);
-        setMoveTarget(moves ? key : null);
-      },
-      onDragLeave: () => {
-        setDropTarget((t) => (t === key ? null : t));
-        setMoveTarget((t) => (t === key ? null : t));
-      },
-      onDrop: (e: DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const moved = e.dataTransfer.getData(BOT_MOVE) || dragging;
-        const source = tileOf(moved);
-        endDrag();
-        const merge = source && overFace(e) ? merging(source, tile) : null;
-        if (merge) {
-          if (!merge.far.length && source!.own && tile.own) join(...merge.names);
-          else joinMixed(merge.names, merge.far);
-          return;
-        }
-        if (source?.key === key && draft && tile.own && overFace(e)) return join(bot.name);
-        if (moved && moved !== key && canMove) move(moved, key);
-      },
-      onDragEnd: endDrag,
-    };
-  };
-  /** A drop past the last portrait, in the grid's empty space, goes to the end. */
-  const gridDrop = canMove
-    ? {
-        onDragOver: (e: DragEvent) => {
-          if (e.target !== e.currentTarget || !e.dataTransfer.types.includes(BOT_MOVE)) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-        },
-        onDrop: (e: DragEvent) => {
-          if (e.target !== e.currentTarget) return;
-          const moved = e.dataTransfer.getData(BOT_MOVE);
-          endDrag();
-          if (moved) {
-            e.preventDefault();
-            move(moved, null);
-          }
-        },
-      }
-    : {};
-
-  // A group chat's tile dropped on another's takes its place, as a bot does.
-  const [roomTarget, setRoomTarget] = useState<string | null>(null);
+  // A group chat's tile dragged among the others takes its place, as a bot does.
   const roomIds = (rooms ?? []).map((room) => room.roomId);
   const canMoveRooms = !!onMoveRoom && roomIds.length > 1;
-  const roomDrag = (roomId: string) =>
-    canMoveRooms
-      ? {
-          draggable: true,
-          onDragStart: (e: DragEvent) => {
-            e.dataTransfer.setData(ROOM_MOVE, roomId);
-            e.dataTransfer.effectAllowed = "move";
-          },
-          onDragOver: (e: DragEvent) => {
-            if (!e.dataTransfer.types.includes(ROOM_MOVE)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-            if (roomTarget !== roomId) setRoomTarget(roomId);
-          },
-          onDragLeave: () => setRoomTarget((t) => (t === roomId ? null : t)),
-          onDrop: (e: DragEvent) => {
-            const moved = e.dataTransfer.getData(ROOM_MOVE);
-            setRoomTarget(null);
-            if (!moved) return;
-            e.preventDefault();
-            e.stopPropagation();
-            if (moved !== roomId) onMoveRoom?.(moved, roomId, roomIds);
-          },
-          onDragEnd: () => setRoomTarget(null),
-        }
-      : {};
-  /** A tile dropped in the rooms' empty space goes to the end. */
-  const roomsGridDrop = canMoveRooms
-    ? {
-        onDragOver: (e: DragEvent) => {
-          if (e.target !== e.currentTarget || !e.dataTransfer.types.includes(ROOM_MOVE)) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-        },
-        onDrop: (e: DragEvent) => {
-          const moved = e.dataTransfer.getData(ROOM_MOVE);
-          setRoomTarget(null);
-          if (e.target !== e.currentTarget || !moved) return;
-          e.preventDefault();
-          onMoveRoom?.(moved, null, roomIds);
-        },
-      }
-    : {};
+  /** Whether a bot's tile can be picked up: to move it, or to start a room with it. */
+  const liftable = (tile: MixedTile) => canMove || (canStartRooms && (tile.own ? canDrag || !!onCreateFarDraft : !!farOf(tile)));
+  /**
+   * Where a drag is over (Sortable.tsx's areas): a bot over another's face
+   * starts a room with it, over a heading files it there, over the room
+   * being started joins it; anywhere else it takes a place among the tiles
+   * of its own kind, the others sliding aside. A group chat files on a
+   * heading, or takes another's place.
+   */
+  const collide: CollisionDetection = (args) => {
+    const kind = (args.active.data.current as { kind?: string } | undefined)?.kind;
+    const source = kind === "bot" ? tileOf(String(args.active.id)) : null;
+    const zone = (id: UniqueIdentifier) => args.droppableContainers.find((c) => c.id === id)?.data.current as { zone?: string; key?: string; name?: string | null } | undefined;
+    const special = pointerWithin(args).filter(({ id }) => {
+      const z = zone(id);
+      if (z?.zone === "face") return !!source && !!merging(source, tileOf(z.key ?? null)!);
+      if (z?.zone === "heading") return kind === "room" ? !!categories?.fileRoom : !!source && !!onEdit && !!categories && !sameCategory(source.bot.category?.name, z.name ?? null);
+      if (z?.zone === "draft") return !!source?.own && canDrag;
+      return false;
+    });
+    if (special.length) return [special[0]!];
+    const sortable = args.droppableContainers.filter((c) => (c.data.current as { kind?: string } | undefined)?.kind === kind && (kind === "bot" ? canMove : canMoveRooms));
+    return closestCenter({ ...args, droppableContainers: sortable });
+  };
+  const dragOver = ({ over }: DragOverEvent) => {
+    const z = over?.data.current as { zone?: string; key?: string; sectionKey?: string } | undefined;
+    setDropTarget(z?.zone === "face" ? (z.key ?? null) : null);
+    setHeadingTarget(z?.zone === "heading" ? (z.sectionKey ?? null) : null);
+  };
+  const dragEnd = ({ active, over }: DragEndEvent) => {
+    endDrag();
+    if (!over) return;
+    const kind = (active.data.current as { kind?: string } | undefined)?.kind;
+    const z = over.data.current as { zone?: string; key?: string; name?: string | null } | undefined;
+    const moved = String(active.id);
+    if (kind === "room") {
+      if (z?.zone === "heading") categories?.fileRoom?.(moved, z.name ?? null);
+      else if (over.id !== active.id && canMoveRooms) onMoveRoom?.(moved, String(over.id), roomIds);
+      return;
+    }
+    const source = tileOf(moved);
+    if (!source) return;
+    if (z?.zone === "face") {
+      const merge = merging(source, tileOf(z.key ?? null)!);
+      if (!merge) return;
+      if (!merge.far.length && source.own) join(...merge.names);
+      else joinMixed(merge.names, merge.far);
+      return;
+    }
+    if (z?.zone === "heading") return fileTiles([source], z.name ?? null);
+    if (z?.zone === "draft") return join(source.bot.name);
+    if (over.id !== active.id && canMove) move(moved, String(over.id));
+  };
 
   const openOrPick = (bot: Bot) => {
     if (!draft) return onOpen(bot);
@@ -767,35 +702,10 @@ export function BotsHome({
       : 0;
     const title = section.name ?? t("Other");
     return (
-      <div
+      <DropZone
+        id={`heading:${section.key}`}
+        data={{ zone: "heading", name: section.name, sectionKey: section.key }}
         className={`bot-side-section-head bot-category-head${headingTarget === section.key ? " drop-target" : ""}`}
-        onDragOver={(e) => {
-          const room = !!categories?.fileRoom && e.dataTransfer.types.includes(ROOM_MOVE);
-          if (!room && (!onEdit || !categories || !e.dataTransfer.types.includes(BOT_MOVE))) return;
-          e.preventDefault();
-          e.stopPropagation();
-          e.dataTransfer.dropEffect = "move";
-          if (headingTarget !== section.key) setHeadingTarget(section.key);
-        }}
-        onDragLeave={() => setHeadingTarget((key) => (key === section.key ? null : key))}
-        onDrop={(e) => {
-          setHeadingTarget(null);
-          // A group chat's row files that room; on Other it goes back to Group chats.
-          const roomId = categories?.fileRoom ? e.dataTransfer.getData(ROOM_MOVE) : "";
-          if (roomId && (rooms ?? []).some((room) => room.roomId === roomId)) {
-            e.preventDefault();
-            e.stopPropagation();
-            categories!.fileRoom!(roomId, section.name);
-            return;
-          }
-          const moved = e.dataTransfer.getData(BOT_MOVE) || dragging;
-          const tile = tileOf(moved);
-          if (!tile) return;
-          e.preventDefault();
-          e.stopPropagation();
-          endDrag();
-          if (!sameCategory(tile.bot.category?.name, section.name)) fileTiles([tile], section.name);
-        }}
       >
         <button
           className="bot-category-toggle"
@@ -823,23 +733,12 @@ export function BotsHome({
           </span>
         ) : null}
         {waiting ? <span className="bot-category-waiting" title={t("Needs you")}>{waiting}</span> : null}
-      </div>
+      </DropZone>
     );
   };
 
   const draftForm = draft ? (
-        <form
-          className="room-draft"
-          onSubmit={create}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes(BOT_DRAG)) e.preventDefault();
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            const dragged = e.dataTransfer.getData(BOT_DRAG);
-            if (dragged) join(dragged);
-          }}
-        >
+        <DropForm className="room-draft" onSubmit={create}>
           <div className="room-draft-faces">
             {draftBots.map((bot) => (
               <button
@@ -915,7 +814,7 @@ export function BotsHome({
               {draft.busy ? t('Creating…') : t('Create')}
             </button>
           </div>
-        </form>
+        </DropForm>
       ) : null;
   const menuOwn = !menu?.tile || menu.tile.own;
   const menuEl = menu && onEdit ? (
@@ -966,25 +865,32 @@ export function BotsHome({
         </div>
       ) : headingMenuEl ?? roomMenuEl;
 
-  const roomRow = (key: string, faces: ReactNode, name: string, line: string | null, onClick: () => void, extra?: { className?: string; current?: boolean; waiting?: boolean; drag?: object; onContextMenu?: (e: MouseEvent) => void }) => (
-    <button
+  const roomRow = (key: string, faces: ReactNode, name: string, line: string | null, onClick: () => void, extra?: { className?: string; current?: boolean; waiting?: boolean; sorts?: boolean; onContextMenu?: (e: MouseEvent) => void }) => (
+    <SortableButton
       key={key}
+      id={extra?.sorts ? key : `still:${key}`}
+      data={{ kind: extra?.sorts ? "room" : "still" }}
+      disabled={!extra?.sorts}
       data-motion-key={key}
       className={`row bot-side-bot bot-side-room${extra?.className ? ` ${extra.className}` : ""}`}
       aria-current={extra?.current ? "true" : undefined}
       onClick={onClick}
       onContextMenu={extra?.onContextMenu}
-      {...extra?.drag}
     >
       <span className="bot-side-face">{faces}</span>
       <span className="bot-side-text">
         <span className="row-title">{name}</span>
         {line ? <span className={`meta${extra?.waiting ? " bot-side-pill needs" : ""}`}>{line}</span> : null}
       </span>
-    </button>
+    </SortableButton>
   );
-  /** One of this host's group chats; its right-click menu files it under a category. */
-  const ownRoomRow = (room: Room) =>
+  /** One of this host's group chats; its right-click menu files it under a category, and a drag moves it among the others. */
+  const ownRoomRow = (room: Room) => (
+    <SortableContext key={room.roomId} items={roomIds} strategy={verticalListSortingStrategy}>
+      {ownRoomRowButton(room)}
+    </SortableContext>
+  );
+  const ownRoomRowButton = (room: Room) =>
     roomRow(
       room.roomId,
       <RoomFaces room={room} bots={bots ?? []} size={22} looks={room.linked ? roomLooks?.[room.roomId] : undefined} />,
@@ -992,9 +898,8 @@ export function BotsHome({
       room.updatedAt ? timeLabel(room.updatedAt) : null,
       () => onOpenRoom(room),
       {
-        className: roomTarget === room.roomId ? "move-target" : undefined,
         current: !side.openHost && side.openRoomId === room.roomId,
-        drag: roomDrag(room.roomId),
+        sorts: canMoveRooms,
         onContextMenu: categories?.fileRoom
           ? (e) => {
               e.preventDefault();
@@ -1048,10 +953,13 @@ export function BotsHome({
     const doingNow =
       (tile.own && liveDoing?.bot.toLowerCase() === bot.name.toLowerCase() ? liveDoing.text : null) || (tile.own ? otherChatsDoing?.get(bot.name) : null) || botWork?.doing || null;
     return (
-      <button
+      <SortableButton
         key={tile.key}
+        id={tile.key}
+        data={{ kind: "bot" }}
+        disabled={!liftable(tile)}
         data-motion-key={tile.key}
-        className={`row bot-side-bot${open ? " open" : ""}${picked ? " picked" : ""}${dropTarget === tile.key ? " drop-target" : ""}${moveTarget === tile.key ? " move-target" : ""}`}
+        className={`row bot-side-bot${open ? " open" : ""}${picked ? " picked" : ""}${dropTarget === tile.key ? " drop-target" : ""}`}
         aria-current={open ? "true" : undefined}
         aria-pressed={picked || undefined}
         title={status ? `${bot.title} · ${status}` : undefined}
@@ -1063,9 +971,8 @@ export function BotsHome({
           else joinMixed([], [far]);
         }}
         onContextMenu={tile.own || categories ? openMenu?.(bot, tile) : undefined}
-        {...tileDrag(tile)}
       >
-        <span className="bot-side-face bot-tile-face">
+        <FaceDrop tileKey={tile.key}>
           <BotAvatar bot={bot} size={30} moving host={tile.own ? undefined : tile.host} />
           {needs || busy ? <WorkRing needs={needs} /> : null}
           {dropTarget === tile.key ? (
@@ -1074,7 +981,7 @@ export function BotsHome({
             </span>
           ) : null}
           {badge ? <span className="bot-tile-badge">{<HostBadgeMark badge={badge} />}</span> : null}
-        </span>
+        </FaceDrop>
         <span className="bot-side-text">
           <span className="row-title">
             {bot.pinned ? (
@@ -1099,11 +1006,13 @@ export function BotsHome({
             <span className="meta">{bot.lastLine}</span>
           ) : null}
         </span>
-      </button>
+      </SortableButton>
     );
   };
 
   const otherRooms = [...otherRoomsBefore, ...otherRoomsAfter];
+  // The bots in the order they're drawn, so the others slide the way they're laid out.
+  const sortedKeys = sections ? sections.flatMap((section) => (sectionOpen(folded, section.key, searching ? botQuery : "") ? section.items.map((tile) => tile.key) : [])) : foundTiles.map((tile) => tile.key);
   // A tap on another dashboard's group chat draws the window afresh: the list opens where it was.
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => botSideScroll.opened(), []);
@@ -1149,6 +1058,16 @@ export function BotsHome({
           ) : null}
         </p>
       ) : null}
+      <DragArea
+        collisionDetection={collide}
+        modifiers={[onlyVertical]}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={() => setMenu(null)}
+        onDragOver={dragOver}
+        onDragEnd={dragEnd}
+        onDragCancel={endDrag}
+      >
+      <SortableContext items={sortedKeys} strategy={verticalListSortingStrategy}>
       <div
         ref={scroller}
         className="chatlist-scroll"
@@ -1156,7 +1075,6 @@ export function BotsHome({
         onWheel={() => botSideScroll.touched()}
         onPointerDown={() => botSideScroll.touched()}
         onKeyDown={() => botSideScroll.touched()}
-        {...gridDrop}
       >
         {bots === null && !error ? <div className="empty">{t("Loading your bots…")}</div> : null}
         {error ? <div className="empty">{t("Couldn’t load your bots: {error}", { error })}</div> : null}
@@ -1174,7 +1092,7 @@ export function BotsHome({
             ))
           : foundTiles.map(botRow)}
         {showRooms ? (
-          <div className="bot-side-section" role="group" aria-label={t("Group chats")} {...roomsGridDrop}>
+          <div className="bot-side-section" role="group" aria-label={t("Group chats")}>
             <div className="bot-side-section-head">
               <h2>{t("Group chats")}</h2>
               {onNewGroup ? (
@@ -1247,9 +1165,41 @@ export function BotsHome({
           </div>
         ) : null}
       </div>
+      </SortableContext>
       {draftForm}
+      </DragArea>
       {menuEl}
     </section>
   );
 
+}
+
+/** A bot's face: dropping another bot here starts a room with both (BotsHome's collide). */
+function FaceDrop({ tileKey, children }: { tileKey: string; children: ReactNode }) {
+  const { setNodeRef } = useDroppable({ id: `face:${tileKey}`, data: { zone: "face", key: tileKey } });
+  return (
+    <span ref={setNodeRef} className="bot-side-face bot-tile-face">
+      {children}
+    </span>
+  );
+}
+
+/** A category's heading: a bot or group chat dropped on it files there. */
+function DropZone({ id, data, className, children }: { id: string; data: Record<string, unknown>; className: string; children: ReactNode }) {
+  const { setNodeRef } = useDroppable({ id, data });
+  return (
+    <div ref={setNodeRef} className={className}>
+      {children}
+    </div>
+  );
+}
+
+/** The room being started: a bot dropped on it joins. */
+function DropForm({ className, onSubmit, children }: { className: string; onSubmit: (e: FormEvent) => void; children: ReactNode }) {
+  const { setNodeRef } = useDroppable({ id: "draft", data: { zone: "draft" } });
+  return (
+    <form ref={setNodeRef} className={className} onSubmit={onSubmit}>
+      {children}
+    </form>
+  );
 }

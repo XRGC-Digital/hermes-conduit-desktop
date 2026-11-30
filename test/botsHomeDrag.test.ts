@@ -1,0 +1,89 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { describe, expect, it, vi } from 'vitest'
+import { settle } from './hookHarness'
+import { drag, place } from './pointerDrag'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const bot = (name: string, category?: string) => ({ name, title: name.toUpperCase(), hasAvatar: false, ...(category ? { category: { name: category } } : {}) })
+
+async function drawBots(props: Record<string, unknown> = {}) {
+  ;(window as unknown as { conduit: unknown }).conduit = new Proxy({ platform: 'linux' } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : () => () => {}) })
+  const path = '../src/renderer/src/components/BotsHome.tsx'
+  const { BotsHome } = (await import(/* @vite-ignore */ path)) as { BotsHome: unknown }
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const onMoveBot = vi.fn()
+  const onOpen = vi.fn()
+  act(() =>
+    root.render(
+      createElement(BotsHome as never, {
+        bots: [bot('ayaka'), bot('bennett'), bot('chongyun')],
+        error: null,
+        runningProfiles: new Set(),
+        rooms: [],
+        canStartRooms: true,
+        onOpen,
+        onOpenRoom: () => {},
+        onCreateRoom: async () => ({}),
+        onMoveBot,
+        side: {},
+        ...props
+      } as never)
+    )
+  )
+  await settle()
+  // Lay the list out top to bottom: each row 56 px high, its face the first 40 px.
+  let top = 0
+  for (const el of host.querySelectorAll<HTMLElement>('.bot-category-head, .bot-side-bot')) {
+    place(el, { left: 0, top, width: 300, height: 56 })
+    const face = el.querySelector('.bot-tile-face')
+    if (face) place(face, { left: 4, top: top + 8, width: 40, height: 40 })
+    top += 60
+  }
+  const row = (title: string) => [...host.querySelectorAll<HTMLElement>('.bot-side-bot')].find(el => el.querySelector('.row-title')?.textContent?.includes(title))!
+  const box = (el: Element) => el.getBoundingClientRect()
+  return { host, root, row, box, onMoveBot, onOpen, done: () => (act(() => root.unmount()), host.remove()) }
+}
+
+describe('dragging on Bots', () => {
+  it("moves a bot dropped beside another's name, the others sliding aside, and opens nothing", async () => {
+    const { row, box, onMoveBot, onOpen, done } = await drawBots()
+    const target = box(row('AYAKA'))
+    await drag(row('CHONGYUN'), 200, target.top + 28)
+    await settle()
+    expect(onMoveBot).toHaveBeenCalledWith('chongyun', 'ayaka', ['ayaka', 'bennett', 'chongyun'])
+    expect(onOpen).not.toHaveBeenCalled()
+    done()
+  })
+
+  it("starts a group chat when a bot is dropped on another's face", async () => {
+    const { host, row, box, onMoveBot, done } = await drawBots()
+    const face = box(row('BENNETT').querySelector('.bot-tile-face')!)
+    await drag(row('AYAKA'), face.left + 20, face.top + 20)
+    await settle()
+    expect(onMoveBot).not.toHaveBeenCalled()
+    expect(host.querySelector('.room-draft')).not.toBeNull()
+    expect(host.querySelectorAll('.room-draft .draft-face')).toHaveLength(2)
+    done()
+  })
+
+  it("files a bot dropped on a category's heading there", async () => {
+    const file = vi.fn(async () => null)
+    const { host, row, box, onMoveBot, done } = await drawBots({
+      bots: [bot('ayaka'), bot('bennett', 'Work'), bot('chongyun')],
+      onEdit: () => {},
+      categories: { order: ['Work'], setOrder: () => {}, file }
+    })
+    const heading = [...host.querySelectorAll('.bot-category-head')].find(el => el.textContent?.includes('Work'))!
+    const at = box(heading)
+    await drag(row('AYAKA'), 200, at.top + 28)
+    await settle()
+    expect(file).toHaveBeenCalledWith([expect.objectContaining({ key: 'ayaka' })], 'Work')
+    expect(onMoveBot).not.toHaveBeenCalled()
+    done()
+  })
+})

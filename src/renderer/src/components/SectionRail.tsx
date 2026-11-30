@@ -15,9 +15,8 @@ import {
 import { glyphs, sectionTitle, shortcutForSection } from '../state/shortcuts'
 import { Icon } from './icons'
 import { NavGlyph } from './navGlyphs'
+import { SortableList, droppedBeside, onlyVertical, useSortableItem } from './Sortable'
 
-/** A rail button's own drag type, so a dropped section never lands in a text field as its name. */
-const RAIL_MOVE = 'application/x-conduit-rail-move'
 
 export interface SectionRailProps {
   layout: RailLayout
@@ -74,9 +73,6 @@ export function SectionRail({
   const restoreFocus = useRef(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const draggingRef = useRef<RailSection | null>(null)
-  const [dragging, setDragging] = useState<RailSection | null>(null)
-  const [dropTarget, setDropTarget] = useState<{ section: RailSection; position: 'before' | 'after' } | null>(null)
 
   useLayoutEffect(() => {
     if (!menu) {
@@ -171,67 +167,21 @@ export function SectionRail({
             <Icon name="chevronsRight" />
           </button>
         ) : null}
-        <div className="rail-sections">
-          {shown.map(section => {
-            const drop = dropTarget?.section === section ? dropTarget.position : null
-            const className = [
-              'railbtn',
-              dragging === section ? 'dragging' : '',
-              drop === 'before' ? 'drop-before' : '',
-              drop === 'after' ? 'drop-after' : ''
-            ]
-              .filter(Boolean)
-              .join(' ')
-            return (
-              <button
+        <SortableList ids={shown} modifiers={[onlyVertical]} onStart={() => setMenu(null)} onMove={event => {
+          const drop = droppedBeside(shown, event)
+          if (!drop) return
+          const next = moveRailSection(layout, drop.from, drop.target, drop.position)
+          if (next !== layout) onChangeLayout(next)
+        }}>
+          <div className="rail-sections">
+            {shown.map(section => (
+              <RailSectionButton
                 key={section}
-                data-section={section}
-                className={className}
-                draggable
-                aria-label={ariaLabelFor(section)}
+                section={section}
+                label={ariaLabelFor(section)}
                 title={titleFor(section)}
-                aria-current={activeSection === section ? 'page' : undefined}
-                onClick={() => onSelect(section)}
-                onDragStart={e => {
-                  setMenu(null)
-                  draggingRef.current = section
-                  setDragging(section)
-                  if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'move'
-                    e.dataTransfer.setData(RAIL_MOVE, section)
-                  }
-                }}
-                onDragOver={e => {
-                  const from = draggingRef.current
-                  if (!from || from === section) return
-                  e.preventDefault()
-                  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-                  const rect = e.currentTarget.getBoundingClientRect()
-                  const position: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-                  setDropTarget(cur => (cur?.section === section && cur.position === position ? cur : { section, position }))
-                }}
-                onDragLeave={e => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                    setDropTarget(cur => (cur?.section === section ? null : cur))
-                  }
-                }}
-                onDrop={e => {
-                  const from = draggingRef.current
-                  draggingRef.current = null
-                  setDragging(null)
-                  setDropTarget(null)
-                  if (!from || from === section) return
-                  e.preventDefault()
-                  const rect = e.currentTarget.getBoundingClientRect()
-                  const position: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-                  const next = moveRailSection(layout, from, section, position)
-                  if (next !== layout) onChangeLayout(next)
-                }}
-                onDragEnd={() => {
-                  draggingRef.current = null
-                  setDragging(null)
-                  setDropTarget(null)
-                }}
+                current={activeSection === section}
+                onSelect={() => onSelect(section)}
               >
                 <NavGlyph name={section} />
                 {section === 'pulse' && pulseUnseen > 0 && activeSection !== 'pulse' ? (
@@ -240,10 +190,10 @@ export function SectionRail({
                 {section === 'needs' && needsCount > 0 ? (
                   <span className="badge">{needsCount > 99 ? '99+' : needsCount}</span>
                 ) : null}
-              </button>
-            )
-          })}
-        </div>
+              </RailSectionButton>
+            ))}
+          </div>
+        </SortableList>
         {faces}
         <span className="spacer" />
         <button
@@ -370,5 +320,39 @@ export function SectionRail({
         </div>
       ) : null}
     </>
+  )
+}
+
+/** One section's button: a press opens it, a drag lifts it and the others slide aside (Sortable.tsx). */
+function RailSectionButton({
+  section,
+  label,
+  title,
+  current,
+  onSelect,
+  children
+}: {
+  section: RailSection
+  label: string
+  title: string
+  current: boolean
+  onSelect: () => void
+  children: ReactNode
+}) {
+  const { ref, listeners, style, isDragging } = useSortableItem(section)
+  return (
+    <button
+      ref={ref}
+      style={style}
+      data-section={section}
+      className={isDragging ? 'railbtn dragging' : 'railbtn'}
+      aria-label={label}
+      title={title}
+      aria-current={current ? 'page' : undefined}
+      onClick={onSelect}
+      {...listeners}
+    >
+      {children}
+    </button>
   )
 }

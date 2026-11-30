@@ -14,6 +14,8 @@ import { HostBadgeMark } from './CombinedDashboards'
 import { useBoardScroll } from '../state/useBoardScroll'
 import { useFittedMenu } from '../state/menuFit'
 import { useListMotion } from '../state/listMotion'
+import { DragOverlay, pointerWithin, useDraggable, useDroppable } from '@dnd-kit/core'
+import { DragArea } from './Sortable'
 
 interface Props {
   connected: boolean
@@ -68,8 +70,8 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
   const [openId, setOpenId] = useState<string | null>(null)
   const [composing, setComposing] = useState(false)
   const [note, setNote] = useState<{ text: string; tone: 'error' | 'info' } | null>(null)
-  const [dropTarget, setDropTarget] = useState<string | null>(null)
-  const dragged = useRef<KanbanTask | null>(null)
+  // The card being dragged: it follows the pointer and the lanes it can go to light up under it.
+  const [lifted, setLifted] = useState<KanbanTask | null>(null)
   const [menu, setMenu] = useState<{ task: KanbanTask; x: number; y: number } | null>(null)
   const menuFit = useFittedMenu(menu)
   const lanesRef = useRef<HTMLDivElement | null>(null)
@@ -185,10 +187,29 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
   }
 
   function endDrag() {
-    dragged.current = null
-    setDropTarget(null)
+    setLifted(null)
     scroll.stopEdge()
   }
+
+  const cardBody = (task: KanbanTask, lane: string) => (
+    <>
+      <span className="card-title">{task.title}</span>
+      {task.latestSummary && lane !== 'todo' ? <span className="card-summary">{task.latestSummary}</span> : null}
+      <span className="card-meta">
+        <span>{botTitle(task.assignee)}</span>
+        {task.priority > 0 ? <span className={`card-priority p${Math.min(task.priority, 3)}`}>{priorityTitle(task.priority)}</span> : null}
+        {task.progress ? <span>{`${task.progress.done}/${task.progress.total}`}</span> : null}
+        {task.commentCount ? (
+          <span className="card-count">
+            <Icon name="chats" />
+            {task.commentCount}
+          </span>
+        ) : null}
+        {task.warnings ? <span className="card-warning">⚠ {task.warnings}</span> : null}
+        {lane === 'running' && task.startedAt ? <span>{ageText(task.startedAt)}</span> : null}
+      </span>
+    </>
+  )
 
   return (
     <main className="board">
@@ -295,37 +316,36 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
             </button>
           ))}
         </div>
-        <div
-          className="board-lanes"
-          ref={lanesRef}
-          onDragOver={e => {
-            if (dragged.current) scroll.dragAt(e.clientX)
+        <DragArea
+          collisionDetection={pointerWithin}
+          // The board rolls on at its edges by its own rule (useBoardScroll), not dnd kit's.
+          autoScroll={false}
+          onDragStart={event => {
+            setMenu(null)
+            setLifted((event.active.data.current as { task?: KanbanTask } | undefined)?.task ?? null)
           }}
-          onDragLeave={e => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) scroll.stopEdge()
+          onDragMove={event => {
+            const start = event.activatorEvent as PointerEvent
+            scroll.dragAt(start.clientX + event.delta.x)
           }}
+          onDragEnd={event => {
+            const task = lifted
+            endDrag()
+            const lane = event.over?.id as string | undefined
+            if (task && lane && lane !== task.status && MOVABLE.includes(lane)) void move(task, lane)
+          }}
+          onDragCancel={endDrag}
         >
+        <div className="board-lanes" ref={lanesRef}>
           {columns.map(column => {
             const droppable = MOVABLE.includes(column.name)
             return (
-              <section
+              <BoardLane
                 key={column.name}
-                className={`lane${dropTarget === column.name ? ' drop' : ''}`}
-                aria-label={columnTitle(column.name)}
-                onDragOver={e => {
-                  if (!droppable || !dragged.current || dragged.current.status === column.name) return
-                  e.preventDefault()
-                  setDropTarget(column.name)
-                }}
-                onDragLeave={e => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(target => (target === column.name ? null : target))
-                }}
-                onDrop={e => {
-                  e.preventDefault()
-                  const task = dragged.current
-                  endDrag()
-                  if (task && droppable) void move(task, column.name)
-                }}
+                name={column.name}
+                label={columnTitle(column.name)}
+                droppable={droppable}
+                target={!!lifted && droppable && lifted.status !== column.name}
               >
                 <div className="lane-head">
                   <span className={`lane-dot ${column.name}`} />
@@ -339,50 +359,28 @@ export function KanbanBoard({ connected, bots: ownBots, tiles = [], hostBadge, s
                 </div>
                 <div className="lane-cards">
                   {column.tasks.map(task => (
-                    <button
+                    <BoardCard
                       key={task.id}
-                      data-motion-key={task.id}
-                      className="card"
-                      aria-current={task.id === openId ? 'true' : undefined}
-                      draggable
-                      onDragStart={e => {
-                        dragged.current = task
-                        e.dataTransfer.effectAllowed = 'move'
-                        e.dataTransfer.setData('text/plain', task.id)
-                      }}
-                      onDragEnd={endDrag}
-                      onContextMenu={e => {
-                        e.preventDefault()
-                        setMenu({ task, x: e.clientX, y: e.clientY })
-                      }}
-                      onClick={() => {
+                      task={task}
+                      open={task.id === openId}
+                      lifted={lifted?.id === task.id}
+                      onMenu={(x, y) => setMenu({ task, x, y })}
+                      onOpen={() => {
                         setComposing(false)
                         setOpenId(task.id)
                       }}
                     >
-                      <span className="card-title">{task.title}</span>
-                      {task.latestSummary && column.name !== 'todo' ? <span className="card-summary">{task.latestSummary}</span> : null}
-                      <span className="card-meta">
-                        <span>{botTitle(task.assignee)}</span>
-                        {task.priority > 0 ? <span className={`card-priority p${Math.min(task.priority, 3)}`}>{priorityTitle(task.priority)}</span> : null}
-                        {task.progress ? <span>{`${task.progress.done}/${task.progress.total}`}</span> : null}
-                        {task.commentCount ? (
-                          <span className="card-count">
-                            <Icon name="chats" />
-                            {task.commentCount}
-                          </span>
-                        ) : null}
-                        {task.warnings ? <span className="card-warning">⚠ {task.warnings}</span> : null}
-                        {column.name === 'running' && task.startedAt ? <span>{ageText(task.startedAt)}</span> : null}
-                      </span>
-                    </button>
+                      {cardBody(task, column.name)}
+                    </BoardCard>
                   ))}
                   {!column.tasks.length ? <div className="lane-empty meta">{query.trim() ? '—' : t('No tasks')}</div> : null}
                 </div>
-              </section>
+              </BoardLane>
             )
           })}
         </div>
+        <DragOverlay dropAnimation={null}>{lifted ? <div className="card lifted">{cardBody(lifted, lifted.status)}</div> : null}</DragOverlay>
+        </DragArea>
         </>
       )}
       {menu ? (
@@ -1019,5 +1017,50 @@ function TaskComposer({
         </div>
       </form>
     </aside>
+  )
+}
+
+/** A lane cards can be dragged to: it lights up while a card that can go there is over it. */
+function BoardLane({ name, label, droppable, target, children }: { name: string; label: string; droppable: boolean; target: boolean; children: ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: name, disabled: !droppable })
+  return (
+    <section ref={setNodeRef} className={`lane${target && isOver ? ' drop' : ''}`} aria-label={label}>
+      {children}
+    </section>
+  )
+}
+
+/** A card on the board: a press opens it, a drag lifts a copy that follows the pointer (DragOverlay) and dims this one. */
+function BoardCard({
+  task,
+  open,
+  lifted,
+  onMenu,
+  onOpen,
+  children
+}: {
+  task: KanbanTask
+  open: boolean
+  lifted: boolean
+  onMenu: (x: number, y: number) => void
+  onOpen: () => void
+  children: ReactNode
+}) {
+  const { setNodeRef, listeners } = useDraggable({ id: task.id, data: { task } })
+  return (
+    <button
+      ref={setNodeRef}
+      data-motion-key={task.id}
+      className={lifted ? 'card picked' : 'card'}
+      aria-current={open ? 'true' : undefined}
+      {...listeners}
+      onContextMenu={e => {
+        e.preventDefault()
+        onMenu(e.clientX, e.clientY)
+      }}
+      onClick={onOpen}
+    >
+      {children}
+    </button>
   )
 }

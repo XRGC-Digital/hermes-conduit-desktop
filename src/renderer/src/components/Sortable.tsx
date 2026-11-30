@@ -1,0 +1,153 @@
+/**
+ * Drag and drop with dnd kit: the dragged item itself lifts and follows the
+ * pointer, and in a list the others slide apart while it moves, so where it
+ * lands shows before it's let go (Eric, 2026-11-30). A drag starts after the
+ * pointer moves 5 px, so a click is still a click, and the click that ends a
+ * drag never reaches the button under it. The keyboard reorders through each
+ * item's menu (Move up, Move down, Move to a lane), so no keyboard drag is
+ * wired, and dnd kit's spoken English announcements are left out.
+ */
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DndContextProps,
+  type DragEndEvent,
+  type Modifier,
+  type UniqueIdentifier
+} from '@dnd-kit/core'
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy, type SortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
+
+/** No words spoken for a pointer drag: the menus are the accessible way to move things. */
+const SILENT = {
+  announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
+  screenReaderInstructions: { draggable: '' }
+}
+
+/** Keeps a drag on its list's axis. */
+export const onlyVertical: Modifier = ({ transform }) => ({ ...transform, x: 0 })
+
+/** The pointer sensor every drag area uses: 5 px of movement starts a drag. */
+export function useDragSensors() {
+  return useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+}
+
+/** A drag area: dnd kit's context with the app's sensor and silence, for a board or a list of lists. */
+export function DragArea({ children, ...props }: Omit<DndContextProps, 'sensors' | 'accessibility'> & { children: ReactNode }) {
+  const sensors = useDragSensors()
+  return (
+    <DndContext sensors={sensors} accessibility={SILENT} {...props}>
+      {children}
+    </DndContext>
+  )
+}
+
+/**
+ * Where a drag of `active` that ended over `over` puts it in `ids`: its new
+ * order, or null when nothing moved (let go where it was, or off the list).
+ */
+export function reorderedIds<T extends UniqueIdentifier>(ids: readonly T[], active: UniqueIdentifier, over: UniqueIdentifier | null | undefined): T[] | null {
+  if (over == null || active === over) return null
+  const from = ids.indexOf(active as T)
+  const to = ids.indexOf(over as T)
+  if (from < 0 || to < 0) return null
+  return arrayMove([...ids], from, to)
+}
+
+/**
+ * Where `active` went relative to `over` after a sortable drag: before it
+ * when it came from below, after it when it came from above. `null` when it
+ * didn't move. For a list whose own move takes a target and a side.
+ */
+export function droppedBeside<T extends UniqueIdentifier>(
+  ids: readonly T[],
+  { active, over }: Pick<DragEndEvent, 'active' | 'over'>
+): { from: T; target: T; position: 'before' | 'after' } | null {
+  if (!over || active.id === over.id) return null
+  const from = ids.indexOf(active.id as T)
+  const to = ids.indexOf(over.id as T)
+  if (from < 0 || to < 0) return null
+  return { from: active.id as T, target: over.id as T, position: from < to ? 'after' : 'before' }
+}
+
+/** A sortable list: its items slide apart around the dragged one. One list per DragArea. */
+export function SortableList({
+  ids,
+  onMove,
+  strategy = verticalListSortingStrategy,
+  modifiers,
+  collisionDetection = closestCenter,
+  onStart,
+  children
+}: {
+  ids: UniqueIdentifier[]
+  /** A drag began: a menu open on the list closes. */
+  onStart?: () => void
+  /** The drag ended over another item. */
+  onMove: (event: DragEndEvent) => void
+  strategy?: SortingStrategy
+  modifiers?: Modifier[]
+  collisionDetection?: CollisionDetection
+  children: ReactNode
+}) {
+  return (
+    <DragArea
+      collisionDetection={collisionDetection}
+      modifiers={modifiers}
+      onDragStart={onStart}
+      onDragEnd={event => event.over && event.active.id !== event.over.id && onMove(event)}
+    >
+      <SortableContext items={ids} strategy={strategy}>
+        {children}
+      </SortableContext>
+    </DragArea>
+  )
+}
+
+/**
+ * What a sortable item spreads on its element: the ref, the pointer listener
+ * and the transform that slides it. dnd kit's own role and tabindex are left
+ * off, since the item is already a button or a row with its own.
+ */
+export function useSortableItem(id: UniqueIdentifier, disabled = false) {
+  const { setNodeRef, listeners, transform, transition, isDragging, isSorting } = useSortable({ id, disabled })
+  const style: CSSProperties = {
+    transform: CSS.Translate.toString(transform),
+    transition,
+    ...(isDragging ? { position: 'relative', zIndex: 5 } : null)
+  }
+  return { ref: setNodeRef, listeners: disabled ? undefined : listeners, style, isDragging, isSorting }
+}
+
+/**
+ * A button that sorts within its SortableContext: a press is its click, a
+ * drag lifts it (the class `dragging`) and the others slide aside. `data`
+ * rides along on the drag for the area's collision rule and its drop.
+ */
+export function SortableButton({
+  id,
+  data,
+  disabled = false,
+  className,
+  style,
+  children,
+  ...rest
+}: { id: UniqueIdentifier; data?: Record<string, unknown>; disabled?: boolean; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id, data, disabled })
+  return (
+    <button
+      ref={setNodeRef}
+      className={isDragging ? `${className ?? ''} dragging`.trim() : className}
+      style={{ ...style, transform: CSS.Translate.toString(transform), transition, ...(isDragging ? { position: 'relative', zIndex: 5 } : null) }}
+      {...rest}
+      {...(disabled ? null : listeners)}
+    >
+      {children}
+    </button>
+  )
+}
