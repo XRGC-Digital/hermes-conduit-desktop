@@ -217,7 +217,8 @@ const withProfile = (path: string, profile?: string) => (profile ? `${path}?prof
 
 /**
  * How often a docked chat asks whether the main window is in front, while its pane is shown: between turns too, so
- * a turn never starts from a stale answer and a turn's end doesn't let its last hold go before it runs out.
+ * a turn never starts from a stale answer and a turn's end doesn't let its last hold go before it runs out. The
+ * main window coming back to front shows by the next ask, so a reply in the first few seconds after may still push.
  */
 const DOCKED_CHECK_MS = 5_000
 
@@ -227,7 +228,17 @@ function useWatched(watched: (() => Promise<boolean>) | undefined, asking: boole
   useEffect(() => {
     if (!watched || !asking) return
     let live = true
-    const ask = () => void watched().then(v => live && setOn(v === true), () => live && setOn(false))
+    let inFlight = false
+    // One ask at a time: a stalled one doesn't pile others up behind it.
+    const ask = () => {
+      if (inFlight) return
+      inFlight = true
+      void watched()
+        .then(v => live && setOn(v === true), () => live && setOn(false))
+        .finally(() => {
+          inFlight = false
+        })
+    }
     ask()
     const timer = setInterval(ask, DOCKED_CHECK_MS)
     return () => {

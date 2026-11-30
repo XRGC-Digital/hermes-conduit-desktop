@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, settle } from './hookHarness'
 import { ASK_AGAIN_MS, CHAT_ON_SCREEN_CAPABILITY, CHAT_ON_SCREEN_PATH, useChatOnScreen } from '../src/renderer/src/state/chatOnScreen'
 
-type Props = { running: boolean; watched?: () => Promise<boolean> }
+type Props = { running: boolean; watched?: () => Promise<boolean>; shown?: boolean }
 let puts: { path: string; body: Record<string, unknown> }[] = []
 let capabilities: string[] = []
 let asks = 0
@@ -24,14 +24,17 @@ beforeEach(() => {
   window.dispatchEvent(new KeyboardEvent('keydown'))
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 async function flush() {
   for (let i = 0; i < 6; i++) await settle()
 }
 
 const hook = (props: Props) =>
-  renderHook((p: Props) => useChatOnScreen('atlas', ['rt-1'], p.running, true, true, p.watched), props)
+  renderHook((p: Props) => useChatOnScreen('atlas', ['rt-1'], p.running, p.shown ?? true, true, p.watched), props)
 
 describe('chat on screen in a window', () => {
   it("holds a docked chat only while the main window says it's watched, and starts each turn from a fresh answer", async () => {
@@ -59,7 +62,27 @@ describe('chat on screen in a window', () => {
     await flush()
     expect(puts.map(p => p.body.hold_s)).toEqual([90, 0])
     h.unmount()
-    vi.useRealTimers()
+  })
+
+  it('starts from a fresh answer when its pane is shown again', async () => {
+    let watched = true
+    const ask = () => Promise.resolve(watched)
+    const h = hook({ running: false, watched: ask })
+    window.dispatchEvent(new KeyboardEvent('keydown'))
+    await flush()
+    // Hidden, then shown again with the main window behind: the last yes isn't used.
+    h.rerender({ running: false, watched: ask, shown: false })
+    await flush()
+    watched = false
+    let resolve: (v: boolean) => void = () => undefined
+    const pending = () => new Promise<boolean>(r => (resolve = r))
+    h.rerender({ running: true, watched: pending, shown: true })
+    await flush()
+    expect(puts).toEqual([])
+    resolve(false)
+    await flush()
+    expect(puts).toEqual([])
+    h.unmount()
   })
 
   it("asks a plugin that didn't take reports again after a while", async () => {
