@@ -189,8 +189,10 @@ export function useChatCall(options: ChatCallOptions): ChatCallState {
       waitingPicture.current = null
       setCallPicture(null)
     }
+    // Only into the call that sent it, still running, with nothing newer staged meanwhile: a late
+    // failure never puts an old picture on the next call or over one picked since.
     const restorePicture = () => {
-      if (!picture) return
+      if (!picture || callSent.current !== fromCall || !callChat.current.calling || waitingPicture.current) return
       waitingPicture.current = picture
       setCallPicture(picture)
     }
@@ -200,7 +202,7 @@ export function useChatCall(options: ChatCallOptions): ChatCallState {
       return false
     }
     const sent = await send(words, picture ? [picture.attachment] : [], { takeOver: true, spoken: true }).catch(() => false as const)
-    // A refusal already told the person what happened: no second dialog, and the picture stays.
+    // A refusal already told the person what happened: no second dialog, and the picture is put back.
     if (sent === SEND_REFUSED) {
       restorePicture()
       return false
