@@ -74,6 +74,19 @@ describe('arranging the profile column', () => {
     done()
   })
 
+  it('closes on another right-click, and opens beside the face from the keyboard', async () => {
+    const { face, menuItem, rightClick, done } = await drawColumn()
+    rightClick(face('AYAKA'))
+    expect(menuItem('Move Later')).toBeTruthy()
+    act(() => void document.body.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 })))
+    expect(menuItem('Move Later')).toBeUndefined()
+    act(() => void face('BENNETT').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 })))
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!
+    expect(menu.style.left).toBe('51px')
+    expect(menu.style.top).toBe('106px')
+    done()
+  })
+
   it('offers no moves, and no drag, without a place to keep the order', async () => {
     const { face, menuItem, rightClick, onProfile, done } = await drawColumn({ onMove: undefined })
     rightClick(face('BENNETT'))
