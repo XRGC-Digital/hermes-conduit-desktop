@@ -41,7 +41,9 @@ const checked = (host: HTMLElement) =>
   [...host.querySelectorAll<HTMLLabelElement>('.bot-hold-check')].filter(l => l.querySelector('input')?.checked).map(l => l.textContent)
 
 describe('a saved Selected bots list opens again from Change', () => {
-  beforeEach(() => http.mockReset())
+  beforeEach(() => {
+    http.mockReset()
+  })
 
   it("in a bot's Holds, seeded with the bots that find it, the bot itself left out", async () => {
     http.mockResolvedValue({
@@ -84,6 +86,50 @@ describe('a saved Selected bots list opens again from Change', () => {
     })
     const { host, done } = await draw(createElement(BotHolds, { bot: 'furina', botName: 'Furina' }))
     expect(host.querySelector('button[aria-label^="Change"]')).toBeNull()
+    done()
+  })
+})
+
+describe('a Settings save that fails', () => {
+  beforeEach(() => {
+    http.mockReset()
+  })
+
+  const policy = { ok: true, bots, categories: [{ category: 'health', sensitive: true, level: 'selected', bots: ['nahida'] }] }
+
+  /** Opens the health row's list and presses Save, with the save left hanging until `fail` is called. */
+  async function failingSave(profile: string) {
+    let fail: () => void = () => {}
+    http.mockImplementation((method: string) =>
+      method === 'GET' ? Promise.resolve(policy) : new Promise((_, reject) => (fail = () => reject(new Error('no'))))
+    )
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const render = (p: string) => act(() => root.render(createElement(BotDirectoryPage, { profile: p, onBack: () => {} })))
+    render(profile)
+    await settle()
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label^="Change"]')!.click())
+    const save = [...host.querySelectorAll<HTMLButtonElement>('.bot-hold-head button')].find(b => b.textContent === 'Save')!
+    act(() => save.click())
+    return { host, render, fail: () => fail(), done: () => (act(() => root.unmount()), host.remove()) }
+  }
+
+  it('says so on the profile it was made for', async () => {
+    const { host, fail, done } = await failingSave('furina')
+    fail()
+    await settle()
+    expect(host.querySelector('.error-text')).not.toBeNull()
+    done()
+  })
+
+  it("isn't drawn on the profile the page moved to", async () => {
+    const { host, render, fail, done } = await failingSave('furina')
+    render('zhongli')
+    await settle()
+    fail()
+    await settle()
+    expect(host.querySelector('.error-text')).toBeNull()
     done()
   })
 })
