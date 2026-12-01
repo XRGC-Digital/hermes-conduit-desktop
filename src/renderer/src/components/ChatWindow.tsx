@@ -1,5 +1,6 @@
 import { drawChatScale } from '../state/chatScale'
 import { applyScale, nextScale, readScale, scaleFromStorage, scaleStep, shortcutFor, wheelSteps } from '../state/shortcuts'
+import { forgetChatCategory } from '../state/chatCategories'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { t } from '@shared/i18n'
 import type { ChatWindowRequest, ConnectionStatus } from '@shared/ipc'
@@ -686,6 +687,8 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
                 // A deleted chat's pinned replies go with it, as from its row; the main window reads them again when this one closes.
                 const pinHost = host
                 savePins(pinHost, withoutChat(loadPins(pinHost), profile, storedId))
+                // Its category too (issue 3658); the main window hears the change.
+                forgetChatCategory(host, { id: storedId, profile }, gateway.http)
                 window.close()
               } catch (e) {
                 void tell(t('Couldn’t change “{title}”: {reason}', { title, reason: e instanceof Error ? e.message : String(e) }))

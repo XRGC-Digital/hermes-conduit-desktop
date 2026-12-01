@@ -8,6 +8,7 @@ import {
   chatCategorySections,
   cleanChatCategories,
   filingChat,
+  forgetChatCategory,
   movingChatCategory,
   NO_CHAT_CATEGORIES,
   refilingChats,
@@ -36,6 +37,20 @@ describe('chat categories (issue 3658)', () => {
     expect(chatCategoryOf(filed, { id: 'root', profile: 'Coder' })).toBe('Work')
     expect(chatCategoryOf(filed, { id: 'root' })).toBeNull()
     expect(filingChat(filed, row, null).chats).toEqual({})
+  })
+
+  it('forgets a deleted chat from the saved filings and sends the change', () => {
+    localStorage.setItem('conduit.chatCategories.h', JSON.stringify({ order: ['Work'], chats: { default: { root: 'Work', other: 'Home' } } }))
+    const http = vi.fn(async () => ({}))
+    const heard = vi.fn()
+    window.addEventListener('conduit:chat-categories-changed', heard)
+    forgetChatCategory('h', { id: 's2', lineageRoot: 'root' }, http)
+    expect(JSON.parse(localStorage.getItem('conduit.chatCategories.h')!).chats).toEqual({ default: { other: 'Home' } })
+    expect(http).toHaveBeenCalledWith('PUT', expect.any(String), expect.objectContaining({ changes: { 'chats.categories': { order: ['Work'], chats: { default: { other: 'Home' } } } } }))
+    expect(heard).toHaveBeenCalledTimes(1)
+    // A chat in no category changes nothing.
+    forgetChatCategory('h', { id: 'none' }, http)
+    expect(http).toHaveBeenCalledTimes(1)
   })
 
   it('draws no headings while nothing is filed', () => {

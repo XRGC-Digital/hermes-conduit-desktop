@@ -215,7 +215,7 @@ import {
   KEPT_BOTS_CHANGED
 } from './state/keptHosts'
 import { categoryFiler, categoryPatch, refilingRooms, useCategoryOrder, useRoomCategories } from './state/botCategories'
-import { useChatCategories } from './state/chatCategories'
+import { forgetChatCategory, useChatCategories } from './state/chatCategories'
 import { StepSummarySettings } from './components/StepSummarySettings'
 import { ReplySpeedSetting } from './components/ReplySpeedSetting'
 import { CronReportSetting } from './components/CronReportSetting'
@@ -1755,6 +1755,8 @@ function Shell({
       if (patch === null) window.conduit.closeChatWindows([row.id])
       // A deleted chat's pins go with it.
       if (patch === null) updatePins(current => withoutChat(current, row.profile, row.id))
+      // And its category (issue 3658), from the list or the open chat's ⋯ menu.
+      if (patch === null) forgetChatCategory(status.url ?? '', row, prefsHttp)
       try {
         await mutateSession(gateway.http, row.id, row.profile, patch)
       } catch (e) {
@@ -1767,7 +1769,7 @@ function Shell({
       list.refresh()
       return true
     },
-    [list, selected.id, chat.storedId, newChat, updatePins]
+    [list, selected.id, chat.storedId, newChat, updatePins, status.url]
   )
   // A chat's own window can rename or delete it (its header's menu), and closes on a delete: the list reads again.
   const windowsOpen = chatWindowIds.length
@@ -2496,6 +2498,8 @@ function Shell({
         return gateway.http(method, path, body, timeoutMs)
       }
       await mutateSession(http, row.id, row.profile, archived === null ? null : { archived })
+      // A chat deleted from the Archived sheet leaves its category (issue 3658).
+      if (archived === null) forgetChatCategory(host, row, http)
       if (archived === true && row.pinned) {
         try {
           await mutateSession(http, row.id, row.profile, { pinned: false })
@@ -3372,8 +3376,7 @@ function Shell({
                   onMute={chatMute.available ? chatMute.setMute : undefined}
                   onDelete={async row => {
                     if (await ask(`${t('Delete conversation?')}\n\n${t('This permanently deletes the conversation and cannot be undone.')}`, { confirm: t('Delete'), destructive: true }))
-                      // A deleted chat leaves its category (issue 3658).
-                      void chatAction(row, null).then(deleted => deleted && chatCategories.file(row, null))
+                      void chatAction(row, null)
                   }}
                   onProjects={() => setProjectsOpen(true)}
                   projects={projectFilter}

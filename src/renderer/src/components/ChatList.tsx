@@ -97,9 +97,9 @@ interface ListSection {
 }
 
 interface Props {
-  /** Under the list, outside its scroll: the one-time Conduit on iPhone card. */
   /** Chat categories (issue 3658): this host's filings, synced as `chats.categories`. */
   categories?: ChatCategoriesControl
+  /** Under the list, outside its scroll: the one-time Conduit on iPhone card. */
   footer?: ReactNode
   rows: ChatRow[] | null
   /** Hides the list: the « at its top. */
@@ -567,7 +567,8 @@ export function ChatList({
     const nestedOut = nesting.nested.size
       ? categorized
           .map(section => ({ ...section, rows: section.rows.filter(r => isOther(r) || !nesting.nested.has(r.id)) }))
-          .filter(section => section.profile !== undefined || section.rows.length)
+          // A category whose chats all nested under their parents has nothing left to head.
+          .filter(section => (section.category ? section.rows.length : section.profile !== undefined || section.rows.length))
       : categorized
     return {
       sections: nestedOut,

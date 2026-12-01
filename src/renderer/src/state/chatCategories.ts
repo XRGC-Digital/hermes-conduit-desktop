@@ -166,6 +166,31 @@ function save(host: string, categories: ChatCategories): void {
 
 type Http = (method: 'GET' | 'PUT', path: string, body?: unknown) => Promise<unknown>
 
+/** Sent when another part of this window changed a host's filings (forgetChatCategory); another window hears `storage`. */
+const CHANGED = 'conduit:chat-categories-changed'
+
+function send(http: Http, categories: ChatCategories): void {
+  void http('PUT', PREFS_PATH, {
+    installation_id: installationId(),
+    device: 'Conduit for desktop',
+    changes: { [CHAT_CATEGORIES_SYNC_KEY]: isEmptyChatCategories(categories) ? null : categories }
+  }).catch(() => undefined)
+}
+
+/**
+ * A deleted chat leaves its category, from wherever it was deleted: the list, the open chat's ⋯ menu, the Archived
+ * sheet or a chat's own window, which keeps no copy of the filings (the main window reads them again).
+ */
+export function forgetChatCategory(host: string, row: FileableRow, http: Http): void {
+  if (!host) return
+  const before = load(host)
+  if (!chatCategoryOf(before, row)) return
+  const next = filingChat(before, row, null)
+  save(host, next)
+  send(http, next)
+  window.dispatchEvent(new CustomEvent(CHANGED, { detail: host }))
+}
+
 /** This host's chat categories: from this computer, then the host's synced copy once per connection, which wins. */
 export function useChatCategories(host: string, connected: boolean, http: Http) {
   const [categories, setCategories] = useState<ChatCategories>(() => load(host))
@@ -173,6 +198,19 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
   useEffect(() => {
     setCategories(load(host))
     asked.current = ''
+    const reload = () => setCategories(load(host))
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === host) reload()
+    }
+    const stored = (event: StorageEvent) => {
+      if (event.key === `${STORAGE}.${host}`) reload()
+    }
+    window.addEventListener(CHANGED, changed)
+    window.addEventListener('storage', stored)
+    return () => {
+      window.removeEventListener(CHANGED, changed)
+      window.removeEventListener('storage', stored)
+    }
   }, [host])
   useEffect(() => {
     if (!host || !connected || asked.current === host) return
@@ -200,11 +238,7 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
       latest.current = next
       setCategories(next)
       save(host, next)
-      void http('PUT', PREFS_PATH, {
-        installation_id: installationId(),
-        device: 'Conduit for desktop',
-        changes: { [CHAT_CATEGORIES_SYNC_KEY]: isEmptyChatCategories(next) ? null : next }
-      }).catch(() => undefined)
+      send(http, next)
     },
     [host, http]
   )
