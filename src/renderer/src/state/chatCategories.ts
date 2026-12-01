@@ -262,10 +262,12 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
       return
     }
     let live = true
+    const before = JSON.stringify(load(host))
     http('GET', PREFS_PATH).then(
       response => {
         const values = (response as { values?: Record<string, { value?: unknown }> } | null)?.values
-        if (!live || !values || !(CHAT_CATEGORIES_SYNC_KEY in values)) return
+        // A change made here while the copy was on its way is newer than it, and has been sent.
+        if (!live || JSON.stringify(load(host)) !== before || !values || !(CHAT_CATEGORIES_SYNC_KEY in values)) return
         const synced = cleanChatCategories(values[CHAT_CATEGORIES_SYNC_KEY]?.value)
         save(host, synced)
         setCategories(synced)

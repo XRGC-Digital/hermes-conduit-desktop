@@ -128,6 +128,28 @@ describe('chat categories (issue 3658)', () => {
     root.unmount()
   })
 
+  it('keeps a chat filed while the synced copy was on its way', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const http = vi.fn((method: string) =>
+      method === 'GET' ? new Promise(resolve => (answer = resolve)) : Promise.resolve({})
+    )
+    let control: ReturnType<typeof useChatCategories> | undefined
+    const Probe = () => {
+      control = useChatCategories('g', true, http)
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(createElement(Probe)))
+    await act(async () => control!.file({ id: 'b' }, 'Work'))
+    await act(async () => {
+      answer({ values: { 'chats.categories': { value: { order: [], chats: { default: { a: 'Home' } } } } } })
+      await new Promise(resolve => setTimeout(resolve, 0))
+    })
+    expect(control!.categories.chats).toEqual({ default: { b: 'Work' } })
+    expect(JSON.parse(localStorage.getItem('conduit.chatCategories.g')!).chats).toEqual({ default: { b: 'Work' } })
+    root.unmount()
+  })
+
   it('draws no headings while nothing is filed', () => {
     const rows = [{ id: 'a' }, { id: 'b' }]
     expect(chatCategorySections(rows, NO_CHAT_CATEGORIES)).toEqual({ headings: [], unfiled: rows })
