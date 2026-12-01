@@ -83,7 +83,7 @@ export function voiceLook(state: { tabs: readonly VoiceTab[]; activeId: string |
     success: true,
     ...(page ? { page: named(page) } : { note: VOICE_NO_PAGE }),
     ...(others.length ? { other_tabs: others.slice(0, VOICE_TABS_MAX).map(named), ...(others.length > VOICE_TABS_MAX ? { more_tabs: others.length - VOICE_TABS_MAX } : {}) } : {}),
-    // Whether the browser is showing beside the chat, or its tab is closed: a call starts knowing the page only when it shows.
+    // Whether the browser is showing, beside the chat or in its own window, or its tab is closed: a call starts knowing the page only when it shows.
     showing: shown,
     ...(state.paused ? { paused: true } : {})
   }

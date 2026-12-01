@@ -636,7 +636,8 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
     if (waits) waiting.set(waits, ticket)
     const mine = before.then(() => actNow(found, params, id, () => ticket.cancelled)).then(
       result => {
-        answeredIn.add(found.sessionId)
+        // A call's voice has no chat of its own to answer in.
+        if (found.sessionId) answeredIn.add(found.sessionId)
         // Kept for the chats of this run, the oldest let go: a chat forgotten only waits the shorter time once more.
         if (answeredIn.size > MOST_ANSWERED) answeredIn.delete(answeredIn.values().next().value as string)
         return answer(result as unknown as Record<string, unknown>)
@@ -663,7 +664,11 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
     if (!key || !bot) return { success: false, error: VOICE_NO_BROWSER }
     const asked = voiceAsk(raw)
     if ('error' in asked) return { success: false, error: asked.error }
-    if (asked.kind === 'look') return voiceLook(browser.state(key), browser.presents(contentsId, key))
+    if (asked.kind === 'look') {
+      // Showing as a message's Viewing chip has it: in this window's panel, or in the browser's own window beside the chat.
+      const state = browser.state(key)
+      return voiceLook(state, browser.presents(contentsId, key) || state.inWindow)
+    }
     const found = { key, contentsId, host: bot.host, sessionId: '' }
     const answered = (reply: Record<string, unknown>): Record<string, unknown> => {
       try {
