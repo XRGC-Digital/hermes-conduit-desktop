@@ -75,6 +75,11 @@ describe("what a call's voice hears back", () => {
     expect(voiceLook({ tabs: [], activeId: null })).toEqual({ success: true, note: VOICE_NO_PAGE, showing: true })
   })
 
+  it('names a page Hermes drew by its file, never by the address the app made for it', () => {
+    const drawn = [{ id: 'd', title: 'Trip plan', url: 'conduit-page://abc123/trip%20plan.html' }]
+    expect(voiceLook({ tabs: drawn, activeId: 'd' })).toEqual({ success: true, page: { title: 'Trip plan', drawn_by_hermes: 'trip plan.html' }, showing: true })
+  })
+
   it('names the first few of many tabs and says how many more there are', () => {
     const many = Array.from({ length: VOICE_TABS_MAX + 4 }, (_, n) => ({ id: `t${n}`, title: `Tab ${n}`, url: `https://example.com/${n}` }))
     const look = voiceLook({ tabs: many, activeId: 't0' }) as { other_tabs: unknown[]; more_tabs: number }

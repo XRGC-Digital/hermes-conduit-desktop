@@ -16,6 +16,7 @@
  * deletes. GPT-Live reaches the tool with a marked delegation, "Browser:
  * {...}", as it does the phone's reads. The text here is for the model.
  */
+import { isWebAddress } from '../../../shared/sharedBrowser'
 import { phoneMarker, readPhone, readPhoneTyped, restoredArgs, type PhoneReads, type PhoneTool, type Reader } from './phoneReads'
 
 export const CALL_BROWSER = 'conduit_browser'
@@ -61,7 +62,9 @@ const text = (value: unknown, most: number): string => (typeof value === 'string
 export function callBrowserFrom(look: unknown, reads: boolean): CallBrowser {
   const got = (look ?? {}) as { success?: unknown; showing?: unknown; page?: { title?: unknown; address?: unknown } }
   if (got.success !== true) return NO_CALL_BROWSER
-  const address = got.showing === true ? text(got.page?.address, 300) : ''
+  // A web page only, as the chip has it: a page Hermes drew has no address to tell.
+  const told = got.showing === true ? text(got.page?.address, 300) : ''
+  const address = isWebAddress(told) ? told : ''
   return { has: true, page: address ? { title: text(got.page?.title, 160), address } : null, reads }
 }
 

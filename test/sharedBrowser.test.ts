@@ -595,6 +595,18 @@ describe("the tabs a bot's close takes", () => {
     expect(botCloses([...sites, { id: 'sub', url: 'https://docs.example.com/', byBot: true }], 'example.com').ids).toEqual(['sub'])
   })
 
+  it('takes a whole address without its www or with http for https as that tab, though another tab goes on from it', () => {
+    const reddit = [
+      { id: 'sub', url: 'https://www.reddit.com/r/hermes/', byBot: true },
+      { id: 'post', url: 'https://www.reddit.com/r/hermes/comments/1y9e1nr/a_post/', byBot: true }
+    ]
+    expect(botCloses(reddit, 'reddit.com/r/hermes')).toEqual({ asked: 'reddit.com/r/hermes', ids: ['sub'], matched: 1 })
+    expect(botCloses(reddit, 'http://www.reddit.com/r/hermes/').ids).toEqual(['sub'])
+    expect(botCloses(reddit, 'https://reddit.com/r/hermes/comments/1y9e1nr/a_post').ids).toEqual(['post'])
+    // A part both tabs have still closes neither.
+    expect(botCloses(reddit, 'reddit.com/r/herm')).toEqual({ asked: 'reddit.com/r/herm', ids: [], matched: 2 })
+  })
+
   it('closes what the bot opened when nothing is named, and nothing for words that are no address', () => {
     expect(botCloses(tabs, '')).toEqual({ asked: '', ids: ['other'], matched: 1 })
     expect(botCloses(tabs, undefined).ids).toEqual(['other'])

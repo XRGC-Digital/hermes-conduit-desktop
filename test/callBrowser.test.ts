@@ -74,6 +74,9 @@ describe('the shared browser in a voice call', () => {
     // Its tab closed: the browser is there, the page isn't told.
     expect(callBrowserFrom({ success: true, showing: false, page }, false)).toEqual({ has: true, page: null, reads: false })
     expect(callBrowserFrom({ success: true, showing: true, note: 'No page is open.' }, false)).toEqual({ has: true, page: null, reads: false })
+    // A page Hermes drew has no address to tell, as a message's Viewing chip leaves it out.
+    expect(callBrowserFrom({ success: true, showing: true, page: { title: 'Trip plan', drawn_by_hermes: 'trip plan.html' } }, false)).toEqual({ has: true, page: null, reads: false })
+    expect(callBrowserFrom({ success: true, showing: true, page: { title: 'Trip plan', address: 'conduit-page://abc123/trip.html' } }, false).page).toBeNull()
     // A chat with no browser beside it (a group room), and a window that can't be asked.
     expect(callBrowserFrom({ success: false, error: 'no browser' }, true)).toEqual(NO_CALL_BROWSER)
     voice.mockRejectedValue(new Error('no handler'))

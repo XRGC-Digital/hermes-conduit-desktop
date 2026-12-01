@@ -128,6 +128,9 @@ export function sameAddress(a: string, b: string): boolean {
 
 const bareAddress = (url: string): string => url.replace(/#.*$/, '').replace(/\/$/, '')
 
+/** An address without its scheme and a leading www, as a bot may name it. */
+const plainAddress = (url: string): string => bareAddress(url).replace(/^https?:\/\/(?:www\.)?/i, '')
+
 /** The fewest letters of an address that name a tab by a part of it. */
 export const CLOSE_PART_MIN = 3
 
@@ -147,9 +150,12 @@ export function botCloses(tabs: readonly { id: string; url: string; byBot: boole
   const url = botAddress(asked)
   const on = url ? tabs.filter(tab => sameAddress(tab.url, url)) : []
   if (on.length) return all(on)
-  // The words as given, as an address, and as an address without its scheme and www: a bot that names a
-  // page on reddit.com whose tab is on www.reddit.com named that tab (desktop#978's review).
-  for (const part of [asked, url ? bareAddress(url) : '', url ? bareAddress(url).replace(/^https?:\/\/(?:www\.)?/i, '') : '']) {
+  // The whole address but for its scheme and www: a bot that names a page on reddit.com whose tab is on
+  // www.reddit.com named that tab, though another tab's address goes on from it (desktop#979's review).
+  const named = url ? tabs.filter(tab => plainAddress(tab.url) === plainAddress(url)) : []
+  if (named.length) return all(named)
+  // Then a part of an address: the words as given, as an address, and as an address without its scheme and www.
+  for (const part of [asked, url ? bareAddress(url) : '', url ? plainAddress(url) : '']) {
     const words = part.toLowerCase()
     if (words.length < CLOSE_PART_MIN) continue
     const having = tabs.filter(tab => hasPart(tab.url.toLowerCase(), words))
