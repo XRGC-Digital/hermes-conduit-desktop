@@ -213,6 +213,8 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
     }
   }, [host])
   useEffect(() => {
+    // A lost connection reads the synced copy again on the next one: the phone may have filed chats meanwhile.
+    if (!connected) asked.current = ''
     if (!host || !connected || asked.current === host) return
     asked.current = host
     let live = true

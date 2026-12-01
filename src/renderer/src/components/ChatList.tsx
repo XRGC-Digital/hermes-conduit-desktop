@@ -375,6 +375,15 @@ export function ChatList({
       setClosedSections(next)
       writeClosedSections(next)
     }
+    // And one showing all its chats keeps showing them.
+    const newKey = `cat:${name.toLowerCase()}`
+    setShowingAll(current => {
+      if (!current.has(oldKey)) return current
+      const next = new Set(current)
+      next.delete(oldKey)
+      next.add(newKey)
+      return next
+    })
     categories.rename(old, name)
   }
   async function deleteChatCategory(name: string) {
