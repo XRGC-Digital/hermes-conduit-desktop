@@ -36,9 +36,13 @@ export async function reloadMcp(
   if (CONFIRM_WORDS.has(word)) params.confirm = true
   if (word === 'always' && !authority) params.always = true
   if (profile && authority) params.profile = profile
-  const result = await rpc<{ status?: unknown; message?: unknown }>('reload.mcp', params)
+  const result = await rpc<{ status?: unknown; message?: unknown; session?: unknown }>('reload.mcp', params)
   const message = typeof result?.message === 'string' ? result.message.trim() : ''
-  if (result?.status !== 'confirm_required') return message || t('MCP servers reloaded.')
+  if (result?.status !== 'confirm_required') {
+    if (message) return message
+    // The listener holds back this chat's change while a turn runs or waits.
+    return result?.session === 'busy' ? t('MCP servers reloaded. This chat takes the change once its reply finishes.') : t('MCP servers reloaded.')
+  }
   const goAhead = t('Send /reload-mcp now to reload.')
   if (!message) return goAhead
   // Hermes' dashboard already says which words go ahead.
@@ -48,8 +52,7 @@ export async function reloadMcp(
 /** A reload in which nothing took effect because servers didn't connect names them, as the phone does. */
 export function mcpReloadFailure(error: unknown): string | null {
   const { reason, detail } = (error ?? {}) as { reason?: unknown; detail?: unknown }
-  const refused = reason === 'mcp_servers_unavailable' || (error instanceof Error && error.message === 'mcp_servers_unavailable')
-  if (!refused) return null
+  if (reason !== 'mcp_servers_unavailable') return null
   const names = typeof detail === 'string' ? detail.trim().replace(/^did not connect:\s*/, '') : ''
   return names ? t("Nothing reloaded: these MCP servers didn't connect: {names}", { names }) : null
 }

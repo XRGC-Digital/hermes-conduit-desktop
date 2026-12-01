@@ -211,7 +211,7 @@ export interface PendingRequest {
   relay?: { requestId: string; profile?: string }
 }
 
-/** A failure carries Hermes' code and, for a gateway refusal, its machine-readable `data.reason` (SESSION_NOT_OWNED, say). */
+/** A failure carries Hermes' code and, for a gateway refusal, its machine-readable `data.reason` (SESSION_NOT_OWNED, say) and `data.detail`. */
 export type RpcOutcome<T = unknown> = { ok: true; result: T } | { ok: false; error: string; code?: number; reason?: string; detail?: string }
 
 /** What main of hermes-conduit-notifier holds: nulls when GitHub didn't answer. */

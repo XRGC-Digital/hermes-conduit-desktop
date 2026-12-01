@@ -39,6 +39,11 @@ describe('/reload-mcp (issue 987)', () => {
     expect(note).toBe('Reloaded 2 servers.')
   })
 
+  it('says when the chat takes the change only after its reply, as the listener defers it', async () => {
+    const { rpc } = recorder({ status: 'reloaded', session: 'busy', message: null })
+    expect(await reloadMcp(rpc, 's1', 'furina', true, 'now')).toBe('MCP servers reloaded. This chat takes the change once its reply finishes.')
+  })
+
   it("names the servers that didn't connect when nothing reloaded", () => {
     const refusal = new GatewayError('mcp_servers_unavailable', 4001, 'mcp_servers_unavailable', 'did not connect: github, linear')
     expect(mcpReloadFailure(refusal)).toBe("Nothing reloaded: these MCP servers didn't connect: github, linear")

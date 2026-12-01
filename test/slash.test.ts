@@ -53,8 +53,8 @@ describe('the suggestions', () => {
 
   it('put names that start with what’s typed first, then aliases, then the rest', () => {
     const names = suggestCommands(catalog, '/re').map(c => c.name)
-    expect(names[0]).toBe('retry')
-    expect(names).toContain('new')
+    expect(names.slice(0, 3)).toEqual(['reload-mcp', 'reload-skills', 'retry'])
+    expect(names.indexOf('new')).toBeGreaterThan(names.indexOf('retry'))
     expect(suggestCommands(catalog, '/').length).toBe(8)
     expect(suggestCommands(catalog, '/zzz')).toEqual([])
   })

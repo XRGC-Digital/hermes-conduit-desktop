@@ -58,6 +58,8 @@ export function builtInCommands(): SlashCommand[] {
     command('btw', t('Ask a side question about this chat')),
     command('compress', t('Compress this conversation context'), ['compact']),
     command('queue', t('Queue a prompt for the next turn'), ['q']),
+    command('reload-mcp', t('Reload MCP servers from config'), ['reload_mcp']),
+    command('reload-skills', t('Rescan installed skills'), ['reload_skills']),
     command('retry', t('Retry the last user message')),
     command('status', t('Show current session status')),
     command('steer', t('Steer the current run'), ['s']),

@@ -4379,6 +4379,21 @@
     "zh-Hans": "已重新加载 MCP 服务器。",
     "zh-Hant": "已重新載入 MCP 伺服器。"
   },
+  "MCP servers reloaded. This chat takes the change once its reply finishes.": {
+    "de": "MCP-Server neu geladen. Dieser Chat übernimmt die Änderung, sobald seine Antwort fertig ist.",
+    "es": "Servidores MCP recargados. Este chat aplicará el cambio cuando termine su respuesta.",
+    "fr": "Serveurs MCP rechargés. Cette discussion prendra le changement en compte une fois sa réponse terminée.",
+    "id": "Server MCP dimuat ulang. Obrolan ini menerapkan perubahan setelah balasannya selesai.",
+    "it": "Server MCP ricaricati. Questa chat applicherà la modifica al termine della risposta.",
+    "ja": "MCP サーバーを再読み込みしました。このチャットには返信が終わってから反映されます。",
+    "ko": "MCP 서버를 다시 불러왔습니다. 이 채팅에는 답변이 끝나면 적용됩니다.",
+    "pl": "Serwery MCP zostały ponownie wczytane. Ten czat przyjmie zmianę, gdy skończy odpowiedź.",
+    "pt-BR": "Servidores MCP recarregados. Esta conversa aplica a mudança quando a resposta terminar.",
+    "ru": "MCP-серверы перезагружены. Этот чат примет изменения, когда закончит ответ.",
+    "tr": "MCP sunucuları yeniden yüklendi. Bu sohbet, yanıtı bittiğinde değişikliği alır.",
+    "zh-Hans": "已重新加载 MCP 服务器。此聊天会在回复完成后应用更改。",
+    "zh-Hant": "已重新載入 MCP 伺服器。此聊天會在回覆完成後套用變更。"
+  },
   "No output recorded.": {
     "de": "Keine Ausgabe aufgezeichnet.",
     "es": "No se registró ninguna salida.",
@@ -4409,6 +4424,21 @@
     "zh-Hans": "未重新加载任何内容：以下 MCP 服务器未能连接：{names}",
     "zh-Hant": "未重新載入任何內容：以下 MCP 伺服器未能連線：{names}"
   },
+  "Reload MCP servers from config": {
+    "de": "MCP-Server aus der Konfiguration neu laden",
+    "es": "Recargar los servidores MCP desde la configuración",
+    "fr": "Recharger les serveurs MCP depuis la configuration",
+    "id": "Muat ulang server MCP dari konfigurasi",
+    "it": "Ricarica i server MCP dalla configurazione",
+    "ja": "設定から MCP サーバーを再読み込み",
+    "ko": "설정에서 MCP 서버 다시 불러오기",
+    "pl": "Wczytaj ponownie serwery MCP z konfiguracji",
+    "pt-BR": "Recarregar os servidores MCP da configuração",
+    "ru": "Перезагрузить MCP-серверы из конфигурации",
+    "tr": "MCP sunucularını yapılandırmadan yeniden yükle",
+    "zh-Hans": "从配置重新加载 MCP 服务器",
+    "zh-Hant": "從設定重新載入 MCP 伺服器"
+  },
   "Remove Mark {n}": {
     "de": "Markierung {n} entfernen",
     "es": "Quitar marca {n}",
@@ -4423,6 +4453,21 @@
     "tr": "{n}. işareti kaldır",
     "zh-Hans": "移除标记 {n}",
     "zh-Hant": "移除標記 {n}"
+  },
+  "Rescan installed skills": {
+    "de": "Installierte Skills neu einlesen",
+    "es": "Volver a buscar las habilidades instaladas",
+    "fr": "Réanalyser les compétences installées",
+    "id": "Pindai ulang skill yang terpasang",
+    "it": "Rianalizza le skill installate",
+    "ja": "インストール済みのスキルを再スキャン",
+    "ko": "설치된 스킬 다시 검색",
+    "pl": "Ponownie przeskanuj zainstalowane umiejętności",
+    "pt-BR": "Verificar de novo as habilidades instaladas",
+    "ru": "Заново найти установленные навыки",
+    "tr": "Yüklü becerileri yeniden tara",
+    "zh-Hans": "重新扫描已安装的技能",
+    "zh-Hant": "重新掃描已安裝的技能"
   },
   "Send /reload-mcp now to reload.": {
     "de": "Sende /reload-mcp now, um neu zu laden.",
