@@ -45,18 +45,48 @@ describe('chat categories (issue 3658)', () => {
     expect(filingChat(filed, row, null).chats).toEqual({})
   })
 
-  it('forgets a deleted chat from the saved filings and sends the change', () => {
+  it('forgets a deleted chat from the saved filings and sends the change', async () => {
     localStorage.setItem('conduit.chatCategories.h', JSON.stringify({ order: ['Work'], chats: { default: { root: 'Work', other: 'Home' } } }))
     const http = vi.fn(async () => ({}))
     const heard = vi.fn()
     window.addEventListener('conduit:chat-categories-changed', heard)
     forgetChatCategory('h', { id: 's2', lineageRoot: 'root' }, http)
     expect(JSON.parse(localStorage.getItem('conduit.chatCategories.h')!).chats).toEqual({ default: { other: 'Home' } })
+    await new Promise(resolve => setTimeout(resolve, 0))
     expect(http).toHaveBeenCalledWith('PUT', expect.any(String), expect.objectContaining({ changes: { 'chats.categories': { order: ['Work'], chats: { default: { other: 'Home' } } } } }))
     expect(heard).toHaveBeenCalledTimes(1)
     // A chat in no category changes nothing.
     forgetChatCategory('h', { id: 'none' }, http)
+    await new Promise(resolve => setTimeout(resolve, 0))
     expect(http).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends one change at a time, the next carrying everything kept since', async () => {
+    localStorage.setItem('conduit.chatCategories.q', JSON.stringify({ order: [], chats: { default: { a: 'A', b: 'B', c: 'C' } } }))
+    const answers: Array<() => void> = []
+    const sent: unknown[] = []
+    const http = vi.fn((_method: string, _path: string, body?: unknown) => {
+      sent.push((body as { changes: Record<string, unknown> }).changes['chats.categories'])
+      return new Promise<unknown>(resolve => answers.push(() => resolve({})))
+    })
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+    forgetChatCategory('q', { id: 'a' }, http)
+    await tick()
+    forgetChatCategory('q', { id: 'b' }, http)
+    forgetChatCategory('q', { id: 'c' }, http)
+    await tick()
+    // The first is still on its way: nothing else goes yet.
+    expect(http).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('conduit.chatCategories.q.unsent')).toBe('1')
+    answers[0]()
+    await tick()
+    // Then one send with both later changes.
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(sent[1]).toBeNull()
+    expect(localStorage.getItem('conduit.chatCategories.q.unsent')).toBe('1')
+    answers[1]()
+    await tick()
+    expect(localStorage.getItem('conduit.chatCategories.q.unsent')).toBeNull()
   })
 
   it('reads the synced copy on each connection, unless a change made away from the host is still unsent', async () => {

@@ -187,19 +187,30 @@ function isUnsent(host: string): boolean {
   }
 }
 
-function send(host: string, http: Http, categories: ChatCategories): void {
+/** Each host's sends, one at a time: an older PUT landing after a newer one would leave the host a step behind. */
+const lines = new Map<string, { chain: Promise<void>; waiting: boolean }>()
+
+/** Sends this host's kept filings once the send before it is answered; changes made meanwhile go in that one send. */
+function send(host: string, http: Http): void {
   markUnsent(host, true)
-  void http('PUT', PREFS_PATH, {
-    installation_id: installationId(),
-    device: 'Conduit for desktop',
-    changes: { [CHAT_CATEGORIES_SYNC_KEY]: isEmptyChatCategories(categories) ? null : categories }
-  }).then(
-    // Only once the host holds what's kept here: a later change still on its way (or failed) stays unsent.
-    () => {
+  const line = lines.get(host) ?? { chain: Promise.resolve(), waiting: false }
+  lines.set(host, line)
+  // One already waiting reads the kept copy when it goes, so it carries this change too.
+  if (line.waiting) return
+  line.waiting = true
+  line.chain = line.chain
+    .then(async () => {
+      line.waiting = false
+      const categories = load(host)
+      await http('PUT', PREFS_PATH, {
+        installation_id: installationId(),
+        device: 'Conduit for desktop',
+        changes: { [CHAT_CATEGORIES_SYNC_KEY]: isEmptyChatCategories(categories) ? null : categories }
+      })
+      // Only once the host holds what's kept here: a change made since stays unsent until its own send.
       if (JSON.stringify(load(host)) === JSON.stringify(categories)) markUnsent(host, false)
-    },
-    () => undefined
-  )
+    })
+    .catch(() => undefined)
 }
 
 /**
@@ -212,7 +223,7 @@ export function forgetChatCategory(host: string, row: FileableRow, http: Http): 
   if (!chatCategoryOf(before, row)) return
   const next = filingChat(before, row, null)
   save(host, next)
-  send(host, http, next)
+  send(host, http)
   window.dispatchEvent(new CustomEvent(CHANGED, { detail: host }))
 }
 
@@ -247,7 +258,7 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
     asked.current = host
     // A change made while away goes out now rather than giving way to the synced copy.
     if (isUnsent(host)) {
-      send(host, http, load(host))
+      send(host, http)
       return
     }
     let live = true
@@ -273,7 +284,7 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
       latest.current = next
       setCategories(next)
       save(host, next)
-      send(host, http, next)
+      send(host, http)
     },
     [host, http]
   )
