@@ -391,7 +391,8 @@ export function Composer({
     }
   }, [mentionMenu])
   useEffect(() => setHighlight(0), [text])
-  const showsSlashNote = !!slashNote && text.startsWith('/')
+  // Leading spaces aside, as a chat reads a command; only while the message can go (issue 3657).
+  const showsSlashNote = !!slashNote && !disabled && text.trimStart().startsWith('/')
 
   // Staged files, a note, a reply chip or the suggestions: a small window makes room for them. The Viewing chip sits in
   // the files' row and isn't counted: the page goes along without being something the user staged.
