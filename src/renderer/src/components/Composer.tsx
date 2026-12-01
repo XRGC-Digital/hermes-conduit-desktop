@@ -374,7 +374,7 @@ export function Composer({
   const picked = suggestions[Math.min(highlight, suggestions.length - 1)]
   // `@` and the start of a name, where the caret is: the bots (or a room's members) that fit, until a space or Esc.
   const [caret, setCaret] = useState(0)
-  const choices = useMemo(() => mentions ?? botMentionChoices(mentionBots ?? []), [mentions, mentionBots])
+  const choices = useMemo(() => mentions ?? (mentionBots ? botMentionChoices(mentionBots) : []), [mentions, mentionBots])
   const tagging = choices.length && !picked && text !== dismissed ? mentionQueryAt(text, Math.min(caret, text.length)) : null
   const tagged = tagging ? filterMentionChoices(choices, tagging.query).slice(0, 8) : []
   const pickedTag = tagged[Math.min(highlight, tagged.length - 1)]
@@ -814,7 +814,7 @@ export function Composer({
           <div className="slash-suggestions mention-suggestions" role="listbox" aria-label={mentions ? t('Members') : t('Mention a Bot')}>
             {tagged.map((choice, i) => (
               <button
-                key={choice.tag}
+                key={`${choice.tag}-${i}`}
                 role="option"
                 aria-selected={choice === pickedTag}
                 className={choice === pickedTag ? 'active' : undefined}
