@@ -194,7 +194,10 @@ function send(host: string, http: Http, categories: ChatCategories): void {
     device: 'Conduit for desktop',
     changes: { [CHAT_CATEGORIES_SYNC_KEY]: isEmptyChatCategories(categories) ? null : categories }
   }).then(
-    () => markUnsent(host, false),
+    // Only once the host holds what's kept here: a later change still on its way (or failed) stays unsent.
+    () => {
+      if (JSON.stringify(load(host)) === JSON.stringify(categories)) markUnsent(host, false)
+    },
     () => undefined
   )
 }
