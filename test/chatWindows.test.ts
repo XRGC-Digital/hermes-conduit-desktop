@@ -103,7 +103,7 @@ describe('chat windows of their own', () => {
   })
 
   it('reads its chat from the page’s hash', () => {
-    const chat = { id: 's1', profile: 'ops', title: 'Plans & “ideas”', author: 'Nahida' }
+    const chat = { id: 's1', profile: 'ops', title: 'Plans & “ideas”', author: 'Nahida', lineageRoot: 's0' }
     expect(chatWindowRequest(`#chat=${encodeURIComponent(JSON.stringify(chat))}`)).toEqual(chat)
     expect(chatWindowRequest('#quick')).toBeNull()
     expect(chatWindowRequest('#chat=%7B%7D')).toBeNull()

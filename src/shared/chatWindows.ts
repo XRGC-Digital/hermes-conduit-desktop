@@ -31,6 +31,7 @@ export function chatWindowRequest(hash: string): ChatWindowRequest | null {
       title: typeof raw.title === 'string' ? raw.title : undefined,
       author: typeof raw.author === 'string' ? raw.author : undefined,
       ...(raw.botChat === true ? { botChat: true } : {}),
+      ...(typeof raw.lineageRoot === 'string' && raw.lineageRoot ? { lineageRoot: raw.lineageRoot } : {}),
       ...(typeof raw.host === 'string' && raw.host ? { host: raw.host } : {}),
       ...(raw.docked === true ? { docked: true } : {}),
       ...(typeof raw.draft === 'string' && raw.draft ? { draft: raw.draft } : {}),

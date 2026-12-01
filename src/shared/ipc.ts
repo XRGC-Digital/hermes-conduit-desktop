@@ -648,6 +648,8 @@ export interface ChatWindowRequest {
   author?: string
   /** The bot's one Bot Chat, which never resets: `/new` compacts it. */
   botChat?: boolean
+  /** The chat's lineage root, where it differs from `id` (a compacted chat): what its category is filed under (issue 3658). */
+  lineageRoot?: string
   /** The dashboard the chat is on: the one on screen, or another combined one. */
   host?: string
   /** Shown in the main window's chat pane rather than a window of its own: another combined dashboard's chat, opened in place. */

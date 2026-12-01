@@ -597,7 +597,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
   const windowId = chatId
   const openInWindow = useCallback(async () => {
     if (!windowId) return
-    const opened = await window.conduit.openChatWindow({ id: windowId, profile, title, author: botTitle, host, ...(botChat ? { botChat: true } : {}) })
+    const opened = await window.conduit.openChatWindow({ id: windowId, profile, title, author: botTitle, host, ...(botChat ? { botChat: true } : {}), ...(request.lineageRoot ? { lineageRoot: request.lineageRoot } : {}) })
     // The window may go by an id the pane wasn't opened with (a new chat's stored id), so the pane is told.
     if (opened && docked) window.conduit.dockedToPane('moved')
     if (opened) return
@@ -688,7 +688,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
                 const pinHost = host
                 savePins(pinHost, withoutChat(loadPins(pinHost), profile, storedId))
                 // Its category too (issue 3658); the main window hears the change.
-                forgetChatCategory(host, { id: storedId, profile }, gateway.http)
+                forgetChatCategory(host, { id: storedId, profile, lineageRoot: request.lineageRoot }, gateway.http)
                 window.close()
               } catch (e) {
                 void tell(t('Couldn’t change “{title}”: {reason}', { title, reason: e instanceof Error ? e.message : String(e) }))

@@ -1625,6 +1625,7 @@ function Shell({
   const popOut = useCallback(
     async (target: { id: string; profile?: string; title?: string; botChat?: boolean; host?: string }) => {
       const far = !!target.host && target.host !== status.url
+      const lineageRoot = far ? undefined : list.rows?.find(row => row.id === target.id && sameProfileAs(row.profile, target.profile))?.lineageRoot
       const bot = far ? undefined : roster.bots?.find(b => sameProfileAs(b.name, target.profile))
       const onScreen = !far && (target.id === selected.id || target.id === chat.storedId)
       // A call in the chat on screen would end with it: the header says so, and a row's menu does the same.
@@ -1658,7 +1659,9 @@ function Shell({
         title: target.title,
         author: bot?.title ?? 'Hermes',
         host: target.host ?? status.url,
-        ...(target.botChat ? { botChat: true } : {})
+        ...(target.botChat ? { botChat: true } : {}),
+        // What its category is kept under, so a delete from its window unfiles it (issue 3658).
+        ...(lineageRoot && lineageRoot !== target.id ? { lineageRoot } : {})
       })
       if (!opened) {
         if (onScreen)
@@ -1675,7 +1678,7 @@ function Shell({
       }
       setBeside(current => (current?.id === target.id ? null : current))
     },
-    [roster.bots, orderedRoster, openBot, selected.id, selected.profile, chat.storedId, status.url, callHere, dockedCalling, docked, chatWindowIds]
+    [roster.bots, list.rows, orderedRoster, openBot, selected.id, selected.profile, chat.storedId, status.url, callHere, dockedCalling, docked, chatWindowIds]
   )
   /** A row whose chat has a window of its own brings that window to the front; any other opens here. */
   const selectRow = useCallback(
@@ -1755,10 +1758,10 @@ function Shell({
       if (patch === null) window.conduit.closeChatWindows([row.id])
       // A deleted chat's pins go with it.
       if (patch === null) updatePins(current => withoutChat(current, row.profile, row.id))
-      // And its category (issue 3658), from the list or the open chat's ⋯ menu.
-      if (patch === null) forgetChatCategory(status.url ?? '', row, prefsHttp)
       try {
         await mutateSession(gateway.http, row.id, row.profile, patch)
+        // And its category once Hermes has deleted it (issue 3658), from the list or the open chat's ⋯ menu.
+        if (patch === null) forgetChatCategory(status.url ?? '', row, prefsHttp)
       } catch (e) {
         void tell(t('Couldn’t change “{title}”: {reason}', { title: row.title, reason: e instanceof Error ? e.message : String(e) }))
         list.refresh()

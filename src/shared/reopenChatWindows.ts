@@ -27,7 +27,8 @@ export function keptChat(chat: ChatWindowRequest): ReopenEntry['chat'] | null {
     ...(chat.profile ? { profile: chat.profile } : {}),
     ...(chat.title ? { title: chat.title } : {}),
     ...(chat.author ? { author: chat.author } : {}),
-    ...(chat.botChat ? { botChat: true } : {})
+    ...(chat.botChat ? { botChat: true } : {}),
+    ...(chat.lineageRoot ? { lineageRoot: chat.lineageRoot } : {})
   }
 }
 
