@@ -169,12 +169,34 @@ type Http = (method: 'GET' | 'PUT', path: string, body?: unknown) => Promise<unk
 /** Sent when another part of this window changed a host's filings (forgetChatCategory); another window hears `storage`. */
 const CHANGED = 'conduit:chat-categories-changed'
 
-function send(http: Http, categories: ChatCategories): void {
+/** A change the host didn't take (no connection): sent on the next connection instead of being replaced by the synced copy. */
+const unsentKey = (host: string) => `${STORAGE}.${host}.unsent`
+function markUnsent(host: string, unsent: boolean): void {
+  try {
+    if (unsent) localStorage.setItem(unsentKey(host), '1')
+    else localStorage.removeItem(unsentKey(host))
+  } catch {
+    // Then the synced copy wins, as before.
+  }
+}
+function isUnsent(host: string): boolean {
+  try {
+    return localStorage.getItem(unsentKey(host)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function send(host: string, http: Http, categories: ChatCategories): void {
+  markUnsent(host, true)
   void http('PUT', PREFS_PATH, {
     installation_id: installationId(),
     device: 'Conduit for desktop',
     changes: { [CHAT_CATEGORIES_SYNC_KEY]: isEmptyChatCategories(categories) ? null : categories }
-  }).catch(() => undefined)
+  }).then(
+    () => markUnsent(host, false),
+    () => undefined
+  )
 }
 
 /**
@@ -187,11 +209,14 @@ export function forgetChatCategory(host: string, row: FileableRow, http: Http): 
   if (!chatCategoryOf(before, row)) return
   const next = filingChat(before, row, null)
   save(host, next)
-  send(http, next)
+  send(host, http, next)
   window.dispatchEvent(new CustomEvent(CHANGED, { detail: host }))
 }
 
-/** This host's chat categories: from this computer, then the host's synced copy once per connection, which wins. */
+/**
+ * This host's chat categories: from this computer, then the host's synced copy once per connection, which wins
+ * unless a change made here hasn't reached the host yet; that one is sent instead.
+ */
 export function useChatCategories(host: string, connected: boolean, http: Http) {
   const [categories, setCategories] = useState<ChatCategories>(() => load(host))
   const asked = useRef('')
@@ -217,6 +242,11 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
     if (!connected) asked.current = ''
     if (!host || !connected || asked.current === host) return
     asked.current = host
+    // A change made while away goes out now rather than giving way to the synced copy.
+    if (isUnsent(host)) {
+      send(host, http, load(host))
+      return
+    }
     let live = true
     http('GET', PREFS_PATH).then(
       response => {
@@ -240,7 +270,7 @@ export function useChatCategories(host: string, connected: boolean, http: Http) 
       latest.current = next
       setCategories(next)
       save(host, next)
-      send(http, next)
+      send(host, http, next)
     },
     [host, http]
   )

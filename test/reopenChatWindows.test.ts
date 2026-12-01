@@ -28,7 +28,7 @@ describe('reopening chat windows after a quit (issue 931)', () => {
       { chat: { id: 's1', host: A } },
       { chat: { id: 's1', host: B } },
       { chat: { id: 'live-call', host: A, call: true } },
-      { chat: { id: 's2', host: A }, place: { x: 'no' } },
+      { chat: { id: 's2', host: A, lineageRoot: 's0' }, place: { x: 'no' } },
       { chat: { host: A } },
       'junk',
       null
@@ -36,7 +36,7 @@ describe('reopening chat windows after a quit (issue 931)', () => {
     expect(read).toEqual([
       { chat: { id: 's1', host: A, title: 'One' }, place: { x: 10, y: 20, width: 600, height: 700, maximized: true } },
       { chat: { id: 's1', host: B } },
-      { chat: { id: 's2', host: A } }
+      { chat: { id: 's2', host: A, lineageRoot: 's0' } }
     ])
     expect(readReopenEntries({})).toEqual([])
     expect(readReopenEntries(Array.from({ length: 10 }, (_, i) => ({ chat: { id: `s${i}`, host: A } })))).toHaveLength(6)

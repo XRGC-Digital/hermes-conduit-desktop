@@ -12,6 +12,7 @@ import {
   movingChatCategory,
   NO_CHAT_CATEGORIES,
   refilingChats,
+  useChatCategories,
   withCategoryHeadings,
   type ChatCategories
 } from '../src/renderer/src/state/chatCategories'
@@ -51,6 +52,45 @@ describe('chat categories (issue 3658)', () => {
     // A chat in no category changes nothing.
     forgetChatCategory('h', { id: 'none' }, http)
     expect(http).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the synced copy on each connection, unless a change made away from the host is still unsent', async () => {
+    const synced = { order: ['Home'], chats: { default: { a: 'Home' } } }
+    let fail = true
+    const http = vi.fn(async (method: string) => {
+      if (method === 'GET') return { values: { 'chats.categories': { value: synced } } }
+      if (fail) throw new Error('offline')
+      return {}
+    })
+    let control: ReturnType<typeof useChatCategories> | undefined
+    const Probe = ({ connected }: { connected: boolean }) => {
+      control = useChatCategories('h', connected, http)
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await act(async () => root.render(createElement(Probe, { connected: true })))
+    await flush()
+    expect(control!.categories.chats).toEqual(synced.chats)
+    // Filed while the connection is down: the PUT fails.
+    await act(async () => root.render(createElement(Probe, { connected: false })))
+    await act(async () => control!.file({ id: 'b' }, 'Work'))
+    await flush()
+    fail = false
+    http.mockClear()
+    await act(async () => root.render(createElement(Probe, { connected: true })))
+    await flush()
+    // Back: the change goes out, and the synced copy doesn't replace it.
+    expect(http).toHaveBeenCalledWith('PUT', expect.any(String), expect.objectContaining({ changes: { 'chats.categories': expect.objectContaining({ chats: { default: { a: 'Home', b: 'Work' } } }) } }))
+    expect(http).not.toHaveBeenCalledWith('GET', expect.any(String))
+    expect(control!.categories.chats).toEqual({ default: { a: 'Home', b: 'Work' } })
+    // Sent: the next connection reads the synced copy again.
+    await act(async () => root.render(createElement(Probe, { connected: false })))
+    await act(async () => root.render(createElement(Probe, { connected: true })))
+    await flush()
+    expect(http).toHaveBeenCalledWith('GET', expect.any(String))
+    expect(control!.categories.chats).toEqual(synced.chats)
+    root.unmount()
   })
 
   it('draws no headings while nothing is filed', () => {

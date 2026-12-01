@@ -52,6 +52,7 @@ export function readReopenEntries(value: unknown): ReopenEntry[] {
       title: str(raw.title),
       author: str(raw.author),
       ...(raw.botChat === true ? { botChat: true } : {}),
+      lineageRoot: str(raw.lineageRoot),
       ...(raw.call === true ? { call: true } : {})
     })
     if (!chat) continue
