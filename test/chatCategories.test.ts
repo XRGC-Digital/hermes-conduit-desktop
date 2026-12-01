@@ -1,0 +1,129 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  chatCategoryNames,
+  chatCategoryOf,
+  chatCategorySections,
+  cleanChatCategories,
+  filingChat,
+  movingChatCategory,
+  NO_CHAT_CATEGORIES,
+  refilingChats,
+  withCategoryHeadings,
+  type ChatCategories
+} from '../src/renderer/src/state/chatCategories'
+
+vi.mock('../src/renderer/src/gateway', () => ({
+  gateway: { http: async () => ({ ok: true }) },
+  GatewayError: class extends Error {}
+}))
+
+beforeEach(() => {
+  localStorage.clear()
+  ;(window as unknown as { conduit: unknown }).conduit = new Proxy(
+    { platform: 'linux' } as Record<string, unknown>,
+    { get: (target, key: string) => (key in target ? target[key] : () => () => {}) }
+  )
+})
+
+describe('chat categories (issue 3658)', () => {
+  it('files a chat under its lineage root in its own profile, and finds it by either id', () => {
+    const row = { id: 's2', lineageRoot: 'root', profile: 'coder' }
+    const filed = filingChat(NO_CHAT_CATEGORIES, row, ' Work ')
+    expect(filed.chats).toEqual({ coder: { root: 'Work' } })
+    expect(chatCategoryOf(filed, { id: 'root', profile: 'Coder' })).toBe('Work')
+    expect(chatCategoryOf(filed, { id: 'root' })).toBeNull()
+    expect(filingChat(filed, row, null).chats).toEqual({})
+  })
+
+  it('draws no headings while nothing is filed', () => {
+    const rows = [{ id: 'a' }, { id: 'b' }]
+    expect(chatCategorySections(rows, NO_CHAT_CATEGORIES)).toEqual({ headings: [], unfiled: rows })
+  })
+
+  it('groups by name in any case across profiles, in the synced order', () => {
+    const categories: ChatCategories = { order: ['Home'], chats: { default: { a: 'Work', c: 'home' }, coder: { b: 'work' } } }
+    const rows = [{ id: 'a' }, { id: 'x' }, { id: 'b', profile: 'coder' }, { id: 'c' }]
+    const { headings, unfiled } = chatCategorySections(rows, categories)
+    expect(headings.map(h => [h.name, h.rows.map(r => r.id)])).toEqual([
+      ['home', ['c']],
+      ['Work', ['a', 'b']]
+    ])
+    expect(unfiled.map(r => r.id)).toEqual(['x'])
+  })
+
+  it('renames and deletes in every profile, keeping a renamed heading in its place', () => {
+    const categories: ChatCategories = { order: ['Work', 'Home'], chats: { default: { a: 'Work' }, coder: { b: 'work', c: 'Home' } } }
+    const renamed = refilingChats(categories, 'Work', 'Job')
+    expect(renamed.order).toEqual(['Job', 'Home'])
+    expect(renamed.chats.coder).toEqual({ b: 'Job', c: 'Home' })
+    const deleted = refilingChats(renamed, 'Job', null)
+    expect(deleted).toEqual({ order: ['Home'], chats: { coder: { c: 'Home' } } })
+    expect(movingChatCategory(deleted, 'Home', -1, ['Work', 'Home']).order[0]).toBe('Home')
+  })
+
+  it("reads the phone's synced shape, dropping blanks", () => {
+    expect(cleanChatCategories({ order: [' ', 'Work'], chats: { default: { a: ' ', '': 'Work', b: 'Home' }, '': { c: 'X' } } })).toEqual({
+      order: ['Work'],
+      chats: { default: { b: 'Home' } }
+    })
+    expect(cleanChatCategories(null)).toEqual(NO_CHAT_CATEGORIES)
+    expect(chatCategoryNames({ order: ['Work'], chats: { default: { a: 'Home', b: 'Work' } } })).toEqual(['Work', 'Home'])
+  })
+
+  it('puts the headings under Pinned and caps each at five, the open chat kept', () => {
+    const rows = Array.from({ length: 7 }, (_, i) => ({ id: `r${i}` }))
+    const categories: ChatCategories = { order: [], chats: { default: Object.fromEntries(rows.slice(0, 6).map(r => [r.id, 'Work'])) } }
+    const sections = [
+      { title: 'Pinned', key: 'date:pinned', rows: [{ id: 'p' }] },
+      { title: 'Today', key: 'date:today', rows }
+    ]
+    const options = { fileable: () => true, showsAll: () => false, openId: 'r5', pinnedKey: 'date:pinned' }
+    const out = withCategoryHeadings(sections, categories, options)
+    expect(out.map(s => s.key)).toEqual(['date:pinned', 'cat:work', 'date:today'])
+    expect(out[1]!.rows.map(r => r.id)).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 'r5'])
+    expect(out[2]!.rows.map(r => r.id)).toEqual(['r6'])
+    const withoutOpen = withCategoryHeadings(sections, categories, { ...options, openId: null })
+    expect(withoutOpen[1]).toMatchObject({ hidden: 1, category: 'Work', profile: 'cat:work' })
+    expect(withCategoryHeadings(sections, categories, { ...options, showsAll: () => true })[1]).toMatchObject({ hidden: 0, extra: 1 })
+  })
+
+  it('shows headings in the chat list once a chat is filed, and files one from its menu', async () => {
+    const path = '../src/renderer/src/components/ChatList.tsx'
+    const { ChatList } = (await import(/* @vite-ignore */ path)) as { ChatList: unknown }
+    const now = Date.now()
+    const rows = [
+      { id: 'a', title: 'Alpha', activeAt: now, pinned: false },
+      { id: 'b', title: 'Beta', activeAt: now - 1000, pinned: false, profile: 'coder' }
+    ]
+    let categories: ChatCategories = NO_CHAT_CATEGORIES
+    const file = vi.fn((row: { id: string; profile?: string }, name: string | null) => {
+      categories = filingChat(categories, row, name)
+    })
+    const control = () => ({ categories, set: vi.fn(), file, rename: vi.fn(), remove: vi.fn(), move: vi.fn() })
+    const props = () => ({ rows, error: null, selectedId: null, runningIds: new Set<string>(), onSelect: () => {}, onNewChat: () => {}, onPin: async () => true, categories: control() })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    act(() => root.render(createElement(ChatList as never, props() as never)))
+    expect([...host.querySelectorAll('button.sect')].map(b => b.textContent)).toEqual(['Today'])
+
+    categories = { order: [], chats: { coder: { b: 'Work' } } }
+    act(() => root.render(createElement(ChatList as never, props() as never)))
+    expect([...host.querySelectorAll('button.sect')].map(b => b.textContent)).toEqual(['Work', 'Today'])
+
+    // The row's menu: Category › then a name.
+    const alpha = [...host.querySelectorAll('.row-wrap')].find(el => el.textContent?.includes('Alpha'))!
+    act(() => alpha.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 })))
+    const category = [...host.querySelectorAll('[role=menuitem]')].find(b => b.textContent?.startsWith('Category'))!
+    act(() => (category as HTMLButtonElement).click())
+    const work = [...host.querySelectorAll('[role=menuitemradio]')].find(b => b.textContent === 'Work')!
+    act(() => (work as HTMLButtonElement).click())
+    expect(file).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), 'Work')
+    act(() => root.render(createElement(ChatList as never, props() as never)))
+    expect([...host.querySelectorAll('button.sect')].map(b => b.textContent)).toEqual(['Work'])
+    act(() => root.unmount())
+  })
+})

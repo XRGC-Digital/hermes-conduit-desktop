@@ -32,6 +32,9 @@ import { ProfileColumn } from './ProfileColumn'
 import type { MixedTile } from '../state/botOrder'
 import { Spinner } from './Spinner'
 import { useListMotion } from '../state/listMotion'
+import { chatCategoryNames, chatCategoryOf, withCategoryHeadings, type ChatCategoriesControl } from '../state/chatCategories'
+import { cleanName } from '../state/botCategories'
+import { ask, askText } from '../state/dialogs'
 
 const EXPANDED_NESTS = 'conduit.expanded-nests'
 function readExpandedNests(): Set<string> {
@@ -89,10 +92,14 @@ interface ListSection {
   profile?: string
   hidden?: number
   extra?: number
+  /** A chat category's heading (issue 3658): its name. */
+  category?: string
 }
 
 interface Props {
   /** Under the list, outside its scroll: the one-time Conduit on iPhone card. */
+  /** Chat categories (issue 3658): this host's filings, synced as `chats.categories`. */
+  categories?: ChatCategoriesControl
   footer?: ReactNode
   rows: ChatRow[] | null
   /** Hides the list: the « at its top. */
@@ -266,6 +273,7 @@ export function ChatList({
   badgeFor,
   onOpenOther,
   onHide,
+  categories,
   footer
 }: Props) {
   const [query, setQuery] = useState('')
@@ -280,6 +288,11 @@ export function ChatList({
   // Mute Notifications' durations, shown in place of the menu.
   const [muting, setMuting] = useState(false)
   useEffect(() => setMuting(false), [menu])
+  // A chat's Category choices (issue 3658), shown in place of the menu.
+  const [filing, setFiling] = useState(false)
+  useEffect(() => setFiling(false), [menu])
+  /** A category heading's menu: Rename…, Move Earlier and Later, Delete Category. */
+  const [headingMenu, setHeadingMenu] = useState<{ name: string; x: number; y: number } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const [menuTop, setMenuTop] = useState<number | null>(null)
   // The old clamp assumed a fixed menu height; a Move-to-Project or Mute submenu is taller and
@@ -291,7 +304,7 @@ export function ChatList({
     }
     const height = menuRef.current?.offsetHeight ?? 220
     setMenuTop(Math.max(8, Math.min(menu.y, window.innerHeight - height - 8)))
-  }, [menu, moving, muting])
+  }, [menu, moving, muting, filing])
   async function startMove(row: ChatRow) {
     setMoving(null)
     const targets = await moveTargets!(row).catch(() => [])
@@ -330,8 +343,11 @@ export function ChatList({
   }, [projectsSlot, projects, homeTitle, hiddenProjects, searchScope])
 
   useEffect(() => {
-    if (!menu) return
-    const close = () => setMenu(null)
+    if (!menu && !headingMenu) return
+    const close = () => {
+      setMenu(null)
+      setHeadingMenu(null)
+    }
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
     window.addEventListener('click', close)
     window.addEventListener('keydown', onKey)
@@ -341,7 +357,31 @@ export function ChatList({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('blur', close)
     }
-  }, [menu])
+  }, [menu, headingMenu])
+
+  async function newChatCategory(row: ChatRow) {
+    setMenu(null)
+    const name = cleanName(await askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 }))
+    if (name) categories?.file(row, name)
+  }
+  async function renameChatCategory(old: string) {
+    setHeadingMenu(null)
+    const name = cleanName(await askText(t('Rename Category'), old, { confirm: t('Save'), maxLength: 40 }))
+    if (!name || name === old || !categories) return
+    // A folded heading stays folded under its new name.
+    const oldKey = `cat:${old.trim().toLowerCase()}`
+    if (closedSections.includes(oldKey)) {
+      const next = [...new Set(closedSections.map(k => (k === oldKey ? `cat:${name.toLowerCase()}` : k)))]
+      setClosedSections(next)
+      writeClosedSections(next)
+    }
+    categories.rename(old, name)
+  }
+  async function deleteChatCategory(name: string) {
+    setHeadingMenu(null)
+    if (!(await ask(`${t('Delete {name}?', { name })}\n\n${t('Its chats go back to the list by date.')}`, { confirm: t('Delete Category'), destructive: true }))) return
+    categories?.remove(name)
+  }
 
   function finishRename(save: boolean) {
     if (!renaming) return
@@ -447,6 +487,11 @@ export function ChatList({
   const canReorder = !query.trim() && !active.length
   // Only grouped by profile does the open chat change what's listed (its section keeps it past the cap), so a click elsewhere doesn't list again.
   const groupOpenId = grouped ? selectedId : null
+  // Chat categories (issue 3658): once a chat is filed, a heading per category under Pinned, the rest by day; a
+  // search or a lookup lists every match by day.
+  const filedCategories = categories?.categories
+  const categorizes = !grouped && !!filedCategories && Object.keys(filedCategories.chats).length > 0 && !query.trim() && !looksUp
+  const categoryOpenId = categorizes ? selectedId : null
   const { sections, listed, allowed, pinnedSection, nesting, hidesEverything } = useMemo(() => {
     const q = searchFold(query.trim())
     const inProfile = otherProfile
@@ -497,6 +542,10 @@ export function ChatList({
           }
         ).map(group => ({ title: profileTitle(group.profile), rows: group.rows, key: group.profile, profile: group.profile, hidden: group.hidden, extra: group.extra }))
       : sections.map(section => (section.rows[0]?.pinned ? { ...section, rows: pinned.filter(r => shown.has(r.id)) } : section))
+    const categorized: ListSection[] =
+      categorizes && filedCategories
+        ? withCategoryHeadings(arranged, filedCategories, { fileable: r => !isOther(r), showsAll: key => showingAll.has(key), openId: categoryOpenId, pinnedKey: 'date:pinned' })
+        : arranged
     if (grouped) {
       // A section per other host, after this host's profiles.
       for (const host of [...new Set(others.map(r => r.host))]) {
@@ -514,12 +563,12 @@ export function ChatList({
       }
     }
     // A job under the call or chat it came from, while the list is a browse: a search or a filter lists every row flat (the phone's nests).
-    const nesting = !q && !active.length ? nestRows(arranged.flatMap(section => section.rows.filter(r => !isOther(r)))) : EMPTY_NESTING
+    const nesting = !q && !active.length ? nestRows(categorized.flatMap(section => section.rows.filter(r => !isOther(r)))) : EMPTY_NESTING
     const nestedOut = nesting.nested.size
-      ? arranged
+      ? categorized
           .map(section => ({ ...section, rows: section.rows.filter(r => isOther(r) || !nesting.nested.has(r.id)) }))
           .filter(section => section.profile !== undefined || section.rows.length)
-      : arranged
+      : categorized
     return {
       sections: nestedOut,
       listed: filtered,
@@ -528,7 +577,7 @@ export function ChatList({
       nesting,
       hidesEverything: !filtered.length && selected.length > 0 && !q
     }
-  }, [rows, query, profile, marks, active, looksUp, filterContext, pinOrder.orders, grouped, showingAll, groupOpenId, bots, botNames, allLeftOut, otherRows, otherProfile, badgeFor, hiddenProjects, projectsIndex, waitingIds, readSources, searchScope])
+  }, [rows, query, profile, marks, active, looksUp, filterContext, pinOrder.orders, grouped, showingAll, groupOpenId, bots, botNames, allLeftOut, otherRows, otherProfile, badgeFor, hiddenProjects, projectsIndex, waitingIds, readSources, searchScope, categorizes, filedCategories, categoryOpenId])
   /**
    * The pins a pinned row moves among: the Pinned section, or grouped by
    * profile its own section's, so a move there orders only that profile's
@@ -949,9 +998,23 @@ export function ChatList({
             {(() => {
               const closed = sectionClosed(section)
               return (
-                <button className="sect sect-profile" aria-expanded={!closed} onClick={() => toggleSection(sectionKey(section))}>
+                <button
+                  className="sect sect-profile"
+                  aria-expanded={!closed}
+                  onClick={() => toggleSection(sectionKey(section))}
+                  onContextMenu={
+                    section.category && categories
+                      ? e => {
+                          e.preventDefault()
+                          setMenu(null)
+                          setHeadingMenu({ name: section.category!, x: e.clientX, y: e.clientY })
+                        }
+                      : undefined
+                  }
+                >
                   <Icon name="chevronDown" className={closed ? 'closed' : undefined} />
                   {section.profile?.startsWith('host:') && badgeFor?.(section.profile.slice(5)) ? <HostBadgeMark badge={badgeFor(section.profile.slice(5))!} /> : null}
+                  {section.category ? <Icon name="folder" className="sect-category" /> : null}
                   {section.title}
                 </button>
               )
@@ -1139,6 +1202,36 @@ export function ChatList({
                 </button>
               ))}
             </>
+          ) : filing && categories ? (
+            <>
+              <button
+                role="menuitem"
+                onClick={e => {
+                  e.stopPropagation()
+                  setFiling(false)
+                }}
+              >
+                ‹ {t('Category')}
+              </button>
+              {chatCategoryNames(categories.categories).map(name => {
+                const current = chatCategoryOf(categories.categories, menu.row)
+                const checked = !!current && current.toLowerCase() === name.toLowerCase()
+                return (
+                  <button key={name} role="menuitemradio" aria-checked={checked} onClick={() => categories.file(menu.row, name)}>
+                    {checked ? '✓ ' : ''}
+                    {name}
+                  </button>
+                )
+              })}
+              <button role="menuitem" onClick={() => void newChatCategory(menu.row)}>
+                {t('New Category…')}
+              </button>
+              {chatCategoryOf(categories.categories, menu.row) ? (
+                <button role="menuitem" onClick={() => categories.file(menu.row, null)}>
+                  {t('Remove from Category')}
+                </button>
+              ) : null}
+            </>
           ) : moving !== false ? (
             <>
               <button
@@ -1273,6 +1366,18 @@ export function ChatList({
                   )
                 })()
               ) : null}
+              {categories ? (
+                <button
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  onClick={e => {
+                    e.stopPropagation()
+                    setFiling(true)
+                  }}
+                >
+                  {t('Category')} ›
+                </button>
+              ) : null}
               {onToggleRead && marks ? (
                 <button role="menuitem" onClick={() => onToggleRead(menu.row)}>
                   {isUnread(marks, menu.row) ? t('Mark as read') : t('Mark as unread')}
@@ -1304,6 +1409,26 @@ export function ChatList({
           )}
         </div>
       ) : null}
+      {headingMenu && categories ? (() => {
+        const shown = sections.flatMap(section => (section.category ? [section.category] : []))
+        const at = shown.findIndex(name => name.toLowerCase() === headingMenu.name.toLowerCase())
+        return (
+          <div className="host-menu row-menu" role="menu" style={{ left: Math.min(headingMenu.x, window.innerWidth - 220), top: Math.max(8, Math.min(headingMenu.y, window.innerHeight - 170)) }}>
+            <button role="menuitem" onClick={() => void renameChatCategory(headingMenu.name)}>
+              {t('Rename…')}
+            </button>
+            <button role="menuitem" disabled={at <= 0} onClick={() => categories.move(headingMenu.name, -1, shown)}>
+              {t('Move Earlier')}
+            </button>
+            <button role="menuitem" disabled={at < 0 || at >= shown.length - 1} onClick={() => categories.move(headingMenu.name, 1, shown)}>
+              {t('Move Later')}
+            </button>
+            <button role="menuitem" className="danger" onClick={() => void deleteChatCategory(headingMenu.name)}>
+              {t('Delete Category')}
+            </button>
+          </div>
+        )
+      })() : null}
       </div>
     </section>
   )

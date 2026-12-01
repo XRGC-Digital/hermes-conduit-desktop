@@ -215,6 +215,7 @@ import {
   KEPT_BOTS_CHANGED
 } from './state/keptHosts'
 import { categoryFiler, categoryPatch, refilingRooms, useCategoryOrder, useRoomCategories } from './state/botCategories'
+import { useChatCategories } from './state/chatCategories'
 import { StepSummarySettings } from './components/StepSummarySettings'
 import { ReplySpeedSetting } from './components/ReplySpeedSetting'
 import { CronReportSetting } from './components/CronReportSetting'
@@ -816,6 +817,8 @@ function Shell({
   // Bot categories' order, synced as bots.categories (state/botCategories.ts).
   const categoryOrder = useCategoryOrder(status.url ?? '', connected, prefsHttp)
   const roomCategories = useRoomCategories(status.url ?? '', connected, prefsHttp)
+  // Chat categories (issue 3658), synced as chats.categories (state/chatCategories.ts).
+  const chatCategories = useChatCategories(status.url ?? '', connected, prefsHttp)
   const roomOrder = useSyncedOrder(status.url ?? '', connected, prefsHttp, 'rooms')
   const orderedRoster = useMemo(() => (roster.bots ? orderedBots(roster.bots, botOrder.order) : null), [roster.bots, botOrder.order])
   const glowBots = useMemo(() => [...(roster.bots ?? []), ...roster.hidden], [roster.bots, roster.hidden])
@@ -3369,7 +3372,8 @@ function Shell({
                   onMute={chatMute.available ? chatMute.setMute : undefined}
                   onDelete={async row => {
                     if (await ask(`${t('Delete conversation?')}\n\n${t('This permanently deletes the conversation and cannot be undone.')}`, { confirm: t('Delete'), destructive: true }))
-                      void chatAction(row, null)
+                      // A deleted chat leaves its category (issue 3658).
+                      void chatAction(row, null).then(deleted => deleted && chatCategories.file(row, null))
                   }}
                   onProjects={() => setProjectsOpen(true)}
                   projects={projectFilter}
@@ -3382,6 +3386,7 @@ function Shell({
                   badgeFor={badgeFor}
                   onOpenOther={selectOtherRow}
                   onHide={() => hideList(true)}
+                  categories={chatCategories}
                   footer={offerIphone.shown ? <IPhoneAppCard onDone={offerIphone.done} /> : null}
                 />
               )}

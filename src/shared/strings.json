@@ -52768,5 +52768,20 @@
     "tr": "Sahip",
     "zh-Hans": "拥有",
     "zh-Hant": "擁有"
+  },
+  "Its chats go back to the list by date.": {
+    "de": "Seine Chats kehren in die Liste nach Datum zurück.",
+    "es": "Sus chats vuelven a la lista por fecha.",
+    "fr": "Ses discussions retournent dans la liste par date.",
+    "id": "Obrolannya kembali ke daftar menurut tanggal.",
+    "it": "Le sue chat tornano nell'elenco per data.",
+    "ja": "このカテゴリのチャットは日付順のリストに戻ります。",
+    "ko": "이 카테고리의 채팅은 날짜순 목록으로 돌아갑니다.",
+    "pl": "Jej czaty wracają na listę według daty.",
+    "pt-BR": "Os chats dela voltam para a lista por data.",
+    "ru": "Её чаты вернутся в список по датам.",
+    "tr": "Sohbetleri tarihe göre listeye geri döner.",
+    "zh-Hans": "其中的聊天将回到按日期排列的列表。",
+    "zh-Hant": "其中的聊天將回到按日期排列的列表。"
   }
 }

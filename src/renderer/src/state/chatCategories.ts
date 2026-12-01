@@ -1,0 +1,259 @@
+/**
+ * Chat categories, after the phone's ChatCategories (issue 3658): folders the person makes for their chats, such
+ * as Home and Work, across every profile on a host. With no chat filed the chat list is as before, newest first by
+ * day; once one is, each category is a heading under Pinned, its chats newest first, and the chats in none keep
+ * their day sections under it (Eric, 2026-12-01).
+ *
+ * A category is its name, matched in any case, as bot categories are, and exists while a chat is in it. Hermes
+ * keeps no field for it on a chat, so the filing is kept per host under each chat's profile and pin id (its lineage
+ * root, so a compacted chat keeps it), with the headings' order, and synced as `chats.categories`, which the phone
+ * reads and writes too: `{ order: ['Work'], chats: { default: { '<pin id>': 'Work' } } }`.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { arrange, cleanOrder } from './botOrder'
+import { categoryKey, cleanName, movingCategory, renamingCategory, sameCategory } from './botCategories'
+import { installationId, PREFS_PATH } from './pinnedOrder'
+
+export const CHAT_CATEGORIES_SYNC_KEY = 'chats.categories'
+const STORAGE = 'conduit.chatCategories'
+
+export interface ChatCategories {
+  /** The headings' order, by name. */
+  order: string[]
+  /** Profile to pin id to category name. */
+  chats: Record<string, Record<string, string>>
+}
+
+export const NO_CHAT_CATEGORIES: ChatCategories = { order: [], chats: {} }
+
+interface FileableRow {
+  id: string
+  profile?: string
+  lineageRoot?: string
+}
+
+const profileOf = (row: { profile?: string }) => row.profile || 'default'
+/** The id a chat is filed under: its lineage root, else its own. */
+export const pinIdOf = (row: FileableRow) => row.lineageRoot || row.id
+const idsOf = (row: FileableRow) => [...new Set([pinIdOf(row), row.id])]
+
+/** From a synced or saved value: names cleaned, blank ones dropped. */
+export function cleanChatCategories(value: unknown): ChatCategories {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return NO_CHAT_CATEGORIES
+  const raw = value as { order?: unknown; chats?: unknown }
+  const chats: Record<string, Record<string, string>> = {}
+  if (raw.chats && typeof raw.chats === 'object' && !Array.isArray(raw.chats)) {
+    for (const [profile, filed] of Object.entries(raw.chats as Record<string, unknown>)) {
+      if (!profile || !filed || typeof filed !== 'object' || Array.isArray(filed)) continue
+      const names: Record<string, string> = {}
+      for (const [id, name] of Object.entries(filed as Record<string, unknown>)) {
+        const clean = cleanName(name)
+        if (id && clean) names[id] = clean
+      }
+      if (Object.keys(names).length) chats[profile] = names
+    }
+  }
+  const order = cleanOrder(Array.isArray(raw.order) ? raw.order.map(cleanName).filter(Boolean) : [])
+  return { order, chats }
+}
+
+export const isEmptyChatCategories = (c: ChatCategories) => !c.order.length && !Object.keys(c.chats).length
+
+/** The profile key a row's filings are kept under: one already kept that names its profile in any case, else its own. */
+function profileKey(categories: ChatCategories, profile: string): string {
+  return Object.keys(categories.chats).find(p => p.toLowerCase() === profile.toLowerCase()) ?? profile
+}
+
+/** The category a row is filed under, found by its lineage root or its own id, in its own profile. */
+export function chatCategoryOf(categories: ChatCategories, row: FileableRow): string | null {
+  const filed = categories.chats[profileKey(categories, profileOf(row))]
+  if (!filed) return null
+  for (const id of idsOf(row)) if (filed[id]) return filed[id]!
+  return null
+}
+
+/** A row filed under `name` (null: taken out), under its pin id, any other id it was kept under dropped. */
+export function filingChat(categories: ChatCategories, row: FileableRow, name: string | null): ChatCategories {
+  const profile = profileKey(categories, profileOf(row))
+  const filed = { ...(categories.chats[profile] ?? {}) }
+  for (const id of idsOf(row)) delete filed[id]
+  const clean = cleanName(name)
+  if (clean) filed[pinIdOf(row)] = clean
+  const chats = { ...categories.chats }
+  if (Object.keys(filed).length) chats[profile] = filed
+  else delete chats[profile]
+  return { order: categories.order, chats }
+}
+
+/** Every category a chat is in, in the headings' order (the rest by name): a chat's Category menu. */
+export function chatCategoryNames(categories: ChatCategories): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const name of Object.values(categories.chats).flatMap(Object.values).sort((a, b) => a.localeCompare(b))) {
+    if (seen.has(categoryKey(name))) continue
+    seen.add(categoryKey(name))
+    names.push(name)
+  }
+  return arrange(names, categories.order, n => n)
+}
+
+export interface ChatCategoryHeading<T> {
+  name: string
+  key: string
+  rows: T[]
+}
+
+/** The headings for `rows` (in list order) in the saved order, and the rows in none; no headings when nothing is filed. */
+export function chatCategorySections<T extends FileableRow>(rows: readonly T[], categories: ChatCategories): { headings: ChatCategoryHeading<T>[]; unfiled: T[] } {
+  if (!Object.keys(categories.chats).length) return { headings: [], unfiled: [...rows] }
+  const names: string[] = []
+  const buckets = new Map<string, T[]>()
+  const unfiled: T[] = []
+  for (const row of rows) {
+    const name = chatCategoryOf(categories, row)
+    if (!name) {
+      unfiled.push(row)
+      continue
+    }
+    const key = categoryKey(name)
+    if (!buckets.has(key)) {
+      names.push(name)
+      buckets.set(key, [])
+    }
+    buckets.get(key)!.push(row)
+  }
+  const headings = arrange(names, categories.order, n => n).map(name => ({ name, key: categoryKey(name), rows: buckets.get(categoryKey(name)) ?? [] }))
+  return { headings, unfiled }
+}
+
+/** After a rename (`to`) or delete (null) of `old`: every chat it holds, in every profile, refiled; a renamed heading keeps its place. */
+export function refilingChats(categories: ChatCategories, old: string, to: string | null): ChatCategories {
+  const clean = cleanName(to)
+  const chats: Record<string, Record<string, string>> = {}
+  for (const [profile, filed] of Object.entries(categories.chats)) {
+    const next: Record<string, string> = {}
+    for (const [id, name] of Object.entries(filed)) {
+      if (!sameCategory(name, old)) next[id] = name
+      else if (clean) next[id] = clean
+    }
+    if (Object.keys(next).length) chats[profile] = next
+  }
+  const order = clean ? renamingCategory(categories.order, old, clean) : categories.order.filter(n => !sameCategory(n, old))
+  return { order, chats }
+}
+
+/** After `name` moves one place among the `shown` headings. */
+export function movingChatCategory(categories: ChatCategories, name: string, step: -1 | 1, shown: readonly string[]): ChatCategories {
+  return { ...categories, order: movingCategory(categories.order, name, step, shown) }
+}
+
+function load(host: string): ChatCategories {
+  try {
+    return cleanChatCategories(JSON.parse(localStorage.getItem(`${STORAGE}.${host}`) ?? 'null'))
+  } catch {
+    return NO_CHAT_CATEGORIES
+  }
+}
+
+function save(host: string, categories: ChatCategories): void {
+  try {
+    if (isEmptyChatCategories(categories)) localStorage.removeItem(`${STORAGE}.${host}`)
+    else localStorage.setItem(`${STORAGE}.${host}`, JSON.stringify(categories))
+  } catch {
+    // Kept for this window only.
+  }
+}
+
+type Http = (method: 'GET' | 'PUT', path: string, body?: unknown) => Promise<unknown>
+
+/** This host's chat categories: from this computer, then the host's synced copy once per connection, which wins. */
+export function useChatCategories(host: string, connected: boolean, http: Http) {
+  const [categories, setCategories] = useState<ChatCategories>(() => load(host))
+  const asked = useRef('')
+  useEffect(() => {
+    setCategories(load(host))
+    asked.current = ''
+  }, [host])
+  useEffect(() => {
+    if (!host || !connected || asked.current === host) return
+    asked.current = host
+    let live = true
+    http('GET', PREFS_PATH).then(
+      response => {
+        const values = (response as { values?: Record<string, { value?: unknown }> } | null)?.values
+        if (!live || !values || !(CHAT_CATEGORIES_SYNC_KEY in values)) return
+        const synced = cleanChatCategories(values[CHAT_CATEGORIES_SYNC_KEY]?.value)
+        save(host, synced)
+        setCategories(synced)
+      },
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [host, connected, http])
+  const latest = useRef(categories)
+  latest.current = categories
+  const set = useCallback(
+    (next: ChatCategories) => {
+      if (JSON.stringify(next) === JSON.stringify(latest.current)) return
+      latest.current = next
+      setCategories(next)
+      save(host, next)
+      void http('PUT', PREFS_PATH, {
+        installation_id: installationId(),
+        device: 'Conduit for desktop',
+        changes: { [CHAT_CATEGORIES_SYNC_KEY]: isEmptyChatCategories(next) ? null : next }
+      }).catch(() => undefined)
+    },
+    [host, http]
+  )
+  const file = useCallback((row: FileableRow, name: string | null) => set(filingChat(latest.current, row, name)), [set])
+  const rename = useCallback((old: string, to: string) => set(refilingChats(latest.current, old, to)), [set])
+  const remove = useCallback((name: string) => set(refilingChats(latest.current, name, null)), [set])
+  const move = useCallback((name: string, step: -1 | 1, shown: readonly string[]) => set(movingChatCategory(latest.current, name, step, shown)), [set])
+  return { categories, set, file, rename, remove, move }
+}
+
+export type ChatCategoriesControl = ReturnType<typeof useChatCategories>
+
+/** A chat list section, as ChatList draws it; a category's carries its name. */
+export interface CategorizedSection<R> {
+  title: string
+  rows: R[]
+  key: string
+  profile?: string
+  hidden?: number
+  extra?: number
+  category?: string
+}
+
+/** The newest chats a category's heading lists before Show more, as All's profile sections do. */
+export const CATEGORY_PREVIEW_COUNT = 5
+
+/**
+ * The list's sections with a heading per category between Pinned and the day sections, the filed chats taken out
+ * of those; the sections as they were when nothing listed is filed. Each heading lists its newest few, the open
+ * chat kept past them, until Show more (`showsAll`, by the section's `profile`, the key Show more uses).
+ */
+export function withCategoryHeadings<R extends FileableRow>(
+  sections: CategorizedSection<R>[],
+  categories: ChatCategories,
+  options: { fileable: (row: R) => boolean; showsAll: (key: string) => boolean; openId: string | null; pinnedKey: string }
+): CategorizedSection<R>[] {
+  const pinned = sections.filter(s => s.key === options.pinnedKey)
+  const dated = sections.filter(s => s.key !== options.pinnedKey)
+  const { headings } = chatCategorySections(dated.flatMap(s => s.rows).filter(options.fileable), categories)
+  if (!headings.length) return sections
+  const filed = new Set(headings.flatMap(h => h.rows))
+  const categorized = headings.map(heading => {
+    const key = `cat:${heading.key}`
+    const all = heading.rows
+    const over = all.length > CATEGORY_PREVIEW_COUNT
+    const capped = over && !options.showsAll(key)
+    const rows = capped ? all.filter((row, i) => i < CATEGORY_PREVIEW_COUNT || row.id === options.openId) : all
+    return { title: heading.name, rows, key, profile: key, category: heading.name, hidden: capped ? all.length - rows.length : 0, extra: over && !capped ? all.length - CATEGORY_PREVIEW_COUNT : 0 }
+  })
+  const rest = dated.map(s => ({ ...s, rows: s.rows.filter(r => !filed.has(r)) })).filter(s => s.rows.length)
+  return [...pinned, ...categorized, ...rest]
+}
