@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dueNow, forNextLaunch, keptChat, readReopenEntries, type ReopenEntry } from '../src/shared/reopenChatWindows'
-import { chatWindowRequest } from '../src/shared/chatWindows'
+import { chatWindowRequest, openedChatWindow } from '../src/shared/chatWindows'
 
 const A = 'https://a.example'
 const B = 'https://b.example'
@@ -20,6 +20,13 @@ describe('reopening chat windows after a quit (issue 931)', () => {
     expect(keptChat({ id: 's1', host: A, docked: true })).toBeNull()
     expect(keptChat({ id: 'p', host: A, fresh: true })).toBeNull()
     expect(keptChat({ id: 's1' })).toBeNull()
+  })
+
+  it('keeps the lineage root of a chat window through to the next launch (issue 3658)', () => {
+    const opened = openedChatWindow({ id: 's2', profile: 'coder', title: 'Plans', lineageRoot: 's0', draft: 'x' }, A, false)
+    expect(opened).toEqual({ host: A, id: 's2', profile: 'coder', title: 'Plans', author: undefined, lineageRoot: 's0' })
+    expect(keptChat(opened)).toEqual({ id: 's2', host: A, profile: 'coder', title: 'Plans', lineageRoot: 's0' })
+    expect(openedChatWindow({ id: 'live-call' }, A, true)).toEqual({ host: A, id: 'live-call', profile: undefined, title: undefined, author: undefined, call: true, fresh: true })
   })
 
   it('reads the stored list, each chat once, with its place, leaving out what it cannot use', () => {

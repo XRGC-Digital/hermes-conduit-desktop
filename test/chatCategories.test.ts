@@ -17,6 +17,11 @@ import {
   type ChatCategories
 } from '../src/renderer/src/state/chatCategories'
 
+vi.mock('../src/renderer/src/state/dialogs', () => ({
+  ask: async () => true,
+  askText: async () => 'Job'
+}))
+
 vi.mock('../src/renderer/src/gateway', () => ({
   gateway: { http: async () => ({ ok: true }) },
   GatewayError: class extends Error {}
@@ -179,6 +184,36 @@ describe('chat categories (issue 3658)', () => {
     expect(file).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), 'Work')
     act(() => root.render(createElement(ChatList as never, props() as never)))
     expect([...host.querySelectorAll('button.sect')].map(b => b.textContent)).toEqual(['Work'])
+    act(() => root.unmount())
+  })
+  it('keeps a heading showing all its chats when it is renamed', async () => {
+    const path = '../src/renderer/src/components/ChatList.tsx'
+    const { ChatList } = (await import(/* @vite-ignore */ path)) as { ChatList: unknown }
+    const now = Date.now()
+    const rows = Array.from({ length: 7 }, (_, i) => ({ id: `c${i}`, title: `Chat ${i}`, activeAt: now - i * 1000, pinned: false }))
+    let categories: ChatCategories = { order: ['Work'], chats: { default: Object.fromEntries(rows.map(r => [r.id, 'Work'])) } }
+    const rename = vi.fn((old: string, to: string) => {
+      categories = refilingChats(categories, old, to)
+    })
+    const control = () => ({ categories, set: vi.fn(), file: vi.fn(), rename, remove: vi.fn(), move: vi.fn() })
+    const props = () => ({ rows, error: null, selectedId: null, runningIds: new Set<string>(), onSelect: () => {}, onNewChat: () => {}, onPin: async () => true, categories: control() })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const shownRows = () => host.querySelectorAll('.row-wrap').length
+    act(() => root.render(createElement(ChatList as never, props() as never)))
+    expect(shownRows()).toBe(5)
+    act(() => (host.querySelector('button.show-more') as HTMLButtonElement).click())
+    expect(shownRows()).toBe(7)
+
+    const heading = [...host.querySelectorAll('button.sect')].find(b => b.textContent?.includes('Work'))!
+    act(() => heading.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 })))
+    const renameItem = [...host.querySelectorAll('[role=menuitem]')].find(b => b.textContent?.startsWith('Rename'))!
+    await act(async () => (renameItem as HTMLButtonElement).click())
+    expect(rename).toHaveBeenCalledWith('Work', 'Job')
+    act(() => root.render(createElement(ChatList as never, props() as never)))
+    expect([...host.querySelectorAll('button.sect')].map(b => b.textContent)).toContain('Job')
+    expect(shownRows()).toBe(7)
     act(() => root.unmount())
   })
 })

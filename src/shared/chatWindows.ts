@@ -19,6 +19,23 @@ export function chatWindowTitle(chat: string, bot?: string): string {
 }
 
 /** The chat a window of its own was opened on, from its page's hash; null for any other page. */
+/**
+ * The chat a window is opened for, from what a page asked for: only the fields a window uses, on the dashboard
+ * the main process settled on. Its lineage root goes with it, so a delete from the window finds its category (issue 3658).
+ */
+export function openedChatWindow(request: ChatWindowRequest, host: string, call: boolean): ChatWindowRequest {
+  return {
+    host,
+    id: request.id,
+    profile: typeof request.profile === 'string' ? request.profile : undefined,
+    title: typeof request.title === 'string' ? request.title : undefined,
+    author: typeof request.author === 'string' ? request.author : undefined,
+    ...(request.botChat === true ? { botChat: true } : {}),
+    ...(typeof request.lineageRoot === 'string' && request.lineageRoot ? { lineageRoot: request.lineageRoot } : {}),
+    ...(call ? { call: true, fresh: true } : {})
+  }
+}
+
 export function chatWindowRequest(hash: string): ChatWindowRequest | null {
   const match = /^#chat=(.+)$/.exec(hash)
   if (!match) return null

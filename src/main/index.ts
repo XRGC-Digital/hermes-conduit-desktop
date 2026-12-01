@@ -68,7 +68,7 @@ import { CallWindowClose } from './callWindowClose'
 import { validAccelerator } from '../shared/accelerator'
 import { ChatWindowSet, chatWindowFor } from './chatWindowSet'
 import { createChatWindow } from './chatWindows'
-import { LIVE_CALL_WINDOW_ID, dockedFrameHost, onTopKey } from '../shared/chatWindows'
+import { LIVE_CALL_WINDOW_ID, dockedFrameHost, onTopKey, openedChatWindow } from '../shared/chatWindows'
 import { keepOnTop } from './chatWindowsOnTop'
 import { ScreenWindowSet } from './screenWindowSet'
 import { createScreenWindow } from './screenWindows'
@@ -909,15 +909,7 @@ function registerIpc(): void {
       had.webContents.send(IPC.menu, 'live-call')
       return true
     }
-    const shown = chatWindows.show({
-      host,
-      id: request.id,
-      profile: typeof request.profile === 'string' ? request.profile : undefined,
-      title: typeof request.title === 'string' ? request.title : undefined,
-      author: typeof request.author === 'string' ? request.author : undefined,
-      ...(request.botChat === true ? { botChat: true } : {}),
-      ...(call ? { call: true, fresh: true } : {})
-    })
+    const shown = chatWindows.show(openedChatWindow(request, host, call))
     const opened = shown && call ? chatBrowserById.get(LIVE_CALL_WINDOW_ID) : undefined
     if (opened) {
       callBrowser = opened
