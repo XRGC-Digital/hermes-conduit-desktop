@@ -71,13 +71,14 @@ export function ProfileColumn({
     const close = () => setMenu(null)
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
     window.addEventListener('click', close)
-    // Another right-click (a chat's, a job's) opens its own menu: this one goes.
-    window.addEventListener('contextmenu', close)
+    // Another right-click (a chat's, a job's) opens its own menu: this one goes. In the capture phase,
+    // ahead of an opener that stops the event (WorkPanel's cards); a face's own right-click reopens it after.
+    window.addEventListener('contextmenu', close, true)
     window.addEventListener('keydown', onKey)
     window.addEventListener('blur', close)
     return () => {
       window.removeEventListener('click', close)
-      window.removeEventListener('contextmenu', close)
+      window.removeEventListener('contextmenu', close, true)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('blur', close)
     }
@@ -155,8 +156,6 @@ export function ProfileColumn({
                   (tile.own && onEditProfile) || canMove
                     ? e => {
                         e.preventDefault()
-                        // The window's own contextmenu listener would close it as it opens.
-                        e.stopPropagation()
                         setNamed(null)
                         // A keyboard-made contextmenu event comes at (0, 0): beside the face instead.
                         const box = e.currentTarget.getBoundingClientRect()
@@ -193,7 +192,7 @@ export function ProfileColumn({
         <div
           className="host-menu row-menu"
           role="menu"
-          style={{ left: Math.min(menu.x, window.innerWidth - 240), top: Math.max(8, Math.min(menu.y, window.innerHeight - 170)) }}
+          style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.max(8, Math.min(menu.y, window.innerHeight - 170)) }}
         >
           <div className="menu-note profile-column-menu-head" role="presentation">
             <strong>{menu.tile.bot.title}</strong>
