@@ -52,7 +52,7 @@ import { confineNavigation, openLinksInConduit } from './navigation'
 import { endSocket, LiveOwners, PAGE_CLOSED, PAGE_RELOADED, replacesPage, type LiveClose } from './liveOwners'
 import { pluginRelease } from './pluginRelease'
 import { cleanHeaders } from './proxyHeaders'
-import { KeptHosts, keptRpcWritable } from './keptHosts'
+import { KeptHosts, keptRpcWritable, pinnedHostMatches } from './keptHosts'
 import { readServerCertificate } from './serverCertificate'
 import { hostSpellings, isThisComputer, localSpelling, showOnComputerLabel } from './localFolders'
 import { stat, writeFile } from 'node:fs/promises'
@@ -1457,10 +1457,12 @@ function registerIpc(): void {
       return rpcFailure(error)
     }
   })
-  ipcMain.handle(IPC.http, async (event, method: string, path: string, body?: unknown, timeoutMs?: unknown): Promise<RpcOutcome> => {
+  ipcMain.handle(IPC.http, async (event, method: string, path: string, body?: unknown, timeoutMs?: unknown, host?: unknown): Promise<RpcOutcome> => {
     try {
       // A longer wait only for what asks for it (a recording's transcription), never past ten minutes.
       const timeout = typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) ? Math.min(600_000, Math.max(1_000, timeoutMs)) : undefined
+      // A request pinned to a host goes only to it, checked here where the switch happens (issue 1024).
+      if (!pinnedHostMatches(host, farHost(event.sender.id) ?? shownHost)) throw new Error('That Hermes is no longer shown.')
       const through = connectionOf(event.sender.id)
       if (!through) throw new Error('Not connected to that Hermes.')
       return { ok: true, result: await through.http(method, path, body, timeout) }

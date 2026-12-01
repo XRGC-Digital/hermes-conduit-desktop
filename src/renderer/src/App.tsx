@@ -3,7 +3,7 @@ import { ROOM_LEAVE_CAPABILITY } from './state/roomCopies'
 import { isPanePick, notificationTitleFor } from './state/notifications'
 import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY } from './state/roomFiles'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type ComponentProps, type RefObject } from 'react'
-import { gateway } from './gateway'
+import { gateway, shownHostHttp } from './gateway'
 import { liveCallTarget } from './state/liveCallTarget'
 import { draftAgents, type OwnHermesBot } from './state/roomDrafts'
 import { arrange, farBotFor, mixedTiles, orderedBots, useBotOrder, useMixedBotOrder, useSyncedOrder, type MixedTile } from './state/botOrder'
@@ -819,8 +819,10 @@ function Shell({
   // Bot categories' order, synced as bots.categories (state/botCategories.ts).
   const categoryOrder = useCategoryOrder(status.url ?? '', connected, prefsHttp)
   const roomCategories = useRoomCategories(status.url ?? '', connected, prefsHttp)
-  // Chat categories (issue 3658), synced as chats.categories (state/chatCategories.ts).
-  const chatCategories = useChatCategories(status.url ?? '', connected, prefsHttp)
+  // Chat categories (issue 3658), synced as chats.categories (state/chatCategories.ts). Their sends are queued per
+  // host, so each is pinned to its own: a queued one is refused after a switch rather than landing on the next (issue 1024).
+  const categoriesHttp = useMemo(() => shownHostHttp(status.url ?? ''), [status.url])
+  const chatCategories = useChatCategories(status.url ?? '', connected, categoriesHttp)
   const roomOrder = useSyncedOrder(status.url ?? '', connected, prefsHttp, 'rooms')
   const orderedRoster = useMemo(() => (roster.bots ? orderedBots(roster.bots, botOrder.order) : null), [roster.bots, botOrder.order])
   const glowBots = useMemo(() => [...(roster.bots ?? []), ...roster.hidden], [roster.bots, roster.hidden])
@@ -1769,7 +1771,7 @@ function Shell({
       try {
         await mutateSession(gateway.http, row.id, row.profile, patch)
         // And its category once Hermes has deleted it (issue 3658), from the list or the open chat's ⋯ menu.
-        if (patch === null) forgetChatCategory(status.url ?? '', row, prefsHttp)
+        if (patch === null) forgetChatCategory(status.url ?? '', row, shownHostHttp(status.url ?? ''))
       } catch (e) {
         void tell(t('Couldn’t change “{title}”: {reason}', { title: row.title, reason: e instanceof Error ? e.message : String(e) }))
         list.refresh()
@@ -2510,7 +2512,7 @@ function Shell({
       }
       await mutateSession(http, row.id, row.profile, archived === null ? null : { archived })
       // A chat deleted from the Archived sheet leaves its category (issue 3658).
-      if (archived === null) forgetChatCategory(host, row, http)
+      if (archived === null) forgetChatCategory(host, row, shownHostHttp(host))
       if (archived === true && row.pinned) {
         try {
           await mutateSession(http, row.id, row.profile, { pinned: false })

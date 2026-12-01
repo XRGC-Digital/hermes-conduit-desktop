@@ -53,6 +53,14 @@ export function keptWritable(path: string): boolean {
   }
   return KEPT_WRITE_PATHS.some(prefix => (prefix.endsWith('/') ? resolved.startsWith(prefix) : resolved === prefix || resolved.startsWith(`${prefix}/`)))
 }
+/**
+ * Whether a window's request pinned to `asked` (a host's URL) may go through the connection that now serves
+ * `through`: one that names no host goes wherever the window's requests go, one that names a host goes only there.
+ * A send queued before a dashboard switch would otherwise land on the dashboard shown after it (issue 1024).
+ */
+export function pinnedHostMatches(asked: unknown, through: string | null): boolean {
+  return asked === undefined || (typeof asked === 'string' && asked !== '' && asked === through)
+}
 export const KEPT_BACKOFF = { baseDelayMs: 30_000, capMs: 300_000, jitter: false }
 /** The longest a stopped kept host's connection stays open for its `beforeStop` work (a screen's hand back tries for 13 s). */
 export const STOP_GRACE_MS = 15_000

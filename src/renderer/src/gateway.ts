@@ -53,5 +53,14 @@ export function keptGateway(host: string) {
   }
 }
 
+/**
+ * The shown dashboard's http, pinned to `host`: once another dashboard is shown, main refuses the call instead of
+ * sending it there. For what's sent later than it's asked for, like the chat categories' queued sends (issue 1024).
+ */
+export const shownHostHttp =
+  (host: string) =>
+  async <T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> =>
+    settled(await window.conduit.httpOutcome<T>(method, path, body, undefined, host))
+
 /** This dashboard's http (null), or a kept one's. */
 export const dashboardHttp = (host: string | null): DashboardHttp => (host ? keptGateway(host).http : (method, path, body) => gateway.http(method, path, body))

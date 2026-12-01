@@ -442,7 +442,8 @@ export interface ConduitApi {
    * `gateway`, which throws with both.
    */
   rpcOutcome<T = unknown>(method: string, params?: Record<string, unknown>): Promise<RpcOutcome<T>>
-  httpOutcome<T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs?: number): Promise<RpcOutcome<T>>
+  /** `host` pins the call to that dashboard: refused, not sent elsewhere, once another is shown (issue 1024). */
+  httpOutcome<T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs?: number, host?: string): Promise<RpcOutcome<T>>
   /** A dashboard REST call; `path` starts with `/api/`. */
   http<T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T>
   /** The Conduit plugin's newest version and changelog on its main branch, read by the main process (the window can't reach GitHub). */
