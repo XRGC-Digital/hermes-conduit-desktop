@@ -2431,6 +2431,16 @@ html[data-window='quick'] body {
   width: 100%;
 }
 
+/*
+ * Before a reply the window is just the field and a thin transparent margin
+ * (18px above, 22px below, 32px at the sides), so the composer's own shadow
+ * must end inside it. The window edge cut the chat's larger glass shadow into
+ * a dark rectangle that showed on light screens (desktop 998).
+ */
+.quick:not(.started) .composer {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+}
+
 .quick-empty {
   margin: auto;
   padding: 18px 22px;
