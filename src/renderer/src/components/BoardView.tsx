@@ -1,6 +1,6 @@
 import { memo, useState } from 'react'
 import { t } from '@shared/i18n'
-import { dialable, list, mailtoLink, number, people, share, smsLink, strings, text, textRecipient, type Board, type Card, type Person } from '../state/boards'
+import { dialable, drawnButton, list, mailtoLink, number, people, share, smsLink, strings, text, textRecipient, type Board, type Card, type Person } from '../state/boards'
 import { Icon } from './icons'
 import { Markdown } from './Markdown'
 
@@ -59,12 +59,98 @@ function CardView({ card, titled }: { card: Card; titled: boolean }) {
     <section className={`shown-card kind-${card.type}`}>
       {titled && card.title ? <h4>{card.title}</h4> : null}
       <CardBody card={card} />
+      <CardButtons buttons={list(card.actions)} />
     </section>
   )
 }
 
+/**
+ * A card's buttons this app answers, after the phone's: Open opens the link,
+ * Copy puts its text on the clipboard. A tap or a send isn't drawn here
+ * (`drawnCard` shows such a composed card's Markdown instead).
+ */
+function CardButtons({ buttons }: { buttons: Record<string, unknown>[] }) {
+  const [copied, setCopied] = useState<number | null>(null)
+  const shown = buttons.filter(drawnButton)
+  if (!shown.length) return null
+  return (
+    <div className="shown-person-actions shown-card-actions">
+      {shown.map((button, index) => (
+        <button
+          key={index}
+          className={button.style === 'primary' ? 'primary' : undefined}
+          onClick={() => {
+            const target = text(button.target)
+            if (button.action === 'open') window.open(target, '_blank', 'noopener')
+            else void navigator.clipboard.writeText(target).then(() => setCopied(index), () => undefined)
+          }}
+        >
+          {copied === index ? t('Copied') : text(button.label)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const TONES: Record<string, string> = { good: 'good', bad: 'bad', warning: 'warning', accent: 'accent' }
+
+/** A composed card, after the phone's: its sections of elements, each section's buttons under them. */
+function Composed({ card }: { card: Card }) {
+  return (
+    <div className="shown-composed">
+      {list(card.sections).map((section, index) => {
+        const items = list(section.items)
+        return (
+          <div key={index} className={section.layout === 'row' ? 'shown-composed-row' : 'shown-composed-section'}>
+            {items.filter(item => item.kind !== 'button').map((item, number) => <ComposedElement key={number} element={item} />)}
+            <CardButtons buttons={items.filter(item => item.kind === 'button')} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function ComposedElement({ element }: { element: Record<string, unknown> }) {
+  const tone = TONES[text(element.tone)]
+  switch (element.kind) {
+    case 'text': {
+      const role = text(element.role) || 'body'
+      return <div className={[`shown-composed-${role}`, tone].filter(Boolean).join(' ')}>{text(element.text)}</div>
+    }
+    case 'metric':
+      return (
+        <div className="shown-stat">
+          {element.label ? <span className="meta">{text(element.label)}</span> : null}
+          <strong className={tone}>{text(element.value)}</strong>
+          {element.change ? <span className="meta">{text(element.change)}</span> : null}
+        </div>
+      )
+    case 'badge':
+      return <span className={['shown-composed-badge', tone].filter(Boolean).join(' ')}>{text(element.text)}</span>
+    case 'image':
+      return /^https:\/\//i.test(text(element.url)) ? <img className="shown-composed-image" src={text(element.url)} alt={text(element.label)} referrerPolicy="no-referrer" /> : null
+    case 'progress':
+      return (
+        <div className="shown-progress">
+          {element.label ? <span className="meta">{text(element.label)}</span> : null}
+          <div className="shown-bar">
+            <span style={{ width: `${share(element.progress, 1) * 100}%` }} />
+          </div>
+        </div>
+      )
+    case 'divider':
+      return <hr className="shown-composed-divider" />
+    default:
+      // An icon names an SF Symbol, which a computer doesn't have.
+      return null
+  }
+}
+
 function CardBody({ card }: { card: Card }) {
   switch (card.type) {
+    case 'composed':
+      return <Composed card={card} />
     case 'contact':
       return (
         <div className="shown-people">

@@ -10,7 +10,7 @@
  * has none and shows its words as before.
  */
 import { t } from '../../../shared/i18n'
-import { DRAWN, type Board, type Card } from './boards'
+import { drawnCard, type Board, type Card } from './boards'
 
 export type LookState = 'ok' | 'warn' | 'fail'
 export type Better = 'up' | 'down'
@@ -135,7 +135,7 @@ function body(shape: string, facts: Row): LookBody | null {
     case 'drawn': {
       const card = facts.body as Card | undefined
       // Drawn as a chat's board where this app draws the kind; else the words alone.
-      if (!card || typeof card !== 'object' || typeof card.type !== 'string' || !DRAWN.has(card.type)) return null
+      if (!card || typeof card !== 'object' || typeof card.type !== 'string' || !drawnCard(card)) return null
       return { shape, board: { cards: [card], tabs: false, next: [] } }
     }
     case 'brief': {

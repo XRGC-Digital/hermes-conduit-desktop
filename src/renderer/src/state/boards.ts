@@ -84,8 +84,32 @@ export function placeBoards(items: readonly PlacementItem[]): BoardPlacement {
 export const sameBoards = (a: readonly PlacedBoard[] | undefined, b: readonly PlacedBoard[] | undefined) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.board === b[i]!.board && x.key === b[i]!.key))
 
-/** The kinds drawn here. */
+/** The kinds drawn here; a composed card too, when all of it can be (`drawnCard`). */
 export const DRAWN = new Set(['stats', 'table', 'checklist', 'list', 'progress', 'callout', 'status', 'steps', 'timeline', 'contact'])
+
+/** A composed card's elements drawn here; an icon names an SF Symbol, so it draws nothing. Fields wait on Conduit's chat. */
+const DRAWN_ELEMENTS = new Set(['text', 'metric', 'badge', 'image', 'progress', 'divider', 'icon', 'button'])
+
+/** What an open button opens here: a web page, or Phone, Messages or Mail. The phone's other app links don't open on a computer. */
+const OPENED = /^(https:\/\/|tel:|sms:|mailto:)/i
+
+/** A button this app answers itself: open a link, or copy its text. A tap or a send speaks for the user, so it waits on Conduit's chat. */
+export const drawnButton = (button: Record<string, unknown>): boolean =>
+  typeof button.label === 'string' &&
+  typeof button.target === 'string' &&
+  (button.action === 'copy' || (button.action === 'open' && OPENED.test(button.target)))
+
+/**
+ * Whether a card is drawn here: a kind drawn here (with the buttons this app answers, as before the rest went
+ * unshown), or a composed card all of whose elements and buttons are drawn here, since its buttons are often the point.
+ */
+export function drawnCard(card: Card): boolean {
+  if (card.type !== 'composed') return DRAWN.has(card.type)
+  if (!list(card.actions).every(drawnButton)) return false
+  return list(card.sections).every(section =>
+    list(section.items).every(item => DRAWN_ELEMENTS.has(text(item.kind)) && (item.kind !== 'button' || drawnButton(item)))
+  )
+}
 
 const object = (value: unknown): Record<string, unknown> | null => {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
@@ -121,7 +145,7 @@ export function boardFrom(name: string, result: unknown, args: unknown): Board |
     .map(item => (typeof item === 'string' ? item : typeof (item as { text?: unknown })?.text === 'string' ? (item as { text: string }).text : ''))
     .filter(Boolean)
     .slice(0, 4)
-  const drawable = cards.length === raw.length && cards.every(card => DRAWN.has(card.type))
+  const drawable = cards.length === raw.length && cards.every(drawnCard)
   if (!drawable && !markdown) return null
   const line = typeof answer.directive === 'string' ? /^::conduit-board\{\s*id="(cb-[0-9a-f]{12})"\s*\}$/.exec(answer.directive.trim())?.[1] : undefined
   return { cards: drawable ? cards : [], tabs: answer.layout === 'tabs' && cards.length > 1, next, markdown, ...(line ? { line } : {}) }
