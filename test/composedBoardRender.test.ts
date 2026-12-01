@@ -13,7 +13,7 @@ const drafted = (title: string, words: string, primary = false) => ({
 })
 const answer = {
   ok: true,
-  directive: '::conduit-board{id="cb-ba4e96fa9c8a"}',
+  directive: '::conduit-board{id="cb-0123456789ab"}',
   cards: [drafted('Text 1', 'First text.', true), drafted('Text 2', 'Second text.')],
   markdown: '### Text 1\n\nFirst text.\n\nCopy: First text.\n\n### Text 2\n\nSecond text.\n\nCopy: Second text.'
 }
