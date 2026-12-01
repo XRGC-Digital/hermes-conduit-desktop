@@ -36,14 +36,16 @@ export interface SlashCommand {
 /**
  * Commands Hermes' `slash.exec` refuses for an app's chat, which Conduit has
  * no route for (the phone's list). They stay out of the suggestions; typed
- * anyway they go to Hermes, whose refusal says what to use.
+ * anyway they go to Hermes, whose refusal says what to use. Names Hermes main
+ * has retired (`/snapshot` for `/backup snapshot`, …) stay: they run nothing
+ * there, and the released Hermes still refuses them.
  */
 export const HIDDEN_COMMANDS = new Set([
-  'battery', 'browser', 'config', 'copy', 'discard', 'export', 'focus', 'handoff', 'hatch', 'generate-pet', 'history',
-  'image', 'import', 'indicator', 'journey', 'learning', 'memory-graph', 'palette', 'paste', 'pause', 'pet', 'platform',
-  'plugins', 'prompt', 'compose', 'quit', 'exit', 'redraw', 'reload', 'restart', 'resume', 'rewind', 'save', 'sessions',
-  'sethome', 'set-home', 'skin', 'snapshot', 'snap', 'start', 'statusbar', 'sb', 'subscription', 'upgrade', 'timestamps',
-  'ts', 'tools', 'topic', 'update', 'wake', 'worktree',
+  'backup', 'battery', 'browser', 'config', 'copy', 'discard', 'export', 'focus', 'handoff', 'hatch', 'generate-pet',
+  'history', 'image', 'import', 'indicator', 'journey', 'learning', 'memory-graph', 'mute', 'palette', 'paste', 'pet',
+  'platform', 'plugins', 'prompt', 'compose', 'quit', 'exit', 'redraw', 'reload', 'restart', 'resume', 'rewind', 'save',
+  'sessions', 'sethome', 'set-home', 'skin', 'snapshot', 'snap', 'start', 'statusbar', 'sb', 'subscription', 'upgrade',
+  'timestamps', 'ts', 'tools', 'topic', 'update', 'wake', 'worktree',
   // The phone opens a sheet for these; the desktop has none yet.
   'agents', 'tasks', 'rollback'
 ])
