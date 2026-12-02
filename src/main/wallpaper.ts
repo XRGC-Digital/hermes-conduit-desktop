@@ -40,7 +40,7 @@ async function firstBytes(path: string): Promise<Uint8Array> {
 export async function chooseWallpaper(owner: BrowserWindow | null): Promise<BackgroundPick> {
   const options: Electron.OpenDialogOptions = {
     properties: ['openFile'],
-    filters: [{ name: t('Picture'), extensions: [...WALLPAPER_EXTENSIONS] }]
+    filters: [{ name: t('Image'), extensions: [...WALLPAPER_EXTENSIONS] }]
   }
   const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
   const path = picked.canceled ? undefined : picked.filePaths[0]

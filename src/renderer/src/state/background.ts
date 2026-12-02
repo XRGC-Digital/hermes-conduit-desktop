@@ -197,7 +197,7 @@ export function setSolid(background: Background, mode: Mode, value: string): Bac
   return { ...background, solid: { ...background.solid, [mode]: { color: value.toUpperCase() as Hex, acceptedLowContrast: false } } }
 }
 
-export function setGradient(background: Background, mode: Mode, change: Partial<Pick<GradientPick, 'from' | 'to' | 'angle'>>): Background {
+export function setGradient(background: Background, mode: Mode, change: { from?: string; to?: string; angle?: number }): Background {
   const now = background.gradient[mode]
   const next: GradientPick = {
     from: change.from && isHex(change.from) ? (change.from.toUpperCase() as Hex) : now.from,
