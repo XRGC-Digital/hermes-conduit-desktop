@@ -215,6 +215,24 @@ describe("a relayed question answered on Hermes' own card (issue 1011)", () => {
     expect(rowCards([...rows].reverse(), [], 'furina', ['live-16']).map(c => c.id)).toEqual(['relay-conduit-push-t'])
   })
 
+  it("keeps each row its own answer when the re-ask is answered on Hermes' card too, while both rows are still listed", async () => {
+    stub(true)
+    const answeredAt = Date.now()
+    await lockAnswer(asked('clr-v', 'live-18', 'Continue?'), 'clr-v', 'Leave it')
+    const stale = { ...relayed('conduit-push-v', 'Continue?', ['live-18']), at: answeredAt - 10_000 }
+    const reask = { ...relayed('conduit-push-w', 'Continue?', ['live-18']), at: answeredAt + 60_000 }
+    const rows = waitingFromResponse({ waiting: [reask, stale], card_answers: true }, 'furina')
+    expect(rowCards(rows, [], 'furina', ['live-18']).map(c => c.id)).toEqual(['relay-conduit-push-w'])
+    // The re-ask is answered on Hermes' card; the next read still lists both rows.
+    await lockAnswer(asked('clr-w', 'live-18', 'Continue?'), 'clr-w', 'Leave it')
+    expect(rowCards(rows, [], 'furina', ['live-18'])).toEqual([])
+    expect(rowCards([...rows].reverse(), [], 'furina', ['live-18'])).toEqual([])
+    // A third ask of the same words, with both answers taken, draws its card.
+    const third = { ...relayed('conduit-push-x', 'Continue?', ['live-18']), at: answeredAt + 90_000 }
+    const all = waitingFromResponse({ waiting: [third, reask, stale], card_answers: true }, 'furina')
+    expect(rowCards(all, [], 'furina', ['live-18']).map(c => c.id)).toEqual(['relay-conduit-push-x'])
+  })
+
   it("collapses whitespace as Python's str.split() does: U+001F splits, U+FEFF doesn't", async () => {
     stub(true)
     const question = 'Do it\ufeffnow?\x1fOr later?'

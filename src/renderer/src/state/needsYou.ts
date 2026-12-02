@@ -125,14 +125,17 @@ export function noteRowSettled(requestId: string): void {
  * Questions answered on Hermes' own card here, by chat and words, with when (issue 1011): the plugin's row for one
  * keeps its card until its loop ends, and the rows read before the click would draw it again the moment Hermes'
  * card goes. Only a wait that began by then is that question, and once a row is taken for it, only that row: the
- * same words asked again draw their card.
+ * same words asked again draw their card. Each answer is kept apart, so answering that re-ask too leaves the first
+ * row its own answer and the new one goes to the re-ask.
  */
 interface Answered {
   at: number
   /** The row taken for this answer, once one was: the plugin's wait for it. */
   row?: string
 }
-const answeredHere = new Map<string, Answered>()
+const answeredHere = new Map<string, Answered[]>()
+/** The answers kept for one question in one chat, newest last. */
+const MOST_ANSWERS = 10
 /**
  * A question as the plugin's row carries it: `sanitize_decision` collapses its whitespace to single spaces
  * (`" ".join(value.split())`) and keeps the first 500 characters (code points, as Python counts them). Both sides are
@@ -151,8 +154,9 @@ export const ANSWER_CLOCK_SLACK_MS = 2 * 60_000
 
 export function noteQuestionAnswered(sessionId: string, question: string, at = Date.now()): void {
   const key = answeredKey(sessionId, question)
+  const answers = answeredHere.get(key) ?? []
   answeredHere.delete(key)
-  answeredHere.set(key, { at })
+  answeredHere.set(key, [...answers, { at }].slice(-MOST_ANSWERS))
   if (answeredHere.size > MOST_SETTLED) answeredHere.delete(answeredHere.keys().next().value!)
 }
 
@@ -160,15 +164,17 @@ export function noteQuestionAnswered(sessionId: string, question: string, at = D
  * Whether row `rowId`, a wait that began at `began`, takes the answers given here to all of `questions`, claiming any
  * not yet taken. A row with no time (an older plugin) takes none: its card draws. Each answer is taken by one row only,
  * the first offered it, so the same words asked again (another wait, another row) within the clock slack still draw
- * their card. Nothing is claimed unless every question can be.
+ * their card. A row keeps an answer it took; otherwise it takes the earliest free answer given after its wait began.
+ * Nothing is claimed unless every question can be.
  */
 function takesAnswers(ids: readonly string[], questions: readonly { question: string }[], rowId: string, began: number): boolean {
   if (!(began > 0) || !questions.length) return false
   const taken: Answered[] = []
   for (const { question } of questions) {
-    const answered = ids.map(id => answeredHere.get(answeredKey(id, question))).find(
-      a => a !== undefined && (a.row === undefined ? began <= a.at + ANSWER_CLOCK_SLACK_MS : a.row === rowId)
-    )
+    const answers = ids.flatMap(id => answeredHere.get(answeredKey(id, question)) ?? [])
+    const answered =
+      answers.find(a => a.row === rowId) ??
+      answers.filter(a => a.row === undefined && began <= a.at + ANSWER_CLOCK_SLACK_MS).sort((a, b) => a.at - b.at)[0]
     if (!answered) return false
     taken.push(answered)
   }
