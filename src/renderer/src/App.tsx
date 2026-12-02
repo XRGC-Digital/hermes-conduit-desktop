@@ -618,8 +618,8 @@ function Shell({
   // The bots shown, once read (below): a New Chat that asked for no bot takes All's one bot (issue 1041).
   const rosterBots = useRef<Bot[] | null>(null)
   const newChatBot = () => chatProfileRef.current ?? soleBotInAll(rosterBots.current, readLeftOut()) ?? undefined
-  // A draft opened before the roster was read, the launch's own or a new chat link's: it takes All's one bot once it
-  // is, while nothing was sent from it.
+  // A draft opened before the roster was read, the launch's own, a New Chat's or a new chat link's: it takes All's one
+  // bot once it is, while nothing was sent from it.
   const draftAwaitingRoster = useRef<number | null>(selected.draft ?? null)
   const draftSent = useRef(false)
   draftSent.current = !!(chat.liveId || chat.storedId)
@@ -628,7 +628,10 @@ function Shell({
     setArchivedOpen(false)
     setSection('chats')
     // Each New Chat is a draft of its own: the picks of the one before don't carry into it (only the Project chip keeps them).
-    setSelected({ id: null, profile: profile ?? newChatBot(), draft: ++draftCount.current })
+    const draft = ++draftCount.current
+    const bot = profile ?? newChatBot()
+    draftAwaitingRoster.current = !bot && rosterBots.current === null ? draft : null
+    setSelected({ id: null, profile: bot, draft })
   }, [])
 
   // The Mac's menu bar sends its shortcuts; elsewhere the window reads Ctrl and the same key.
