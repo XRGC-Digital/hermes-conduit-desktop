@@ -124,32 +124,49 @@ export function noteRowSettled(requestId: string): void {
 /**
  * Questions answered on Hermes' own card here, by chat and words, with when (issue 1011): the plugin's row for one
  * keeps its card until its loop ends, and the rows read before the click would draw it again the moment Hermes'
- * card goes. Only a wait that began by then is that question: the same words asked again later draw their card.
- * The plugin keeps the first 600 characters of a question (`question[:600]`); both sides are cut the same way,
- * then trimmed.
+ * card goes. Only a wait that began by then is that question, and once a row is taken for it, only that row: the
+ * same words asked again draw their card.
  */
-const answeredHere = new Map<string, number>()
-const answeredKey = (sessionId: string, question: string) => `${sessionId}\n${question.slice(0, 600).trim()}`
+interface Answered {
+  at: number
+  /** The row taken for this answer, once one was: the plugin's wait for it. */
+  row?: string
+}
+const answeredHere = new Map<string, Answered>()
+/**
+ * A question as the plugin's row carries it: `sanitize_decision` collapses its whitespace to single spaces and keeps
+ * the first 500 characters (code points, as Python counts them). Both sides are keyed this way. A question with a
+ * MEDIA tag still differs: the plugin rewrites the tag, and its row draws again.
+ */
+const answeredKey = (sessionId: string, question: string) =>
+  `${sessionId}\n${Array.from(question.split(/\s+/).filter(Boolean).join(' ')).slice(0, 500).join('')}`
 /**
  * A row's `at` is the plugin host's clock and the answer's time this computer's: a host running up to this far
- * ahead still has its row taken for the question answered. The same words asked again within it stay hidden too,
- * but Hermes' own card holds such a wait while it lasts.
+ * ahead still has its row taken for the question answered.
  */
 export const ANSWER_CLOCK_SLACK_MS = 2 * 60_000
 
 export function noteQuestionAnswered(sessionId: string, question: string, at = Date.now()): void {
   const key = answeredKey(sessionId, question)
   answeredHere.delete(key)
-  answeredHere.set(key, at)
+  answeredHere.set(key, { at })
   if (answeredHere.size > MOST_SETTLED) answeredHere.delete(answeredHere.keys().next().value!)
 }
 
-/** Whether a wait that began at `began` was answered here. A row with no time (an older plugin) isn't: its card draws. */
-function answeredBefore(ids: readonly string[], question: string, began: number): boolean {
+/**
+ * Whether row `rowId`, a wait that began at `began`, was answered here. A row with no time (an older plugin) isn't:
+ * its card draws. The first row taken for an answer is the only one it hides from then on, so the same words asked
+ * again (another wait, another row) within the clock slack still draw their card.
+ */
+function answeredBefore(ids: readonly string[], question: string, rowId: string, began: number): boolean {
   if (!(began > 0)) return false
   return ids.some(id => {
-    const at = answeredHere.get(answeredKey(id, question))
-    return at !== undefined && began <= at + ANSWER_CLOCK_SLACK_MS
+    const answered = answeredHere.get(answeredKey(id, question))
+    if (!answered) return false
+    if (answered.row !== undefined) return answered.row === rowId
+    if (began > answered.at + ANSWER_CLOCK_SLACK_MS) return false
+    answered.row = rowId
+    return true
   })
 }
 
@@ -176,7 +193,7 @@ export function rowCards(
     const decision = row.decision
     if (!decision || settledRows.has(decision.requestId) || (row.profile && row.profile !== 'default' ? row.profile : '') !== name) return []
     if (!row.sessionIds.some(id => own.has(id)) || live.length) return []
-    if (decision.questions.every(q => answeredBefore(ownIds, q.question, row.at))) return []
+    if (decision.questions.every(q => answeredBefore(ownIds, q.question, row.id, row.at))) return []
     return [
       {
         id: `relay-${decision.requestId}`,

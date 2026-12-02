@@ -169,13 +169,36 @@ describe("a relayed question answered on Hermes' own card (issue 1011)", () => {
     expect(rowCards(rows, [], 'furina', ['live-10']).map(c => c.id)).toEqual(['relay-conduit-push-l'])
   })
 
-  it("matches a long question the way the plugin cuts it: 600 characters, then trimmed", async () => {
+  // The row's question as the plugin's sanitize_decision leaves it: whitespace collapsed, first 500 code points.
+  const asPlugin = (question: string) => Array.from(question.split(/\s+/).filter(Boolean).join(' ')).slice(0, 500).join('')
+
+  it('matches a long question the way the plugin keeps it: 500 characters after collapsing whitespace', async () => {
     stub(true)
-    const question = `${' '.repeat(10)}${'x'.repeat(700)}`
+    const question = `  Pick one.\n\n${'x'.repeat(700)}`
     await lockAnswer(asked('clr-m', 'live-11', question), 'clr-m', 'Leave it')
-    // The plugin keeps question[:600]: the leading spaces count toward the 600.
-    const row = relayed('conduit-push-m', question.slice(0, 600), ['live-11'])
+    const row = relayed('conduit-push-m', asPlugin(question), ['live-11'])
+    expect(asPlugin(question)).toHaveLength(500)
     expect(rowCards(waitingFromResponse({ waiting: [row], card_answers: true }, 'furina'), [], 'furina', ['live-11'])).toEqual([])
+  })
+
+  it('matches a question whose line breaks and tabs the plugin collapsed, and counts an emoji as one character', async () => {
+    stub(true)
+    const question = `Which\tbranch?\n\n  ${'🚀'.repeat(3)}${'y'.repeat(600)}`
+    await lockAnswer(asked('clr-o', 'live-13', question), 'clr-o', 'Leave it')
+    const row = relayed('conduit-push-o', asPlugin(question), ['live-13'])
+    expect(rowCards(waitingFromResponse({ waiting: [row], card_answers: true }, 'furina'), [], 'furina', ['live-13'])).toEqual([])
+  })
+
+  it('hides only the row it took: the same words asked again within the clock slack draw their card', async () => {
+    stub(true)
+    const answeredAt = Date.now()
+    await lockAnswer(asked('clr-p', 'live-14', 'Continue?'), 'clr-p', 'Leave it')
+    const first = relayed('conduit-push-p', 'Continue?', ['live-14'])
+    expect(rowCards(waitingFromResponse({ waiting: [first], card_answers: true }, 'furina'), [], 'furina', ['live-14'])).toEqual([])
+    // A minute later the loop asks again: another wait, another row, inside the two minutes.
+    const again = { ...relayed('conduit-push-q', 'Continue?', ['live-14']), at: answeredAt + 60_000 }
+    const rows = waitingFromResponse({ waiting: [first, again], card_answers: true }, 'furina')
+    expect(rowCards(rows, [], 'furina', ['live-14']).map(c => c.id)).toEqual(['relay-conduit-push-q'])
   })
 
   it('reads the lists again only when a question was noted', () => {
