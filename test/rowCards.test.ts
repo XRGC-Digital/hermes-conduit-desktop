@@ -57,6 +57,62 @@ describe("a relayed question's card, drawn from its Needs you row (issue 3626)",
   })
 })
 
+describe("a relayed question answered on Hermes' own card (issue 1011)", () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const long = 'Rebuild the Mac launcher with its own UUID before signing, and keep the helpers as Electron ships them'
+  const asked = (id: string, session = 'live-1', question = 'Which build?'): PendingRequest => ({
+    id,
+    method: 'clarify',
+    sessionId: session,
+    params: { questions: [{ qid: id, question, choices: [long, 'Leave it'] }] },
+    receivedAt: 0,
+    authority: true
+  })
+  const relayed = (requestId: string, question = 'Which build?', sessions = ['live-1']) => ({
+    id: `w-${requestId}`,
+    kind: 'question',
+    session_ids: sessions,
+    title: 'Release',
+    summary: question,
+    questions: 1,
+    at: 20,
+    decision: { kind: 'clarify', request_id: requestId, question, choices: [long.slice(0, 80), 'Leave it'] }
+  })
+  const stub = (answered: boolean) => {
+    const events: string[] = []
+    vi.stubGlobal('window', { conduit: { answerRequest: vi.fn(async () => answered) }, dispatchEvent: (event: Event) => events.push(event.type) })
+    return events
+  }
+
+  it("draws no second card from the rows read before the click, and reads them again", async () => {
+    const events = stub(true)
+    const hermes = asked('clr-a')
+    const rows = waitingFromResponse({ waiting: [relayed('conduit-push-a')], card_answers: true }, 'furina')
+    expect(rowCards(rows, [hermes], 'furina', ['live-1'])).toEqual([])
+    expect(await lockAnswer(hermes, 'clr-a', long)).toEqual({ status: 'ok', remaining: [] })
+    // Hermes' card is gone from the requests; the stale row is still there until the next read.
+    expect(rowCards(rows, [], 'furina', ['live-1'])).toEqual([])
+    expect(events).toEqual(['conduit:waiting-changed'])
+  })
+
+  it('still draws the relay card for another question, or the same words in another chat', async () => {
+    stub(true)
+    await lockAnswer(asked('clr-b', 'live-2', 'Which host?'), 'clr-b', 'A')
+    const other = waitingFromResponse({ waiting: [relayed('conduit-push-b', 'Which region?', ['live-2'])], card_answers: true }, 'furina')
+    expect(rowCards(other, [], 'furina', ['live-2']).map(c => c.id)).toEqual(['relay-conduit-push-b'])
+    const elsewhere = waitingFromResponse({ waiting: [relayed('conduit-push-c', 'Which host?', ['live-3'])], card_answers: true }, 'furina')
+    expect(rowCards(elsewhere, [], 'furina', ['live-3']).map(c => c.id)).toEqual(['relay-conduit-push-c'])
+  })
+
+  it("keeps the relay card when Hermes' card couldn't take the answer: it may be the only way left to answer", async () => {
+    stub(false)
+    const hermes = asked('clr-d', 'live-4', 'Which tag?')
+    expect(await lockAnswer(hermes, 'clr-d', 'Leave it')).toEqual({ status: 'expired' })
+    const rows = waitingFromResponse({ waiting: [relayed('conduit-push-d', 'Which tag?', ['live-4'])], card_answers: true }, 'furina')
+    expect(rowCards(rows, [], 'furina', ['live-4']).map(c => c.id)).toEqual(['relay-conduit-push-d'])
+  })
+})
+
 describe("answering a relayed question's card", () => {
   afterEach(() => vi.unstubAllGlobals())
 

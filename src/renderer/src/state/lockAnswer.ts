@@ -8,7 +8,7 @@
  */
 import type { PendingRequest } from '../../../shared/ipc'
 import { gateway } from '../gateway'
-import { noteRowSettled, waitingAnswerPath } from './needsYou'
+import { clarifyQuestions, noteQuestionAnswered, noteRowSettled, waitingAnswerPath } from './needsYou'
 
 /** Asks the waiting lists to read again: a relayed question answered here leaves them. */
 export const WAITING_CHANGED = 'conduit:waiting-changed'
@@ -23,6 +23,7 @@ export async function lockAnswer(request: PendingRequest, questionId: string, an
   if (request.authority) {
     // Gone means answered elsewhere or its turn ended: Hermes no longer waits for it here.
     const ok = await window.conduit.answerRequest(request.id, { answer: answer ?? '' })
+    if (ok) answeredOnHermesCard(request, questionId)
     return ok ? { status: 'ok', remaining: [] } : { status: 'expired' }
   }
   if (request.relay) {
@@ -39,5 +40,17 @@ export async function lockAnswer(request: PendingRequest, questionId: string, an
     }
     return gone ? { status: 'expired' } : { status: 'ok', remaining: reply?.remaining }
   }
-  return gateway.rpc<LockResult>('clarify.lock', { request_id: request.id, question_id: questionId, answer })
+  const locked = await gateway.rpc<LockResult>('clarify.lock', { request_id: request.id, question_id: questionId, answer })
+  answeredOnHermesCard(request, questionId)
+  return locked
+}
+
+/**
+ * The plugin's row for a question answered on Hermes' card would draw it again from the rows read before the
+ * click: it's remembered as answered here, and the lists read again (issue 1011).
+ */
+function answeredOnHermesCard(request: PendingRequest, questionId: string): void {
+  const question = clarifyQuestions(request.params).find(q => q.qid === questionId)
+  if (question) noteQuestionAnswered(request.sessionId, question.question)
+  window.dispatchEvent(new Event(WAITING_CHANGED))
 }

@@ -122,6 +122,19 @@ export function noteRowSettled(requestId: string): void {
 }
 
 /**
+ * Questions answered on Hermes' own card here, by chat and words (issue 1011): the plugin's row for one keeps
+ * its card until its loop ends, and the rows read before the click would draw it again the moment Hermes' card
+ * goes. The plugin keeps the first 600 characters of a question, trimmed.
+ */
+const answeredHere = new Set<string>()
+const answeredKey = (sessionId: string, question: string) => `${sessionId}\n${question.trim().slice(0, 600)}`
+
+export function noteQuestionAnswered(sessionId: string, question: string): void {
+  answeredHere.add(answeredKey(sessionId, question))
+  if (answeredHere.size > MOST_SETTLED) answeredHere.delete(answeredHere.values().next().value!)
+}
+
+/**
  * The chat's relayed questions as cards, after the phone's (hermes-conduit
  * issue 2556): its profile's rows naming one of the ids it goes by that carry
  * a `decision`, unless Hermes' own card in the chat holds the wait (a live
@@ -143,6 +156,7 @@ export function rowCards(
     const decision = row.decision
     if (!decision || settledRows.has(decision.requestId) || (row.profile && row.profile !== 'default' ? row.profile : '') !== name) return []
     if (!row.sessionIds.some(id => own.has(id)) || live.length) return []
+    if (decision.questions.every(q => [...own].some(id => answeredHere.has(answeredKey(id, q.question))))) return []
     return [
       {
         id: `relay-${decision.requestId}`,

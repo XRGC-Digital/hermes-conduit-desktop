@@ -28,7 +28,8 @@ function stubConduit(rpc: (method: string, params: Record<string, unknown>) => u
     dismissRequest: vi.fn(async () => undefined),
     rpcOutcome: vi.fn(async (method: string, params: Record<string, unknown>) => ({ ok: true, result: rpc(method, params) }))
   }
-  vi.stubGlobal('window', { conduit })
+  // An answer on Hermes' card asks the waiting lists to read again (issue 1011).
+  vi.stubGlobal('window', { conduit, dispatchEvent: () => true })
   return conduit
 }
 
