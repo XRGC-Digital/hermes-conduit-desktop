@@ -28,6 +28,14 @@ describe('cleanUserText', () => {
     expect(cleanUserText('The [image] above is blurry, and [image] again').text).toBe('The [image] above is blurry, and [image] again')
   })
 
+  it('drops the context Hermes joins straight onto the last `[image]`', () => {
+    const context = '<memory-context>m</memory-context>\n\n[Conduit: A plugin note.]'
+    expect(cleanUserText(`Look at this\n[image]${context}`).text).toBe('Look at this')
+    expect(cleanUserText(`Look at these\n[image]\n[image]${context}`).text).toBe('Look at these')
+    expect(cleanUserText(`\n[image]${context}`).text).toBe('[image]')
+    expect(cleanUserText('Look\n[image] of my cat').text).toBe('Look\n[image] of my cat')
+  })
+
   it("previews a chat's last row without a compaction's summary", () => {
     const prior = '[PRIOR CONTEXT \u2014 for reference only; not a new message]'
     const delimiter = '[END OF PRIOR CONTEXT \u2014 COMPACTION SUMMARY BELOW]'

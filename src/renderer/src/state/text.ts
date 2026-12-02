@@ -103,10 +103,13 @@ export function withoutCompaction(raw: string, flagged = false): string | null {
 const MEMORY_CONTEXT = /<\s*memory-context\s*>[\s\S]*?(?:<\s*\/\s*memory-context\s*>|$)/gi
 
 /**
- * One line Hermes stores for each picture a prompt held (agent/session_persistence.py `_image_marker`).
- * A history row without inline images has `[image]` for it instead.
+ * One line Hermes stores for each picture a prompt held (session_rules/turns.py `_image_marker`).
+ * A history row without inline images has `[image]` for it instead (tui_gateway/session_history.py).
  */
 const PICTURE_LINE = /^[ \t]*\[(?:screenshot(?: detail=(?:low|high|auto))?|image)\][ \t]*$/
+
+/** That history row joins the part after a picture straight onto its `[image]`, with no line break. */
+const GLUED_PICTURE = /^([ \t]*\[image\])(?=\S)/gm
 
 /**
  * A prompt without the context Hermes added for the model on that turn:
@@ -120,7 +123,7 @@ const PICTURE_LINE = /^[ \t]*\[(?:screenshot(?: detail=(?:low|high|auto))?|image
  */
 export function removeTurnContext(text: string): string {
   if (!text.includes('[screenshot') && !text.includes('[image]') && !/memory-context/i.test(text)) return text
-  let lines = text.split('\n')
+  let lines = text.replace(GLUED_PICTURE, '$1\n').split('\n')
   let last = -1
   lines.forEach((line, index) => {
     if (PICTURE_LINE.test(line.trim())) last = index
