@@ -402,7 +402,7 @@ export function GptLiveCall({
       live.current.requests
     )
     if (unmarked !== null) {
-      void answerQuestion(live.current.requests, unmarked).then(result => !ended.current && append(result.next_question ?? result.message ?? result.error ?? '', 'speakable', id))
+      void answerQuestion(live.current.requests, unmarked, { unmarked: true }).then(result => !ended.current && append(result.next_question ?? result.message ?? result.error ?? '', 'speakable', id))
       return
     }
     const request = requestWords(text, said)

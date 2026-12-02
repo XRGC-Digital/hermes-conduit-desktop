@@ -36,10 +36,10 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('answering the chat by voice', () => {
   it('tells the model what Hermes waits on', () => {
-    expect(requestUpdate(approval())).toBe(
+    expect(requestUpdate(approval(), [approval()])).toBe(
       "[Conduit] Hermes needs the user's OK to go on: Delete the build folder (rm -rf build). Tell them what it asks to do and ask whether to allow it once."
     )
-    expect(requestUpdate(clarify())).toBe('[Conduit] Hermes asks the user: Which city? Choices: 1. Paris; 2. Rome. Ask them, then answer with what they say.')
+    expect(requestUpdate(clarify(), [clarify()])).toBe('[Conduit] Hermes asks the user: Which city? Choices: 1. Paris; 2. Rome. Ask them, then answer with what they say.')
   })
 
   it('sends the user to the cards when a second approval or question joins one already waiting (#957)', () => {
@@ -51,7 +51,7 @@ describe('answering the chat by voice', () => {
       "[Conduit] Hermes asks the user: Which city? More than one question is waiting in this chat, so an answer can't say which. Tell them what it asks and that they answer each on its card in the chat."
     )
     // An approval beside one question is still asked as usual.
-    expect(requestUpdate(first, [clarify(), first])).toBe(requestUpdate(first))
+    expect(requestUpdate(first, [clarify(), first])).toBe(requestUpdate(first, [first]))
   })
 
   it('reads choice numbers, and words that are no number as the answer itself', () => {
@@ -162,6 +162,32 @@ describe('two approvals or two questions in one chat (#957)', () => {
     await answerQuestion([done], '1')
     await answerQuestion([done], '1')
     expect(severalWaiting([done, clarify('q7')], 'clarify')).toBe(false)
+  })
+})
+
+describe('a question beside two approvals (#1017)', () => {
+  const press = approval('conduit-ask-guard2')
+  const command = approval('authority-2')
+
+  it("doesn't take words that marked nothing as the answer: a yes there likely meant an approval", async () => {
+    const conduit = stubConduit()
+    const result = await answerQuestion([press, command, clarify('q8')], 'yes', { unmarked: true })
+    expect(result.status).toBe('error')
+    expect(result.error).toContain('more than one approval is waiting')
+    expect(conduit.rpcOutcome).not.toHaveBeenCalled()
+    expect(conduit.answerRequest).not.toHaveBeenCalled()
+  })
+
+  it('still files an answer the model marked as one, as on the phone', async () => {
+    const conduit = stubConduit()
+    expect(await answerQuestion([press, command, clarify('q9')], '2')).toMatchObject({ status: 'answered' })
+    expect(conduit.rpcOutcome).toHaveBeenCalledTimes(1)
+  })
+
+  it('still takes unmarked words beside a lone approval, as before #957', async () => {
+    const conduit = stubConduit()
+    expect(await answerQuestion([command, clarify('q10')], 'Rome', { unmarked: true })).toMatchObject({ status: 'answered' })
+    expect(conduit.rpcOutcome).toHaveBeenCalledTimes(1)
   })
 })
 

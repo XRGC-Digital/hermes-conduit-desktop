@@ -88,6 +88,8 @@ const SEVERAL_APPROVALS =
   "Not answered: more than one approval is waiting in this chat, so a yes or no can't say which. Tell the user to answer each on its card in the chat."
 const SEVERAL_QUESTIONS =
   "Not answered: more than one question is waiting in this chat, so an answer can't say which. Tell the user to answer each on its card in the chat."
+const QUESTION_BESIDE_APPROVALS =
+  "Not answered: more than one approval is waiting in this chat beside the question, so these words can't say which they answer. If they answer the question, delegate them again after \"Answer:\"; otherwise tell the user to answer each approval on its card in the chat."
 
 /**
  * What a GPT-Live delegation answers the chat's open question with, or null when it answers none: the words
@@ -129,7 +131,7 @@ function questionText(question: ClarifyQuestion): string {
  * everything the chat waits on: beside another approval (or another open question), a spoken answer can't say which,
  * so the model is told to send the user to the cards instead of asking (#957).
  */
-export function requestUpdate(request: PendingRequest, waiting: PendingRequest[] = [request]): string | null {
+export function requestUpdate(request: PendingRequest, waiting: PendingRequest[]): string | null {
   if (request.method === 'approval') {
     const view = approvalView(request.params)
     const command = view.command ? ` (${clip(view.command, 200)})` : ''
@@ -172,12 +174,17 @@ export function pickedChoices(answer: string, question: ClarifyQuestion): string
   return [...new Set(numbers)].map(n => question.choices[n - 1]!)
 }
 
-/** The user's spoken answer to the chat's open question; the next one comes back with it. */
-export async function answerQuestion(requests: PendingRequest[], answer: string): Promise<Answer> {
+/**
+ * The user's spoken answer to the chat's open question; the next one comes back with it. `unmarked` is words only
+ * taken for the answer (GPT-Live's delegation that marks nothing): beside two approvals, a yes there likely meant
+ * one of them, so it answers nothing (#1017). An answer the model marks as one still goes, as on the phone.
+ */
+export async function answerQuestion(requests: PendingRequest[], answer: string, { unmarked = false } = {}): Promise<Answer> {
   const request = requests.find(r => r.method === 'clarify' && openQuestion(r))
   const question = request ? openQuestion(request) : null
   if (!request || !question) return { status: 'error', error: "Hermes isn't waiting on a question in this chat." }
   if (severalWaiting(requests, 'clarify')) return { status: 'error', error: SEVERAL_QUESTIONS }
+  if (unmarked && severalWaiting(requests, 'approval')) return { status: 'error', error: QUESTION_BESIDE_APPROVALS }
   const words = answer.trim()
   if (!words) return { status: 'error', error: 'No answer was given. Ask the user again.' }
   const picked = pickedChoices(words, question)
