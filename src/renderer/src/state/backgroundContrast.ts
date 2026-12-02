@@ -8,13 +8,14 @@
  * (under 3). A safer shade keeps a color's hue and saturation and moves its
  * lightness just far enough to read. Pure, so it's tested on its own.
  */
+import { GROUND_BYTES } from '../../../shared/backgroundRules'
 import { adjusted, contrast, fromHsl, hsl, hex, parseHex, type RGB } from './appearance'
 
 export type Mode = 'dark' | 'light'
 export type Level = 'ok' | 'amber' | 'red'
 
 export const READABLE = 4.5
-export const HARD = 3
+const HARD = 3
 
 export const levelOf = (ratio: number): Level => (ratio >= READABLE ? 'ok' : ratio >= HARD ? 'amber' : 'red')
 
@@ -33,7 +34,10 @@ export const INK: Record<Mode, { text: RGBA; secondary: RGBA }> = {
 }
 
 /** The window's own ground in each mode (--backdrop): what a picture is dimmed toward. */
-export const GROUND: Record<Mode, RGB> = { dark: [11 / 255, 13 / 255, 18 / 255], light: [245 / 255, 245 / 255, 247 / 255] }
+const GROUND: Record<Mode, RGB> = {
+  dark: GROUND_BYTES.dark.map(v => v / 255) as RGB,
+  light: GROUND_BYTES.light.map(v => v / 255) as RGB
+}
 
 const over = ([r, g, b, a]: RGBA, ground: RGB): RGB => [r * a + ground[0] * (1 - a), g * a + ground[1] * (1 - a), b * a + ground[2] * (1 - a)]
 
@@ -59,8 +63,8 @@ export function readability(grounds: RGB[], mode: Mode): Readability {
   return { text, secondary, worst, level: levelOf(worst), weakest: secondary <= text ? 'secondary' : 'text' }
 }
 
-/** A gradient's stops as CSS draws it (straight sRGB between the two colors), the ends included. */
-export function gradientStops(from: RGB, to: RGB, count = 11): RGB[] {
+/** A gradient's stops as CSS draws it (straight sRGB between the two colors), the ends included; 101 of them, close enough that the worst point between two stops can't sit meaningfully under the worst stop. */
+export function gradientStops(from: RGB, to: RGB, count = 101): RGB[] {
   return Array.from({ length: count }, (_, i) => {
     const at = i / (count - 1)
     return from.map((v, k) => v + (to[k]! - v) * at) as RGB
@@ -81,6 +85,9 @@ function dimmed(areas: { bright: string; dark: string }, dim: number, mode: Mode
   const at = dim / 100
   return area.map((v, k) => v * (1 - at) + GROUND[mode][k]! * at) as RGB
 }
+
+/** That worst area as "#RRGGBB": the color the text sits on, for drawing the readability samples. */
+export const pictureGround = (areas: { bright: string; dark: string }, dim: number, mode: Mode): string => hex(dimmed(areas, dim, mode))
 
 export const pictureReadability = (areas: { bright: string; dark: string }, dim: number, mode: Mode) => readability([dimmed(areas, dim, mode)], mode)
 

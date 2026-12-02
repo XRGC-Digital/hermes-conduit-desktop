@@ -2389,6 +2389,7 @@ html[data-window='quick'] body {
 .quick.started {
   justify-content: stretch;
   background: var(--backdrop);
+  /* A set gradient paints here; a set solid is the background-color the page's own style gives (state/background.ts), since a color isn't an image. */
   background-image: var(--canvas);
   border-radius: 18px;
   border: 1px solid var(--line-strong);

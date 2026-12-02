@@ -1,32 +1,48 @@
 import { describe, expect, it } from 'vitest'
 import {
+  WALLPAPER_EXTENSIONS,
+  WALLPAPER_HEAD_BYTES,
   WALLPAPER_LONG_SIDE,
   WALLPAPER_MAX_BYTES,
   fitWithin,
   isWallpaperRequest,
   pictureAreas,
   wallpaperRefusal,
+  wallpaperSize,
   wallpaperType,
   wallpaperUrl
 } from '../src/shared/backgroundRules'
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
-const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16])
-const WEBP = Uint8Array.from([...'RIFF'].map(c => c.charCodeAt(0)).concat([1, 2, 3, 4], [...'WEBP'].map(c => c.charCodeAt(0))))
+const be = (value: number, bytes: number) => Array.from({ length: bytes }, (_, i) => (value >>> (8 * (bytes - 1 - i))) & 255)
+const ascii = (text: string) => [...text].map(c => c.charCodeAt(0))
+/** A PNG's first bytes: the signature and an IHDR of this size. */
+const png = (width: number, height: number) => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...be(13, 4), ...ascii('IHDR'), ...be(width, 4), ...be(height, 4), 8, 6, 0, 0, 0])
+/** A JPEG's first bytes: an APP0 of `app` bytes, a DHT, then a SOF0 of this size. */
+const jpeg = (width: number, height: number, app = 14, sof = 0xc0) =>
+  Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...be(app + 2, 2), ...new Array(app).fill(0), 0xff, 0xc4, 0, 4, 1, 2, 0xff, sof, 0, 17, 8, ...be(height, 2), ...be(width, 2), 3])
+const PNG = png(800, 600)
+const JPEG = jpeg(800, 600)
+const WEBP = Uint8Array.from([...ascii('RIFF'), 1, 2, 3, 4, ...ascii('WEBP'), ...ascii('VP8 ')])
 
 describe('the picture behind the window: which files are taken', () => {
-  it('knows a PNG, a JPEG and a WebP by their first bytes', () => {
+  it('knows a PNG and a JPEG by their first bytes', () => {
     expect(wallpaperType(PNG)).toBe('png')
     expect(wallpaperType(JPEG)).toBe('jpeg')
-    expect(wallpaperType(WEBP)).toBe('webp')
     expect(wallpaperType(Uint8Array.from([0x47, 0x49, 0x46, 0x38]))).toBeNull()
     expect(wallpaperType(new Uint8Array())).toBeNull()
   })
 
-  it('takes the three kinds by name, at or under 20 MB', () => {
+  it('refuses a WebP, which nativeImage cannot decode, by its name and by its bytes', () => {
+    expect(WALLPAPER_EXTENSIONS).not.toContain('webp')
+    expect(wallpaperType(WEBP)).toBeNull()
+    expect(wallpaperRefusal('hills.webp', 5, WEBP)).toBe('type')
+    expect(wallpaperRefusal('hills.png', 5, WEBP)).toBe('type')
+  })
+
+  it('takes both kinds by name, at or under 20 MB', () => {
     expect(wallpaperRefusal('hills.PNG', 1000, PNG)).toBeNull()
     expect(wallpaperRefusal('hills.jpeg', WALLPAPER_MAX_BYTES, JPEG)).toBeNull()
-    expect(wallpaperRefusal('hills.webp', 5, WEBP)).toBeNull()
+    expect(wallpaperRefusal('hills.jpg', 1000, JPEG)).toBeNull()
   })
 
   it('turns away a file over 20 MB', () => {
@@ -38,6 +54,40 @@ describe('the picture behind the window: which files are taken', () => {
     expect(wallpaperRefusal('hills', 10, PNG)).toBe('type')
     expect(wallpaperRefusal('notes.png', 10, new TextEncoder().encode('<svg onload=alert(1)>'))).toBe('type')
     expect(wallpaperRefusal('hills.jpg', 10, PNG)).toBeNull()
+  })
+})
+
+describe('the size a header gives, read before anything is decoded', () => {
+  it('reads a PNG\'s IHDR', () => {
+    expect(wallpaperSize(png(6000, 4000))).toEqual({ width: 6000, height: 4000 })
+    expect(wallpaperSize(png(4_000_000_000, 1))).toEqual({ width: 4_000_000_000, height: 1 })
+  })
+
+  it('reads a JPEG\'s SOF, past long APP segments and for any SOFn', () => {
+    expect(wallpaperSize(jpeg(6000, 4000))).toEqual({ width: 6000, height: 4000 })
+    expect(wallpaperSize(jpeg(1920, 1080, 60000))).toEqual({ width: 1920, height: 1080 })
+    expect(wallpaperSize(jpeg(1920, 1080, 14, 0xc2))).toEqual({ width: 1920, height: 1080 })
+  })
+
+  it('answers null when the header does not hold a size', () => {
+    expect(wallpaperSize(PNG.subarray(0, 20))).toBeNull()
+    expect(wallpaperSize(jpeg(10, 10).subarray(0, 30))).toBeNull()
+    expect(wallpaperSize(Uint8Array.from([0xff, 0xd8, 0xff, 0xda, 0, 2]))).toBeNull()
+    expect(wallpaperSize(new Uint8Array())).toBeNull()
+  })
+
+  it('refuses a picture over 100 million pixels, however small its file, and one with no size', () => {
+    expect(wallpaperRefusal('big.png', 900, png(10000, 10000))).toBeNull()
+    expect(wallpaperRefusal('bomb.png', 900, png(10001, 10000))).toBe('decode')
+    expect(wallpaperRefusal('bomb.png', 900, png(65535, 65535))).toBe('decode')
+    expect(wallpaperRefusal('bomb.jpg', 900, jpeg(65535, 65535))).toBe('decode')
+    expect(wallpaperRefusal('flat.png', 900, png(0, 50))).toBe('decode')
+    expect(wallpaperRefusal('cut.png', 900, PNG.subarray(0, 12))).toBe('decode')
+  })
+
+  it('reads enough of a file to find a JPEG size behind a large EXIF', () => {
+    expect(WALLPAPER_HEAD_BYTES).toBeGreaterThanOrEqual(64 * 1024)
+    expect(wallpaperSize(jpeg(1, 1, 60000))).not.toBeNull()
   })
 })
 
@@ -83,4 +133,25 @@ describe('the brightest and darkest area of a picture', () => {
   it('answers a grey for a picture with no pixels', () => {
     expect(pictureAreas(new Uint8Array(), 0, 0)).toEqual({ bright: '#808080', dark: '#808080' })
   })
+
+  const premultiplied = (width: number, height: number, pixel: [number, number, number, number]) => {
+    const out = new Uint8Array(width * height * 4)
+    const [r, g, b, a] = pixel
+    for (let i = 0; i < width * height; i++) out.set([Math.round((b * a) / 255), Math.round((g * a) / 255), Math.round((r * a) / 255), a], i * 4)
+    return out
+  }
+
+  it('lays a see-through area over the window ground, where it matters, rather than counting it as black', () => {
+    const clear = pictureAreas(premultiplied(24, 24, [0, 0, 0, 0]), 24, 24)
+    expect(clear.bright).toBe('#0b0d12')
+    expect(clear.dark).toBe('#f5f5f7')
+  })
+
+  it('weights a half see-through area by its alpha', () => {
+    const half = pictureAreas(premultiplied(24, 24, [255, 255, 255, 128]), 24, 24)
+    expect(parseInt(half.bright.slice(1, 3), 16)).toBeGreaterThan(120)
+    expect(parseInt(half.bright.slice(1, 3), 16)).toBeLessThan(140)
+    expect(parseInt(half.dark.slice(1, 3), 16)).toBeGreaterThan(245)
+  })
 })
+

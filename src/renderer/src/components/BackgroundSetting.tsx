@@ -23,7 +23,7 @@ import {
   type Background,
   type BackgroundKind
 } from '../state/background'
-import { GRADIENT_PRESETS, INK, SAFE_SHADES, dimToRead, showRatio, type Level, type Mode } from '../state/backgroundContrast'
+import { GRADIENT_PRESETS, INK, SAFE_SHADES, dimToRead, pictureGround, showRatio, type Level, type Mode } from '../state/backgroundContrast'
 
 const kindTitle = (kind: BackgroundKind) => (kind === 'glow' ? t('Glow') : kind === 'picture' ? t('Image') : kind === 'solid' ? t('Solid') : t('Gradient'))
 const modeTitle = (mode: Mode) => (mode === 'dark' ? t('Dark mode') : t('Light mode'))
@@ -34,7 +34,7 @@ const rgba = ([r, g, b, a]: readonly number[]) => `rgba(${Math.round(r! * 255)},
 
 /** The picture's reason for turning a file away, in words. */
 const refusalText = (reason: 'type' | 'size' | 'decode' | 'write') =>
-  reason === 'type' ? t('That file isn’t a PNG, JPEG or WebP picture.') : reason === 'size' ? t('That picture is over 20 MB.') : t('Conduit couldn’t use that picture.')
+  reason === 'type' ? t('That file isn’t a PNG or JPEG picture.') : reason === 'size' ? t('That picture is over 20 MB.') : t('Conduit couldn’t use that picture.')
 
 /** A hex field that lets you type: it commits once what's typed is a color, and shows the pick again when you leave it. */
 function HexField({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
@@ -170,13 +170,14 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
     const picked = await window.conduit.pickBackground()
     if (picked.ok) {
       setRefused(null)
-      update(setKind(setPicture(background, { v: picked.version, name: picked.name, width: picked.width, height: picked.height, bright: picked.bright as `#${string}`, dark: picked.dark as `#${string}` }), 'picture'))
+      // The choice may have changed in another window while the dialog was open, so it's read again rather than taken from before.
+      update(setKind(setPicture(readBackground(), { v: picked.version, name: picked.name, width: picked.width, height: picked.height, bright: picked.bright as `#${string}`, dark: picked.dark as `#${string}` }), 'picture'))
     } else if (picked.reason !== 'cancelled') setRefused(picked.reason)
   }
   const removePicture = async () => {
     setRefused(null)
     await window.conduit.removeBackground()
-    update(setPicture(background, { v: 0, name: '', width: 0, height: 0, bright: '#808080', dark: '#808080' }))
+    update(setPicture(readBackground(), { v: 0, name: '', width: 0, height: 0, bright: '#808080', dark: '#808080' }))
   }
 
   const solid = background.solid[mode]
@@ -221,7 +222,7 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
         </div>
         <Slider label={t('Dim')} value={picturePick.dim} min={DIM_MIN} max={DIM_MAX} unit="%" onChange={dim => update(setPicture(background, { dim }))} />
         <Slider label={t('Blur')} value={picturePick.blur} min={0} max={BLUR_MAX} unit=" px" onChange={blur => update(setPicture(background, { blur }))} />
-        <p className="meta">{t('PNG, JPEG or WebP up to 20 MB, copied into Conduit’s own folder. Replaces the profile’s glow while set. Dim can’t go below 30%.')}</p>
+        <p className="meta">{t('PNG or JPEG up to 20 MB, copied into Conduit’s own folder. Replaces the profile’s glow while set. Dim can’t go below 30%.')}</p>
         {refused ? <p className="meta warns">{refusalText(refused)}</p> : null}
       </div>
     )
@@ -306,7 +307,8 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
             ? t('Secondary text is only {ratio} : 1 in {mode}. Titles and captions on this background are hard to make out.', { ratio: ratio(read.secondary), mode: modeName })
             : t('Text is only {ratio} : 1 in {mode}. Titles and captions on this background are hard to make out.', { ratio: ratio(read.text), mode: modeName })
     const sample = canvasValue(background, mode)
-    const sampleStyle: CSSProperties = sample ? { background: sample } : { background: 'var(--backdrop)' }
+    // A picture's samples sit on its worst area as dimmed, which is what the ratio is measured on; plain --backdrop would look readable when it isn't.
+    const sampleStyle: CSSProperties = sample ? { background: sample } : { background: kind === 'picture' ? pictureGround(picturePick, picturePick.dim, mode) : 'var(--backdrop)' }
     check = (
       <div className={`bg-read ${level}`} role="group" aria-label={title}>
         <div className="bg-read-head">

@@ -12,6 +12,7 @@ import {
   gradientStops,
   levelOf,
   pictureReadability,
+  readability,
   saferGradient,
   saferShade,
   showRatio,
@@ -159,3 +160,16 @@ describe('a picture', () => {
     expect(dimToRead({ bright: '#FFFFFF', dark: '#FFFFFF' }, 'dark', 30, 30)).toBeNull()
   })
 })
+
+describe('a gradient is checked between its stops too', () => {
+  it('has a safer gradient that reads at 1001 samples, not only at the 101 it is searched with', () => {
+    const colors = ['#FFFFFF', '#FFD0D0', '#808080', '#3355CC', '#FF8800', '#000000', '#E0E000']
+    for (const mode of MODES)
+      for (let i = 0; i < colors.length; i++) {
+        const safe = saferGradient(colors[i]!, colors[(i + 3) % colors.length]!, mode)
+        const dense = readability(gradientStops(parseHex(safe.from), parseHex(safe.to), 1001), mode)
+        expect(dense.worst, `${mode} ${colors[i]}`).toBeGreaterThanOrEqual(READABLE)
+      }
+  })
+})
+

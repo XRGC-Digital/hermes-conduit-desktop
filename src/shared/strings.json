@@ -54314,20 +54314,20 @@
     "zh-Hans": "石板灰",
     "zh-Hant": "石板灰"
   },
-  "That file isn’t a PNG, JPEG or WebP picture.": {
-    "de": "Diese Datei ist kein PNG-, JPEG- oder WebP-Bild.",
-    "es": "Ese archivo no es una imagen PNG, JPEG ni WebP.",
-    "fr": "Ce fichier n’est pas une image PNG, JPEG ou WebP.",
-    "id": "File itu bukan gambar PNG, JPEG, atau WebP.",
-    "it": "Questo file non è un’immagine PNG, JPEG o WebP.",
-    "ja": "このファイルは PNG、JPEG、WebP の画像ではありません。",
-    "ko": "이 파일은 PNG, JPEG 또는 WebP 이미지가 아닙니다.",
-    "pl": "Ten plik nie jest obrazem PNG, JPEG ani WebP.",
-    "pt-BR": "Esse arquivo não é uma imagem PNG, JPEG ou WebP.",
-    "ru": "Этот файл не является изображением PNG, JPEG или WebP.",
-    "tr": "Bu dosya bir PNG, JPEG veya WebP resmi değil.",
-    "zh-Hans": "该文件不是 PNG、JPEG 或 WebP 图片。",
-    "zh-Hant": "該檔案不是 PNG、JPEG 或 WebP 圖片。"
+  "That file isn’t a PNG or JPEG picture.": {
+    "de": "Diese Datei ist kein PNG- oder JPEG-Bild.",
+    "es": "Ese archivo no es una imagen PNG ni JPEG.",
+    "fr": "Ce fichier n’est pas une image PNG ou JPEG.",
+    "id": "File itu bukan gambar PNG atau JPEG.",
+    "it": "Questo file non è un’immagine PNG o JPEG.",
+    "ja": "このファイルは PNG または JPEG の画像ではありません。",
+    "ko": "이 파일은 PNG 또는 JPEG 이미지가 아닙니다.",
+    "pl": "Ten plik nie jest obrazem PNG ani JPEG.",
+    "pt-BR": "Esse arquivo não é uma imagem PNG ou JPEG.",
+    "ru": "Этот файл не является изображением PNG или JPEG.",
+    "tr": "Bu dosya bir PNG veya JPEG resmi değil.",
+    "zh-Hans": "该文件不是 PNG 或 JPEG 图片。",
+    "zh-Hant": "該檔案不是 PNG 或 JPEG 圖片。"
   },
   "That picture is over 20 MB.": {
     "de": "Dieses Bild ist größer als 20 MB.",
@@ -54509,20 +54509,20 @@
     "zh-Hans": "模糊",
     "zh-Hant": "模糊"
   },
-  "PNG, JPEG or WebP up to 20 MB, copied into Conduit’s own folder. Replaces the profile’s glow while set. Dim can’t go below 30%.": {
-    "de": "PNG, JPEG oder WebP bis 20 MB, in Conduits eigenen Ordner kopiert. Ersetzt das Leuchten des Profils, solange es gesetzt ist. Das Abdunkeln kann nicht unter 30 % gehen.",
-    "es": "PNG, JPEG o WebP de hasta 20 MB, copiado a la carpeta propia de Conduit. Sustituye el brillo del perfil mientras esté activa. La atenuación no puede bajar del 30 %.",
-    "fr": "PNG, JPEG ou WebP jusqu’à 20 Mo, copiée dans le dossier propre à Conduit. Remplace le halo du profil tant qu’elle est définie. L’assombrissement ne peut pas descendre sous 30 %.",
-    "id": "PNG, JPEG, atau WebP hingga 20 MB, disalin ke folder Conduit sendiri. Menggantikan cahaya profil selama diatur. Redup tidak bisa di bawah 30%.",
-    "it": "PNG, JPEG o WebP fino a 20 MB, copiata nella cartella di Conduit. Sostituisce il bagliore del profilo finché è impostata. L’attenuazione non può scendere sotto il 30%.",
-    "ja": "20 MB までの PNG、JPEG、WebP。Conduit 専用のフォルダにコピーされます。設定中はプロファイルのグローの代わりに表示されます。暗さは 30% 未満にできません。",
-    "ko": "최대 20MB의 PNG, JPEG 또는 WebP이며, Conduit 전용 폴더에 복사됩니다. 설정하는 동안 프로필의 글로우를 대체합니다. 어둡게는 30% 밑으로 내릴 수 없습니다.",
-    "pl": "PNG, JPEG lub WebP do 20 MB, kopiowany do własnego folderu Conduit. Zastępuje poświatę profilu, dopóki jest ustawiony. Przyciemnienie nie może spaść poniżej 30%.",
-    "pt-BR": "PNG, JPEG ou WebP de até 20 MB, copiada para a pasta do próprio Conduit. Substitui o brilho do perfil enquanto estiver definida. O escurecimento não pode ficar abaixo de 30%.",
-    "ru": "PNG, JPEG или WebP до 20 МБ, копируется в собственную папку Conduit. Заменяет свечение профиля, пока задано. Затемнение не может быть меньше 30%.",
-    "tr": "20 MB’a kadar PNG, JPEG veya WebP; Conduit’in kendi klasörüne kopyalanır. Ayarlı olduğu sürece profilin parıltısının yerini alır. Karartma %30’un altına inemez.",
-    "zh-Hans": "最大 20 MB 的 PNG、JPEG 或 WebP，会复制到 Conduit 自己的文件夹中。设置后将取代配置文件的光晕。调暗不能低于 30%。",
-    "zh-Hant": "最大 20 MB 的 PNG、JPEG 或 WebP，會複製到 Conduit 自己的資料夾中。設定後會取代設定檔的光暈。調暗不能低於 30%。"
+  "PNG or JPEG up to 20 MB, copied into Conduit’s own folder. Replaces the profile’s glow while set. Dim can’t go below 30%.": {
+    "de": "PNG oder JPEG bis 20 MB, in Conduits eigenen Ordner kopiert. Ersetzt das Leuchten des Profils, solange es gesetzt ist. Das Abdunkeln kann nicht unter 30 % gehen.",
+    "es": "PNG o JPEG de hasta 20 MB, copiado a la carpeta propia de Conduit. Sustituye el brillo del perfil mientras esté activa. La atenuación no puede bajar del 30 %.",
+    "fr": "PNG ou JPEG jusqu’à 20 Mo, copiée dans le dossier propre à Conduit. Remplace le halo du profil tant qu’elle est définie. L’assombrissement ne peut pas descendre sous 30 %.",
+    "id": "PNG atau JPEG hingga 20 MB, disalin ke folder Conduit sendiri. Menggantikan cahaya profil selama diatur. Redup tidak bisa di bawah 30%.",
+    "it": "PNG o JPEG fino a 20 MB, copiata nella cartella di Conduit. Sostituisce il bagliore del profilo finché è impostata. L’attenuazione non può scendere sotto il 30%.",
+    "ja": "20 MB までの PNG、JPEG。Conduit 専用のフォルダにコピーされます。設定中はプロファイルのグローの代わりに表示されます。暗さは 30% 未満にできません。",
+    "ko": "최대 20MB의 PNG 또는 JPEG이며, Conduit 전용 폴더에 복사됩니다. 설정하는 동안 프로필의 글로우를 대체합니다. 어둡게는 30% 밑으로 내릴 수 없습니다.",
+    "pl": "PNG lub JPEG do 20 MB, kopiowany do własnego folderu Conduit. Zastępuje poświatę profilu, dopóki jest ustawiony. Przyciemnienie nie może spaść poniżej 30%.",
+    "pt-BR": "PNG ou JPEG de até 20 MB, copiada para a pasta do próprio Conduit. Substitui o brilho do perfil enquanto estiver definida. O escurecimento não pode ficar abaixo de 30%.",
+    "ru": "PNG или JPEG до 20 МБ, копируется в собственную папку Conduit. Заменяет свечение профиля, пока задано. Затемнение не может быть меньше 30%.",
+    "tr": "20 MB’a kadar PNG veya JPEG; Conduit’in kendi klasörüne kopyalanır. Ayarlı olduğu sürece profilin parıltısının yerini alır. Karartma %30’un altına inemez.",
+    "zh-Hans": "最大 20 MB 的 PNG 或 JPEG，会复制到 Conduit 自己的文件夹中。设置后将取代配置文件的光晕。调暗不能低于 30%。",
+    "zh-Hant": "最大 20 MB 的 PNG 或 JPEG，會複製到 Conduit 自己的資料夾中。設定後會取代設定檔的光暈。調暗不能低於 30%。"
   },
   "Color": {
     "de": "Farbe",

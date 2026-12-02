@@ -15,7 +15,7 @@
  * is only previewed until the person applies it anyway or picks a safer
  * shade; the pick itself is never changed for them.
  */
-import { wallpaperUrl } from '../../../shared/backgroundRules'
+import { GROUND_BYTES, wallpaperUrl } from '../../../shared/backgroundRules'
 import { isHex } from './appearance'
 import {
   READABLE,
@@ -154,7 +154,7 @@ export function readBackground(): Background {
 }
 
 /** Glow with nothing else changed is the default: nothing is kept. */
-export function writeBackground(background: Background): void {
+function writeBackground(background: Background): void {
   try {
     if (JSON.stringify(background) === JSON.stringify(DEFAULT_BACKGROUND)) localStorage.removeItem(BACKGROUND_KEY)
     else localStorage.setItem(BACKGROUND_KEY, JSON.stringify(background))
@@ -252,9 +252,31 @@ export function applySaferShade(background: Background, mode: Mode): Background 
 
 // Painting.
 
-/** The solid surfaces a set background gives the rail, the chat list, the bar, the composer and the glass cards, in place of their see-through ones. */
+/**
+ * The see-through fills cards, fields and code blocks are made of, as
+ * styles/theme.css has them (test/background.test.ts fails when these drift
+ * from it): a tint over whatever is behind, which on a set background would be
+ * the picture or the color. Each is laid over the window's own ground
+ * (--backdrop) to make its solid equivalent.
+ */
+export const TRANSLUCENT_FILLS: Record<Mode, Record<string, readonly [number, number, number, number]>> = {
+  dark: { '--surface': [255, 255, 255, 0.05], '--surface-hover': [255, 255, 255, 0.08], '--field': [255, 255, 255, 0.07], '--code-bg': [255, 255, 255, 0.06] },
+  light: { '--surface': [0, 0, 0, 0.04], '--surface-hover': [0, 0, 0, 0.07], '--field': [0, 0, 0, 0.05], '--code-bg': [0, 0, 0, 0.05] }
+}
+
+const flattened = (mode: Mode): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(TRANSLUCENT_FILLS[mode]).map(([name, [r, g, b, a]]) => {
+      const ground = GROUND_BYTES[mode]
+      const channel = (v: number, k: number) => Math.round(v * a + ground[k]! * (1 - a)).toString(16).padStart(2, '0')
+      return [name, `#${channel(r, 0)}${channel(g, 1)}${channel(b, 2)}`]
+    })
+  )
+
+/** The solid surfaces a set background gives the rail, the chat list, the bar, the composer, the glass cards and the translucent card fills (--surface and kin), in place of their see-through ones. */
 const SOLID_SURFACES: Record<Mode, Record<string, string>> = {
   dark: {
+    ...flattened('dark'),
     '--bar': '#0e1016',
     '--rail': '#0c0e13',
     '--list': '#13151c',
@@ -263,6 +285,7 @@ const SOLID_SURFACES: Record<Mode, Record<string, string>> = {
     '--glass-strong': '#181a22'
   },
   light: {
+    ...flattened('light'),
     '--bar': '#ffffff',
     '--rail': '#fafbfd',
     '--list': '#ffffff',
@@ -289,6 +312,8 @@ function modeBlock(background: Background, mode: Mode): string {
   const rules = [`:root { ${Object.entries({ '--canvas': canvas ?? 'transparent', ...vars }).map(([k, v]) => `${k}: ${v};`).join(' ')} }`]
   // The body shows before the page is drawn, so it takes the color too and nothing flashes at startup.
   if (canvas) rules.push(`body { background: ${canvas}; }`)
+  // The quick window paints --canvas as a background-image, which a plain color isn't, so a solid is set as its color; a gradient and the picture (not drawn there) go as they are.
+  if (background.kind === 'solid') rules.push(`html[data-window='quick'] .quick.started { background-color: ${canvas}; }`)
   else {
     // A picture: a fixed layer behind the page (under everything, a sheet drawn into the body too), blurred, with the window's own ground laid over it by `dim`.
     const { blur, dim, v } = background.picture
@@ -307,7 +332,7 @@ export function backgroundStyle(background: Background): string {
   return [dark && `@media (prefers-color-scheme: dark) { ${dark} }`, light && `@media (prefers-color-scheme: light) { ${light} }`].filter(Boolean).join('\n')
 }
 
-export function applyBackground(background: Background): void {
+function applyBackground(background: Background): void {
   let style = document.getElementById(STYLE_ID)
   if (!style) {
     style = document.createElement('style')

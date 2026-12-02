@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   BACKGROUND_KEY,
@@ -21,6 +23,7 @@ import {
   setPicture,
   setSolid,
   swapGradient,
+  TRANSLUCENT_FILLS,
   type Background
 } from '../src/renderer/src/state/background'
 
@@ -145,6 +148,38 @@ describe('what is drawn', () => {
     for (const token of ['--bar', '--rail', '--list', '--composer', '--glass', '--glass-strong']) expect(css, token).toMatch(new RegExp(`${token}: #[0-9a-f]{6};`))
     expect(css).not.toContain('rgba(')
     expect(css).not.toContain('--glow')
+  })
+
+  it('makes the card fills (--surface, --surface-hover, --field, --code-bg) solid too, as the tint laid over --backdrop', () => {
+    const dark = backgroundStyle(solid('#1D2540'))
+    // 255 over #0b0d12 at 5%: (11 + 244 * .05, 13 + 242 * .05, 18 + 237 * .05) = (23, 25, 30).
+    expect(dark).toContain('--surface: #17191e;')
+    expect(dark).toMatch(/--surface-hover: #[0-9a-f]{6};/)
+    expect(dark).toMatch(/--field: #[0-9a-f]{6};/)
+    expect(dark).toMatch(/--code-bg: #[0-9a-f]{6};/)
+    const light = backgroundStyle(setKind(setSolid(DEFAULT_BACKGROUND, 'light', '#E9EDF7'), 'solid'))
+    // Black over #f5f5f7 at 4%: (245 * .96, 245 * .96, 247 * .96) = (235, 235, 237).
+    expect(light).toContain('--surface: #ebebed;')
+    for (const css of [dark, light]) expect(css).not.toMatch(/--(surface|field|code-bg)[a-z-]*: rgba/)
+    const gradient = backgroundStyle(setKind(DEFAULT_BACKGROUND, 'gradient'))
+    expect(gradient).toContain('--surface: #17191e;')
+    expect(backgroundStyle(setKind(setPicture(DEFAULT_BACKGROUND, { v: 5 }), 'picture'))).toContain('--surface: #17191e;')
+  })
+
+  it('keeps the translucent fills it flattens the same as theme.css has them', () => {
+    const css = readFileSync(join(__dirname, '../src/renderer/src/styles/theme.css'), 'utf8')
+    const [dark, light] = css.split('@media (prefers-color-scheme: light)') as [string, string]
+    for (const [mode, block] of [['dark', dark], ['light', light]] as const)
+      for (const [name, [r, g, b, a]] of Object.entries(TRANSLUCENT_FILLS[mode])) {
+        const found = new RegExp(`${name}:\\s*rgba\\((\\d+),\\s*(\\d+),\\s*(\\d+),\\s*([\\d.]+)\\)`).exec(block)
+        expect(found, `${mode} ${name}`).not.toBeNull()
+        expect(found!.slice(1).map(Number), `${mode} ${name}`).toEqual([r, g, b, a])
+      }
+  })
+
+  it('gives the quick window a solid as its color, which its background-image cannot take', () => {
+    expect(backgroundStyle(solid('#1D2540'))).toContain("html[data-window='quick'] .quick.started { background-color: #1D2540; }")
+    expect(backgroundStyle(setKind(DEFAULT_BACKGROUND, 'gradient'))).not.toContain('.quick.started')
   })
 
   it('gives each mode its own pick, and leaves a mode whose pick is only previewed to the glow', () => {

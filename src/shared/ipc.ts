@@ -359,7 +359,7 @@ export interface ConduitApi {
    */
   pickLocalFolder(): Promise<string[] | null>
   /**
-   * Settings > Appearance > Background: the system's file dialog for a picture (PNG, JPEG or WebP, up to 20 MB). Main
+   * Settings > Appearance > Background: the system's file dialog for a picture (PNG or JPEG, up to 20 MB). Main
    * checks and decodes it and keeps its own copy, which the page loads from `conduit-file://background/`; the answer
    * is that copy's facts, or why there isn't one.
    */
