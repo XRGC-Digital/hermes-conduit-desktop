@@ -18,6 +18,16 @@ describe('cleanUserText', () => {
     expect(cleanUserText('[screenshot]\n<memory-context>\nrecalled\n</memory-context>').text).toBe('[screenshot]')
   })
 
+  it("drops the turn's context after `[image]` lines like after `[screenshot]` ones", () => {
+    const note = '[Conduit: A plugin note.]\n\n<details><summary>More</summary>x</details>'
+    expect(cleanUserText(`Look at these\n[image]\n[image]\n${note}`).text).toBe('Look at these')
+    expect(cleanUserText('Look\n[Image attached at: /tmp/x.png]\n[screenshot]\n[Conduit: A note.]')).toEqual({
+      text: 'Look',
+      attachments: [{ kind: 'image', value: '/tmp/x.png' }]
+    })
+    expect(cleanUserText('The [image] above is blurry, and [image] again').text).toBe('The [image] above is blurry, and [image] again')
+  })
+
   it("previews a chat's last row without a compaction's summary", () => {
     const prior = '[PRIOR CONTEXT \u2014 for reference only; not a new message]'
     const delimiter = '[END OF PRIOR CONTEXT \u2014 COMPACTION SUMMARY BELOW]'

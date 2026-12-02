@@ -102,8 +102,11 @@ export function withoutCompaction(raw: string, flagged = false): string | null {
 /** Hermes' fence around recalled memory (agent/memory_context.py), to the end when its closing tag was cut off. */
 const MEMORY_CONTEXT = /<\s*memory-context\s*>[\s\S]*?(?:<\s*\/\s*memory-context\s*>|$)/gi
 
-/** One line Hermes stores for each picture a prompt held (agent/session_persistence.py `_image_marker`). */
-const PICTURE_LINE = /^[ \t]*\[screenshot(?: detail=(?:low|high|auto))?\][ \t]*$/
+/**
+ * One line Hermes stores for each picture a prompt held (agent/session_persistence.py `_image_marker`).
+ * A history row without inline images has `[image]` for it instead.
+ */
+const PICTURE_LINE = /^[ \t]*\[(?:screenshot(?: detail=(?:low|high|auto))?|image)\][ \t]*$/
 
 /**
  * A prompt without the context Hermes added for the model on that turn:
@@ -116,7 +119,7 @@ const PICTURE_LINE = /^[ \t]*\[screenshot(?: detail=(?:low|high|auto))?\][ \t]*$
  * MessageNormalizer.removingTurnContext).
  */
 export function removeTurnContext(text: string): string {
-  if (!text.includes('[screenshot') && !/memory-context/i.test(text)) return text
+  if (!text.includes('[screenshot') && !text.includes('[image]') && !/memory-context/i.test(text)) return text
   let lines = text.split('\n')
   let last = -1
   lines.forEach((line, index) => {

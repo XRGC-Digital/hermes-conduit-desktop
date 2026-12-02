@@ -325,13 +325,13 @@ function flaggedSummary(row: HistoryRow): boolean {
 }
 
 /** A user row: a cron report's note, a workstream's brief, or a message of yours. */
-function userRow(key: string, raw: string, at?: number): UserItem | CronReportItem | BriefItem | null {
+function userRow(key: string, raw: string, at?: number, typed?: string): UserItem | CronReportItem | BriefItem | null {
   if (isContextEngineSummary(raw)) return null
   const cron = cronReport(raw)
   if (cron) return { kind: 'cron', key, ...cron, at }
   const brief = workstreamBrief(raw)
   if (brief) return { kind: 'brief', key, ...brief, at }
-  return userItem(key, raw, at)
+  return userItem(key, raw, at, typed)
 }
 
 const REVIEW_PREFIX = '💾 self-improvement review:'
@@ -451,8 +451,16 @@ function toMillis(timestamp: number | null | undefined): number | undefined {
 }
 
 /** A person's message without what Hermes stored around it; null when nothing is left to show. */
-function userItem(key: string, raw: string, at?: number): UserItem | null {
-  const { text, attachments } = cleanUserText(raw)
+function userItem(key: string, raw: string, at?: number, typed?: string): UserItem | null {
+  const cleaned = cleanUserText(raw)
+  let { text, attachments } = cleaned
+  // Hermes keeps what was typed apart from the turn's context; its `@image:` lines are the pictures.
+  if (typed) {
+    const own = cleanUserText(typed)
+    text = own.text
+    const seen = new Set(own.attachments.map(a => `${a.kind}:${a.value}`))
+    attachments = [...own.attachments, ...cleaned.attachments.filter(a => !seen.has(`${a.kind}:${a.value}`))]
+  }
   if (!text && !attachments.length) return null
   return { kind: 'user', key, text, at, ...(attachments.length ? { attachments } : {}) }
 }
@@ -533,10 +541,13 @@ export function fromHistory(rows: HistoryRow[]): TranscriptItem[] {
     switch (row.role) {
       case 'user': {
         const own = withoutCompaction(rowText(row), flaggedSummary(row))
-        const item = own === null ? null : userRow(key, own, at)
+        const meta = metadataOf(row.display_metadata)
+        const asked = meta?.typed_ask
+        const typed = typeof asked === 'string' && asked.trim() ? asked : undefined
+        const item = own === null ? null : userRow(key, own, at, typed)
         if (item?.kind === 'user') {
           // The agent can react to your messages too (issue 1020).
-          const reactions = reactionsFrom(metadataOf(row.display_metadata)?.reactions)
+          const reactions = reactionsFrom(meta?.reactions)
           items.push({
             ...item,
             ...(row.display_kind === 'steer' ? { steer: true as const } : {}),

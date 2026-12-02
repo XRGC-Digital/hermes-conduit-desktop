@@ -257,6 +257,38 @@ describe('sending', () => {
   })
 })
 
+describe('a user row with pictures', () => {
+  const stored = 'This is what I see.\n[image]\n[image]\n\n[Conduit: A plugin note.]\n\n<details>x</details>'
+  const userOf = (display_metadata: unknown, text = stored) => {
+    const item = fromHistory([{ role: 'user', text, row_id: 1, display_metadata } as never]).find(i => i.kind === 'user')
+    return item && item.kind === 'user' ? { text: item.text, attachments: item.attachments ?? [] } : null
+  }
+
+  it('shows the typed words from typed_ask, its pictures as attachments', () => {
+    const typed_ask = 'This is what I see.\n@image:/tmp/x.png\n@image:/tmp/y.png'
+    const want = {
+      text: 'This is what I see.',
+      attachments: [
+        { kind: 'image', value: '/tmp/x.png' },
+        { kind: 'image', value: '/tmp/y.png' }
+      ]
+    }
+    expect(userOf({ typed_ask })).toEqual(want)
+    expect(userOf(JSON.stringify({ typed_ask }))).toEqual(want)
+  })
+
+  it('cuts the context after `[image]` lines when there is no typed_ask', () => {
+    expect(userOf(null)).toEqual({ text: 'This is what I see.', attachments: [] })
+    expect(userOf({ typed_ask: '  ' })).toEqual({ text: 'This is what I see.', attachments: [] })
+  })
+
+  it('keeps its `[screenshot]` pictures as before', () => {
+    const text = 'Look\n[Image attached at: /tmp/x.png]\n[screenshot]\n[Conduit: A plugin note.]'
+    expect(userOf(null, text)).toEqual({ text: 'Look', attachments: [{ kind: 'image', value: '/tmp/x.png' }] })
+    expect(userOf({ typed_ask: 'Look\n@image:/tmp/x.png' }, text)).toEqual({ text: 'Look', attachments: [{ kind: 'image', value: '/tmp/x.png' }] })
+  })
+})
+
 describe('reactions', () => {
   const reply = (rowId?: number) =>
     fromHistory([
