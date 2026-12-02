@@ -125,10 +125,17 @@ export function noteRowSettled(requestId: string): void {
  * Questions answered on Hermes' own card here, by chat and words, with when (issue 1011): the plugin's row for one
  * keeps its card until its loop ends, and the rows read before the click would draw it again the moment Hermes'
  * card goes. Only a wait that began by then is that question: the same words asked again later draw their card.
- * The plugin keeps the first 600 characters of a question, trimmed.
+ * The plugin keeps the first 600 characters of a question (`question[:600]`); both sides are cut the same way,
+ * then trimmed.
  */
 const answeredHere = new Map<string, number>()
-const answeredKey = (sessionId: string, question: string) => `${sessionId}\n${question.trim().slice(0, 600)}`
+const answeredKey = (sessionId: string, question: string) => `${sessionId}\n${question.slice(0, 600).trim()}`
+/**
+ * A row's `at` is the plugin host's clock and the answer's time this computer's: a host running up to this far
+ * ahead still has its row taken for the question answered. The same words asked again within it stay hidden too,
+ * but Hermes' own card holds such a wait while it lasts.
+ */
+export const ANSWER_CLOCK_SLACK_MS = 2 * 60_000
 
 export function noteQuestionAnswered(sessionId: string, question: string, at = Date.now()): void {
   const key = answeredKey(sessionId, question)
@@ -137,10 +144,12 @@ export function noteQuestionAnswered(sessionId: string, question: string, at = D
   if (answeredHere.size > MOST_SETTLED) answeredHere.delete(answeredHere.keys().next().value!)
 }
 
+/** Whether a wait that began at `began` was answered here. A row with no time (an older plugin) isn't: its card draws. */
 function answeredBefore(ids: readonly string[], question: string, began: number): boolean {
+  if (!(began > 0)) return false
   return ids.some(id => {
     const at = answeredHere.get(answeredKey(id, question))
-    return at !== undefined && began <= at
+    return at !== undefined && began <= at + ANSWER_CLOCK_SLACK_MS
   })
 }
 

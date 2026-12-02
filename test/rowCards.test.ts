@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PendingRequest } from '../src/shared/ipc'
-import { rowCards, waitingFromResponse } from '../src/renderer/src/state/needsYou'
+import { ANSWER_CLOCK_SLACK_MS, rowCards, waitingFromResponse } from '../src/renderer/src/state/needsYou'
 import { answeredOnHermesCard, lockAnswer } from '../src/renderer/src/state/lockAnswer'
 
 const card = {
@@ -146,9 +146,42 @@ describe("a relayed question answered on Hermes' own card (issue 1011)", () => {
     await lockAnswer(asked('clr-f', 'live-6', 'Ship it?'), 'clr-f', 'Leave it')
     const before = waitingFromResponse({ waiting: [relayed('conduit-push-f', 'Ship it?', ['live-6'])], card_answers: true }, 'furina')
     expect(rowCards(before, [], 'furina', ['live-6'])).toEqual([])
-    const later = { ...relayed('conduit-push-g', 'Ship it?', ['live-6']), at: answeredAt + 60_000 }
+    const later = { ...relayed('conduit-push-g', 'Ship it?', ['live-6']), at: answeredAt + ANSWER_CLOCK_SLACK_MS + 60_000 }
     const again = waitingFromResponse({ waiting: [later], card_answers: true }, 'furina')
     expect(rowCards(again, [], 'furina', ['live-6']).map(c => c.id)).toEqual(['relay-conduit-push-g'])
+  })
+
+  it("takes a row stamped by a host clock running a minute fast for the question answered", async () => {
+    stub(true)
+    const answeredAt = Date.now()
+    await lockAnswer(asked('clr-k', 'live-9', 'Merge now?'), 'clr-k', 'Leave it')
+    // The host stamped its wait a minute after this computer's answer time, though it began before the click.
+    const fast = { ...relayed('conduit-push-k', 'Merge now?', ['live-9']), at: answeredAt + 60_000 }
+    expect(rowCards(waitingFromResponse({ waiting: [fast], card_answers: true }, 'furina'), [], 'furina', ['live-9'])).toEqual([])
+  })
+
+  it('draws the card for a row with no time (an older plugin), even after the same words were answered', async () => {
+    stub(true)
+    await lockAnswer(asked('clr-l', 'live-10', 'Restart it?'), 'clr-l', 'Leave it')
+    const { at: _at, ...untimed } = relayed('conduit-push-l', 'Restart it?', ['live-10'])
+    const rows = waitingFromResponse({ waiting: [untimed], card_answers: true }, 'furina')
+    expect(rows[0].at).toBe(0)
+    expect(rowCards(rows, [], 'furina', ['live-10']).map(c => c.id)).toEqual(['relay-conduit-push-l'])
+  })
+
+  it("matches a long question the way the plugin cuts it: 600 characters, then trimmed", async () => {
+    stub(true)
+    const question = `${' '.repeat(10)}${'x'.repeat(700)}`
+    await lockAnswer(asked('clr-m', 'live-11', question), 'clr-m', 'Leave it')
+    // The plugin keeps question[:600]: the leading spaces count toward the 600.
+    const row = relayed('conduit-push-m', question.slice(0, 600), ['live-11'])
+    expect(rowCards(waitingFromResponse({ waiting: [row], card_answers: true }, 'furina'), [], 'furina', ['live-11'])).toEqual([])
+  })
+
+  it('reads the lists again only when a question was noted', () => {
+    const events = stubLock('answered')
+    answeredOnHermesCard(served('clr-n', 'live-12', 'Which zone?'), ['not-a-question'])
+    expect(events).toEqual([])
   })
 
   it("remembers every question Skip all left blank on Hermes' card", () => {
