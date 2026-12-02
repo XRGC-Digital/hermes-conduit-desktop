@@ -16350,7 +16350,8 @@ button.rail-brand-button:hover {
   color: var(--text-2);
 }
 .bg-row-label.bg-stop {
-  width: 40px;
+  min-width: 72px;
+  white-space: nowrap;
 }
 .bg-color {
   display: flex;
