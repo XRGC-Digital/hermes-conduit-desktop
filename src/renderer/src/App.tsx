@@ -98,7 +98,7 @@ import { useFollowUps, usePredictions } from './state/usePredictions'
 import { SummaryHost } from './state/useStepSummaries'
 import { chatDraft, composerDrafts } from './state/composerDrafts'
 import { openElsewhereMessage, owner } from './state/chatTakeover'
-import type { Bot } from './state/bots'
+import { soleShownBot, type Bot } from './state/bots'
 import type { ChatRow } from './state/chats'
 import { forgetAvatars, setAvatarHost, useBots } from './state/useBots'
 import { mentionCandidates, withMentionNote, withoutMentionNote } from './state/botMentions'
@@ -614,12 +614,15 @@ function Shell({
   const chatProfileRef = useRef(chatProfile)
   const chatPane = useRef<HTMLElement>(null)
   chatProfileRef.current = chatProfile
+  // With the server's default hidden and one bot shown, that bot (issue 1041); set once the roster is read, below.
+  const soleBotRef = useRef<string | null>(null)
+  const newChatBot = () => chatProfileRef.current ?? soleBotRef.current ?? undefined
   // `profile`: the one New Chat under All was asked for; else the profile chosen in the column.
   const newChat = useCallback((profile?: string) => {
     setArchivedOpen(false)
     setSection('chats')
     // Each New Chat is a draft of its own: the picks of the one before don't carry into it (only the Project chip keeps them).
-    setSelected({ id: null, profile: profile ?? chatProfileRef.current ?? undefined, draft: ++draftCount.current })
+    setSelected({ id: null, profile: profile ?? newChatBot(), draft: ++draftCount.current })
   }, [])
 
   // The Mac's menu bar sends its shortcuts; elsewhere the window reads Ctrl and the same key.
@@ -669,7 +672,7 @@ function Shell({
     const draft = ++draftCount.current
     setArchivedOpen(false)
     setSection('chats')
-    setSelected({ id: null, profile: request.profile ?? chatProfileRef.current ?? undefined, ...(request.title ? { title: request.title } : {}), draft })
+    setSelected({ id: null, profile: request.profile ?? newChatBot(), ...(request.title ? { title: request.title } : {}), draft })
     if (!request.text) return
     // Asked only about text the dialog shows whole; longer text waits in the composer, where it can all be read.
     const asks = request.sends && request.text.trim().length <= NEW_CHAT_PREVIEW_MAX
@@ -807,6 +810,7 @@ function Shell({
   }, [])
 
   const roster = useBots(connected, status.url ?? '')
+  soleBotRef.current = soleShownBot(roster)
   // The phone's tab layout, kept for this dashboard's next launch (not this one: the page is already open).
   useEffect(() => {
     if (!connected || !status.url) return
@@ -2532,7 +2536,7 @@ function Shell({
         // An archived chat's tab closes, as a deleted one's does; on screen, the tab beside it shows.
         const dropped = dropChatTabs(tabsRef.current, row)
         if (dropped.tabs !== tabsRef.current) setTabs(dropped.tabs)
-        const next = dropped.show ? tabTarget(dropped.show) : { id: null, profile: chatProfileRef.current ?? undefined, draft: ++draftCount.current }
+        const next = dropped.show ? tabTarget(dropped.show) : { id: null, profile: newChatBot(), draft: ++draftCount.current }
         setSelected(current => sameProfileAs(current.profile, row.profile) &&
           (current.id === row.id || (current === selected && chat.storedId === row.id))
           ? next
