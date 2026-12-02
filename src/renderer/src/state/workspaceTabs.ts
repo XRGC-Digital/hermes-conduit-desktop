@@ -179,9 +179,15 @@ export function opensInTab(e: Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey'>
 }
 
 /**
- * A new chat link's draft, opened before the roster was read (at launch), takes `bot` once it is (issue 1041): only
- * while it's still that unsent draft with no bot of its own. Anything else is left as it is.
+ * A draft opened before the roster was read (the launch's own, or a new chat link's) takes `bot` once it is (issue
+ * 1041): only while it's still that draft, with no bot of its own and nothing sent from it (`sent`: a chat already
+ * started on the server's default stays there). Anything else is left as it is.
  */
-export function draftTakesBot<T extends { id: string | null; draft?: number; profile?: string }>(selected: T, draft: number, bot: string): T {
-  return selected.id === null && selected.draft === draft && !selected.profile ? { ...selected, profile: bot } : selected
+export function draftTakesBot<T extends { id: string | null; draft?: number; profile?: string }>(
+  selected: T,
+  draft: number,
+  bot: string,
+  sent = false
+): T {
+  return !sent && selected.id === null && selected.draft === draft && !selected.profile ? { ...selected, profile: bot } : selected
 }

@@ -618,8 +618,11 @@ function Shell({
   // The bots shown, once read (below): a New Chat that asked for no bot takes All's one bot (issue 1041).
   const rosterBots = useRef<Bot[] | null>(null)
   const newChatBot = () => chatProfileRef.current ?? soleBotInAll(rosterBots.current, readLeftOut()) ?? undefined
-  // A new chat link opened before the roster was read: its draft, which takes All's one bot once it is.
-  const linkDraftAwaitingRoster = useRef<number | null>(null)
+  // A draft opened before the roster was read, the launch's own or a new chat link's: it takes All's one bot once it
+  // is, while nothing was sent from it.
+  const draftAwaitingRoster = useRef<number | null>(selected.draft ?? null)
+  const draftSent = useRef(false)
+  draftSent.current = !!(chat.liveId || chat.storedId)
   // `profile`: the one New Chat under All was asked for; else the profile chosen in the column.
   const newChat = useCallback((profile?: string) => {
     setArchivedOpen(false)
@@ -676,7 +679,7 @@ function Shell({
     setArchivedOpen(false)
     setSection('chats')
     setSelected({ id: null, profile: request.profile ?? newChatBot(), ...(request.title ? { title: request.title } : {}), draft })
-    if (!request.profile && !chatProfileRef.current && rosterBots.current === null) linkDraftAwaitingRoster.current = draft
+    draftAwaitingRoster.current = !request.profile && !chatProfileRef.current && rosterBots.current === null ? draft : null
     if (!request.text) return
     // Asked only about text the dialog shows whole; longer text waits in the composer, where it can all be read.
     const asks = request.sends && request.text.trim().length <= NEW_CHAT_PREVIEW_MAX
@@ -816,11 +819,11 @@ function Shell({
   const roster = useBots(connected, status.url ?? '')
   rosterBots.current = roster.bots
   useEffect(() => {
-    const draft = linkDraftAwaitingRoster.current
+    const draft = draftAwaitingRoster.current
     if (draft === null || roster.bots === null) return
-    linkDraftAwaitingRoster.current = null
-    const bot = soleBotInAll(roster.bots, readLeftOut())
-    if (bot) setSelected(s => draftTakesBot(s, draft, bot))
+    draftAwaitingRoster.current = null
+    const bot = chatProfileRef.current ? null : soleBotInAll(roster.bots, readLeftOut())
+    if (bot) setSelected(s => draftTakesBot(s, draft, bot, draftSent.current))
   }, [roster.bots])
   // The phone's tab layout, kept for this dashboard's next launch (not this one: the page is already open).
   useEffect(() => {
@@ -1595,7 +1598,7 @@ function Shell({
   }
   /** The strip's +: a new chat, in the profile the list shows, in a tab of its own. */
   const newTab = () => {
-    const profile = chatProfileRef.current ?? selected.profile
+    const profile = chatProfileRef.current ?? selected.profile ?? newChatBot()
     setTabs(tabs => openInNewTab(tabs, { id: null, profile }, nextTabKey()))
     newChat(profile)
   }

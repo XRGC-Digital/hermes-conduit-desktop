@@ -39,8 +39,8 @@ describe('soleBotInAll (issue 1041)', () => {
   })
 })
 
-describe('draftTakesBot: a link opened before the roster was read', () => {
-  it('gives the bot to the link draft while it is still that unsent draft with no bot', () => {
+describe("draftTakesBot: the launch's draft or a link's, opened before the roster was read", () => {
+  it('gives the bot to the draft while it is still that unsent draft with no bot', () => {
     expect(draftTakesBot({ id: null, draft: 3 }, 3, 'foster-bot')).toEqual({ id: null, draft: 3, profile: 'foster-bot' })
   })
 
@@ -51,5 +51,8 @@ describe('draftTakesBot: a link opened before the roster was read', () => {
     expect(draftTakesBot(sent, 3, 'foster-bot')).toBe(sent)
     const named = { id: null, draft: 3, profile: 'a' }
     expect(draftTakesBot(named, 3, 'foster-bot')).toBe(named)
+    // A link that sent before the roster came back: its chat started on the server's default and stays there.
+    const started = { id: null, draft: 3 }
+    expect(draftTakesBot(started, 3, 'foster-bot', true)).toBe(started)
   })
 })
