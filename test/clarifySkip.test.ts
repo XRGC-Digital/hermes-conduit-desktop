@@ -72,7 +72,7 @@ describe("Skip all on Hermes' card", () => {
     await act(async () => button.click())
     window.removeEventListener('conduit:waiting-changed', seen)
     const rows = waitingFromResponse(
-      { waiting: [row('p-a', 'Zone?'), row('p-b', 'Size?')].map(r => ({ ...r, session_ids: [session] })), card_answers: true },
+      { waiting: [row('p-a', 'Zone?'), row('p-b', 'Size?'), row('p-c', 'Colour?')].map(r => ({ ...r, session_ids: [session] })), card_answers: true },
       'furina'
     )
     return { answerRequest, events, drawn: rowCards(rows, [], 'furina', [session]).map(c => c.id) }
@@ -82,12 +82,13 @@ describe("Skip all on Hermes' card", () => {
     const { answerRequest, events, drawn } = await skipAll('s-skip-1', true)
     expect(answerRequest).toHaveBeenCalledWith('r-skip', {})
     expect(events).toEqual(['conduit:waiting-changed'])
-    expect(drawn).toEqual([])
+    // Colour? was answered on the card before Skip all, not by it: Skip all doesn't note it.
+    expect(drawn).toEqual(['relay-p-c'])
   })
 
   it('notes nothing when Hermes refuses it, so the relay cards stay', async () => {
     const { events, drawn } = await skipAll('s-skip-2', false)
     expect(events).toEqual([])
-    expect(drawn).toEqual(['relay-p-a', 'relay-p-b'])
+    expect(drawn).toEqual(['relay-p-a', 'relay-p-b', 'relay-p-c'])
   })
 })
