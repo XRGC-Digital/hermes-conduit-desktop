@@ -201,6 +201,29 @@ describe("a relayed question answered on Hermes' own card (issue 1011)", () => {
     expect(rowCards(rows, [], 'furina', ['live-14']).map(c => c.id)).toEqual(['relay-conduit-push-q'])
   })
 
+  it('gives the answer to the older row when a re-ask arrives in the same read, newest first as the lists sort', async () => {
+    stub(true)
+    const answeredAt = Date.now()
+    await lockAnswer(asked('clr-s', 'live-16', 'Continue?'), 'clr-s', 'Leave it')
+    const stale = { ...relayed('conduit-push-s', 'Continue?', ['live-16']), at: answeredAt - 10_000 }
+    const reask = { ...relayed('conduit-push-t', 'Continue?', ['live-16']), at: answeredAt + 60_000 }
+    // useWaiting sorts newest first: the re-ask comes before the row that was open when it was answered.
+    const rows = waitingFromResponse({ waiting: [reask, stale], card_answers: true }, 'furina')
+    expect(rows[0].at).toBeGreaterThan(rows[1].at)
+    expect(rowCards(rows, [], 'furina', ['live-16']).map(c => c.id)).toEqual(['relay-conduit-push-t'])
+    // And on the next read, in either order.
+    expect(rowCards([...rows].reverse(), [], 'furina', ['live-16']).map(c => c.id)).toEqual(['relay-conduit-push-t'])
+  })
+
+  it("collapses whitespace as Python's str.split() does: U+001F splits, U+FEFF doesn't", async () => {
+    stub(true)
+    const question = 'Do it\ufeffnow?\x1fOr later?'
+    await lockAnswer(asked('clr-u', 'live-17', question), 'clr-u', 'Leave it')
+    // " ".join(question.split()) in Python gives "Do it\ufeffnow? Or later?".
+    const row = relayed('conduit-push-u', 'Do it\ufeffnow? Or later?', ['live-17'])
+    expect(rowCards(waitingFromResponse({ waiting: [row], card_answers: true }, 'furina'), [], 'furina', ['live-17'])).toEqual([])
+  })
+
   it('reads the lists again only when a question was noted', () => {
     const events = stubLock('answered')
     answeredOnHermesCard(served('clr-n', 'live-12', 'Which zone?'), ['not-a-question'])

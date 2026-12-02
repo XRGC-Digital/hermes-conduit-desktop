@@ -134,12 +134,15 @@ interface Answered {
 }
 const answeredHere = new Map<string, Answered>()
 /**
- * A question as the plugin's row carries it: `sanitize_decision` collapses its whitespace to single spaces and keeps
- * the first 500 characters (code points, as Python counts them). Both sides are keyed this way. A question with a
- * MEDIA tag still differs: the plugin rewrites the tag, and its row draws again.
+ * A question as the plugin's row carries it: `sanitize_decision` collapses its whitespace to single spaces
+ * (`" ".join(value.split())`) and keeps the first 500 characters (code points, as Python counts them). Both sides are
+ * keyed this way. Python's `str.split()` whitespace isn't JavaScript's `\s` (it adds U+001C to U+001F and U+0085, and
+ * leaves out U+FEFF), so the set is spelled out. A question with a MEDIA tag still differs: the plugin rewrites the
+ * tag, and its row draws again.
  */
+const PYTHON_WHITESPACE = /[\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/
 const answeredKey = (sessionId: string, question: string) =>
-  `${sessionId}\n${Array.from(question.split(/\s+/).filter(Boolean).join(' ')).slice(0, 500).join('')}`
+  `${sessionId}\n${Array.from(question.split(PYTHON_WHITESPACE).filter(Boolean).join(' ')).slice(0, 500).join('')}`
 /**
  * A row's `at` is the plugin host's clock and the answer's time this computer's: a host running up to this far
  * ahead still has its row taken for the question answered.
@@ -154,20 +157,23 @@ export function noteQuestionAnswered(sessionId: string, question: string, at = D
 }
 
 /**
- * Whether row `rowId`, a wait that began at `began`, was answered here. A row with no time (an older plugin) isn't:
- * its card draws. The first row taken for an answer is the only one it hides from then on, so the same words asked
- * again (another wait, another row) within the clock slack still draw their card.
+ * Whether row `rowId`, a wait that began at `began`, takes the answers given here to all of `questions`, claiming any
+ * not yet taken. A row with no time (an older plugin) takes none: its card draws. Each answer is taken by one row only,
+ * the first offered it, so the same words asked again (another wait, another row) within the clock slack still draw
+ * their card. Nothing is claimed unless every question can be.
  */
-function answeredBefore(ids: readonly string[], question: string, rowId: string, began: number): boolean {
-  if (!(began > 0)) return false
-  return ids.some(id => {
-    const answered = answeredHere.get(answeredKey(id, question))
+function takesAnswers(ids: readonly string[], questions: readonly { question: string }[], rowId: string, began: number): boolean {
+  if (!(began > 0) || !questions.length) return false
+  const taken: Answered[] = []
+  for (const { question } of questions) {
+    const answered = ids.map(id => answeredHere.get(answeredKey(id, question))).find(
+      a => a !== undefined && (a.row === undefined ? began <= a.at + ANSWER_CLOCK_SLACK_MS : a.row === rowId)
+    )
     if (!answered) return false
-    if (answered.row !== undefined) return answered.row === rowId
-    if (began > answered.at + ANSWER_CLOCK_SLACK_MS) return false
-    answered.row = rowId
-    return true
-  })
+    taken.push(answered)
+  }
+  for (const answered of taken) answered.row = rowId
+  return true
 }
 
 /**
@@ -189,11 +195,19 @@ export function rowCards(
   const name = profile && profile !== 'default' ? profile : ''
   const live = requests.filter(r => r.method === 'clarify' && own.has(r.sessionId))
   const sessionId = ids.find((id): id is string => !!id)!
-  return rows.flatMap(row => {
+  const relayed = rows.filter(row => {
     const decision = row.decision
-    if (!decision || settledRows.has(decision.requestId) || (row.profile && row.profile !== 'default' ? row.profile : '') !== name) return []
-    if (!row.sessionIds.some(id => own.has(id)) || live.length) return []
-    if (decision.questions.every(q => answeredBefore(ownIds, q.question, row.id, row.at))) return []
+    if (!decision || settledRows.has(decision.requestId) || (row.profile && row.profile !== 'default' ? row.profile : '') !== name) return false
+    return row.sessionIds.some(id => own.has(id)) && !live.length
+  })
+  // The oldest row is offered an answer first, whatever order the rows come in (the lists sort newest first): the wait
+  // that was open when the question was answered is that one, and a later one asking the same words isn't.
+  const answered = new Set(
+    [...relayed].sort((a, b) => a.at - b.at).filter(row => takesAnswers(ownIds, row.decision!.questions, row.id, row.at))
+  )
+  return relayed.flatMap(row => {
+    const decision = row.decision!
+    if (answered.has(row)) return []
     return [
       {
         id: `relay-${decision.requestId}`,

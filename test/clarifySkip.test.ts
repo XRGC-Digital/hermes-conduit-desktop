@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PendingRequest } from '../src/shared/ipc'
 import { rowCards, waitingFromResponse } from '../src/renderer/src/state/needsYou'
+import { WAITING_CHANGED } from '../src/renderer/src/state/lockAnswer'
 
 vi.mock('../src/renderer/src/gateway', () => ({ gateway: { rpc: vi.fn() } }))
 
@@ -59,7 +60,7 @@ describe("Skip all on Hermes' card", () => {
     const answerRequest = vi.fn(async () => answered)
     const events: string[] = []
     const seen = (event: Event) => events.push(event.type)
-    window.addEventListener('conduit:waiting-changed', seen)
+    window.addEventListener(WAITING_CHANGED, seen)
     ;(window as unknown as { conduit: unknown }).conduit = { answerRequest }
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -70,7 +71,7 @@ describe("Skip all on Hermes' card", () => {
     act(() => root.render(createElement(RequestCard, { request })))
     const button = [...host.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Skip all')!
     await act(async () => button.click())
-    window.removeEventListener('conduit:waiting-changed', seen)
+    window.removeEventListener(WAITING_CHANGED, seen)
     const rows = waitingFromResponse(
       { waiting: [row('p-a', 'Zone?'), row('p-b', 'Size?'), row('p-c', 'Colour?')].map(r => ({ ...r, session_ids: [session] })), card_answers: true },
       'furina'
@@ -81,7 +82,7 @@ describe("Skip all on Hermes' card", () => {
   it('notes every question it left blank once Hermes takes it, and reads the lists again', async () => {
     const { answerRequest, events, drawn } = await skipAll('s-skip-1', true)
     expect(answerRequest).toHaveBeenCalledWith('r-skip', {})
-    expect(events).toEqual(['conduit:waiting-changed'])
+    expect(events).toEqual([WAITING_CHANGED])
     // Colour? was answered on the card before Skip all, not by it: Skip all doesn't note it.
     expect(drawn).toEqual(['relay-p-c'])
   })
