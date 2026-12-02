@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { shownHostHttp } from '../src/renderer/src/gateway'
 import { pinnedHostMatches } from '../src/main/keptHosts'
-import { useChatCategories } from '../src/renderer/src/state/chatCategories'
+import { forgetChatCategory, useChatCategories } from '../src/renderer/src/state/chatCategories'
 import type { RpcOutcome } from '../src/shared/ipc'
 
 const A = 'https://a.example'
@@ -93,6 +93,29 @@ describe('a chat category send queued before a dashboard switch (issue 1024)', (
     await show(A)
     expect(state.sent.at(-1)).toEqual({ to: A, value: expect.objectContaining({ chats: { default: { x1: 'Work', x2: 'Work' } } }) })
     expect(localStorage.getItem(`conduit.chatCategories.${A}.unsent`)).toBeNull()
+    root.unmount()
+  })
+
+  it("keeps a deleted chat's category off the next host: the list's and the Archived sheet's delete", async () => {
+    const state = fakeMain()
+    const { show, flush, root, control } = await mount(state)
+    await act(async () => control().file({ id: 'x1' }, 'Work'))
+    await act(async () => control().file({ id: 'x2' }, 'Work'))
+    await flush()
+    state.holding = true
+    // The delete goes through the same pinned http the App hands both delete paths (categoriesHttp).
+    await act(async () => control().file({ id: 'x3' }, 'Work'))
+    await act(async () => forgetChatCategory(A, { id: 'x1' }, shownHostHttp(A)))
+    await flush()
+    expect(state.waiting).toHaveLength(1)
+    await show(B)
+    state.holding = false
+    await act(async () => state.waiting[0].answer())
+    await flush()
+    expect(state.sent.filter(send => send.to === B)).toEqual([])
+    expect(localStorage.getItem(`conduit.chatCategories.${A}.unsent`)).toBe('1')
+    await show(A)
+    expect(state.sent.at(-1)).toEqual({ to: A, value: expect.objectContaining({ chats: { default: { x2: 'Work', x3: 'Work' } } }) })
     root.unmount()
   })
 

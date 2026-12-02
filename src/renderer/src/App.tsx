@@ -1771,7 +1771,7 @@ function Shell({
       try {
         await mutateSession(gateway.http, row.id, row.profile, patch)
         // And its category once Hermes has deleted it (issue 3658), from the list or the open chat's ⋯ menu.
-        if (patch === null) forgetChatCategory(status.url ?? '', row, shownHostHttp(status.url ?? ''))
+        if (patch === null) forgetChatCategory(status.url ?? '', row, categoriesHttp)
       } catch (e) {
         void tell(t('Couldn’t change “{title}”: {reason}', { title: row.title, reason: e instanceof Error ? e.message : String(e) }))
         list.refresh()
@@ -1782,7 +1782,7 @@ function Shell({
       list.refresh()
       return true
     },
-    [list, selected.id, chat.storedId, newChat, updatePins, status.url]
+    [list, selected.id, chat.storedId, newChat, updatePins, status.url, categoriesHttp]
   )
   // A chat's own window can rename or delete it (its header's menu), and closes on a delete: the list reads again.
   const windowsOpen = chatWindowIds.length
@@ -2512,7 +2512,8 @@ function Shell({
       }
       await mutateSession(http, row.id, row.profile, archived === null ? null : { archived })
       // A chat deleted from the Archived sheet leaves its category (issue 3658).
-      if (archived === null) forgetChatCategory(host, row, shownHostHttp(host))
+      // `host` is this render's status.url, so the memoized pin is its own.
+      if (archived === null) forgetChatCategory(host, row, categoriesHttp)
       if (archived === true && row.pinned) {
         try {
           await mutateSession(http, row.id, row.profile, { pinned: false })
