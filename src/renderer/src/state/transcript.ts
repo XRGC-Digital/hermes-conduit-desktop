@@ -325,13 +325,13 @@ function flaggedSummary(row: HistoryRow): boolean {
 }
 
 /** A user row: a cron report's note, a workstream's brief, or a message of yours. */
-function userRow(key: string, raw: string, at?: number, typed?: string): UserItem | CronReportItem | BriefItem | null {
+function userRow(key: string, raw: string, at?: number, typed?: string, stored = false): UserItem | CronReportItem | BriefItem | null {
   if (isContextEngineSummary(raw)) return null
   const cron = cronReport(raw)
   if (cron) return { kind: 'cron', key, ...cron, at }
   const brief = workstreamBrief(raw)
   if (brief) return { kind: 'brief', key, ...brief, at }
-  return userItem(key, raw, at, typed)
+  return userItem(key, raw, at, typed, stored)
 }
 
 const REVIEW_PREFIX = '💾 self-improvement review:'
@@ -451,8 +451,8 @@ function toMillis(timestamp: number | null | undefined): number | undefined {
 }
 
 /** A person's message without what Hermes stored around it; null when nothing is left to show. */
-function userItem(key: string, raw: string, at?: number, typed?: string): UserItem | null {
-  const cleaned = cleanUserText(raw)
+function userItem(key: string, raw: string, at?: number, typed?: string, stored = false): UserItem | null {
+  const cleaned = cleanUserText(raw, stored)
   let { text, attachments } = cleaned
   // Hermes keeps what was typed apart from the turn's context; its `@image:` lines are the pictures.
   if (typed) {
@@ -544,7 +544,7 @@ export function fromHistory(rows: HistoryRow[]): TranscriptItem[] {
         const meta = metadataOf(row.display_metadata)
         const asked = meta?.typed_ask
         const typed = typeof asked === 'string' && asked.trim() ? asked : undefined
-        const item = own === null ? null : userRow(key, own, at, typed)
+        const item = own === null ? null : userRow(key, own, at, typed, true)
         if (item?.kind === 'user') {
           // The agent can react to your messages too (issue 1020).
           const reactions = reactionsFrom(meta?.reactions)

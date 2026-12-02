@@ -298,6 +298,13 @@ describe('a user row with pictures', () => {
     })
   })
 
+  it("keeps an `[image]` line in typed_ask, a live message and a pending send as written", () => {
+    const words = 'Explain this:\n[image]\nKeep this sentence.'
+    expect(userOf({ typed_ask: words })).toEqual({ text: words, attachments: [] })
+    expect(play([{ type: 'user.message', payload: { text: words } }]).items).toMatchObject([{ kind: 'user', text: words }])
+    expect(addPendingUser(emptyTranscript, words).items).toMatchObject([{ kind: 'user', text: words }])
+  })
+
   it('keeps its `[screenshot]` pictures as before', () => {
     const text = 'Look\n[Image attached at: /tmp/x.png]\n[screenshot]\n[Conduit: A plugin note.]'
     expect(userOf(null, text)).toEqual({ text: 'Look', attachments: [{ kind: 'image', value: '/tmp/x.png' }] })
