@@ -23,7 +23,7 @@ export async function lockAnswer(request: PendingRequest, questionId: string, an
   if (request.authority) {
     // Gone means answered elsewhere or its turn ended: Hermes no longer waits for it here.
     const ok = await window.conduit.answerRequest(request.id, { answer: answer ?? '' })
-    if (ok) answeredOnHermesCard(request, questionId)
+    if (ok) answeredOnHermesCard(request, [questionId])
     return ok ? { status: 'ok', remaining: [] } : { status: 'expired' }
   }
   if (request.relay) {
@@ -41,16 +41,19 @@ export async function lockAnswer(request: PendingRequest, questionId: string, an
     return gone ? { status: 'expired' } : { status: 'ok', remaining: reply?.remaining }
   }
   const locked = await gateway.rpc<LockResult>('clarify.lock', { request_id: request.id, question_id: questionId, answer })
-  answeredOnHermesCard(request, questionId)
+  // An expired lock didn't land: the plugin's card, if it has one, may be the way left to answer.
+  if (locked?.status !== 'expired') answeredOnHermesCard(request, [questionId])
   return locked
 }
 
 /**
  * The plugin's row for a question answered on Hermes' card would draw it again from the rows read before the
- * click: it's remembered as answered here, and the lists read again (issue 1011).
+ * click: it's remembered as answered here, and the lists read again (issue 1011). Skip all on Hermes' card
+ * answers every question still open on it at once.
  */
-function answeredOnHermesCard(request: PendingRequest, questionId: string): void {
-  const question = clarifyQuestions(request.params).find(q => q.qid === questionId)
-  if (question) noteQuestionAnswered(request.sessionId, question.question)
+export function answeredOnHermesCard(request: PendingRequest, questionIds: readonly string[]): void {
+  for (const question of clarifyQuestions(request.params)) {
+    if (questionIds.includes(question.qid)) noteQuestionAnswered(request.sessionId, question.question)
+  }
   window.dispatchEvent(new Event(WAITING_CHANGED))
 }

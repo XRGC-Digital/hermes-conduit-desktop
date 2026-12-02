@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { PendingRequest } from '@shared/ipc'
 import { approvalView, clarifyQuestions, lockedAnswers, type ClarifyQuestion } from '../state/needsYou'
 import { inputAnswer, inputPromptView, type InputPromptView } from '../state/inputPrompts'
-import { lockAnswer } from '../state/lockAnswer'
+import { answeredOnHermesCard, lockAnswer } from '../state/lockAnswer'
 import { answering, markExpired, noteLocked, type ExpiredQuestion } from '../state/expiredQuestions'
 import { Icon } from './icons'
 import { t } from '@shared/i18n'
@@ -92,7 +92,8 @@ function ClarifyCard({ request, chatTitle }: { request: PendingRequest; chatTitl
       return
     }
     try {
-      await window.conduit.answerRequest(request.id, {})
+      const open = questions.filter(q => !(q.qid in locked)).map(q => q.qid)
+      if (await window.conduit.answerRequest(request.id, {})) answeredOnHermesCard(request, open)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }

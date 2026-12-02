@@ -122,16 +122,26 @@ export function noteRowSettled(requestId: string): void {
 }
 
 /**
- * Questions answered on Hermes' own card here, by chat and words (issue 1011): the plugin's row for one keeps
- * its card until its loop ends, and the rows read before the click would draw it again the moment Hermes' card
- * goes. The plugin keeps the first 600 characters of a question, trimmed.
+ * Questions answered on Hermes' own card here, by chat and words, with when (issue 1011): the plugin's row for one
+ * keeps its card until its loop ends, and the rows read before the click would draw it again the moment Hermes'
+ * card goes. Only a wait that began by then is that question: the same words asked again later draw their card.
+ * The plugin keeps the first 600 characters of a question, trimmed.
  */
-const answeredHere = new Set<string>()
+const answeredHere = new Map<string, number>()
 const answeredKey = (sessionId: string, question: string) => `${sessionId}\n${question.trim().slice(0, 600)}`
 
-export function noteQuestionAnswered(sessionId: string, question: string): void {
-  answeredHere.add(answeredKey(sessionId, question))
-  if (answeredHere.size > MOST_SETTLED) answeredHere.delete(answeredHere.values().next().value!)
+export function noteQuestionAnswered(sessionId: string, question: string, at = Date.now()): void {
+  const key = answeredKey(sessionId, question)
+  answeredHere.delete(key)
+  answeredHere.set(key, at)
+  if (answeredHere.size > MOST_SETTLED) answeredHere.delete(answeredHere.keys().next().value!)
+}
+
+function answeredBefore(ids: readonly string[], question: string, began: number): boolean {
+  return ids.some(id => {
+    const at = answeredHere.get(answeredKey(id, question))
+    return at !== undefined && began <= at
+  })
 }
 
 /**
@@ -149,6 +159,7 @@ export function rowCards(
 ): PendingRequest[] {
   const own = new Set(ids.filter((id): id is string => !!id))
   if (!own.size) return []
+  const ownIds = [...own]
   const name = profile && profile !== 'default' ? profile : ''
   const live = requests.filter(r => r.method === 'clarify' && own.has(r.sessionId))
   const sessionId = ids.find((id): id is string => !!id)!
@@ -156,7 +167,7 @@ export function rowCards(
     const decision = row.decision
     if (!decision || settledRows.has(decision.requestId) || (row.profile && row.profile !== 'default' ? row.profile : '') !== name) return []
     if (!row.sessionIds.some(id => own.has(id)) || live.length) return []
-    if (decision.questions.every(q => [...own].some(id => answeredHere.has(answeredKey(id, q.question))))) return []
+    if (decision.questions.every(q => answeredBefore(ownIds, q.question, row.at))) return []
     return [
       {
         id: `relay-${decision.requestId}`,
