@@ -56,6 +56,7 @@ import {
   stepTab,
   tabTarget,
   claimSentSelection,
+  draftTakesBot,
   type WorkspaceTab,
   type WorkspaceTabs
 } from './state/workspaceTabs'
@@ -98,7 +99,7 @@ import { useFollowUps, usePredictions } from './state/usePredictions'
 import { SummaryHost } from './state/useStepSummaries'
 import { chatDraft, composerDrafts } from './state/composerDrafts'
 import { openElsewhereMessage, owner } from './state/chatTakeover'
-import { soleShownBot, type Bot } from './state/bots'
+import type { Bot } from './state/bots'
 import type { ChatRow } from './state/chats'
 import { forgetAvatars, setAvatarHost, useBots } from './state/useBots'
 import { mentionCandidates, withMentionNote, withoutMentionNote } from './state/botMentions'
@@ -135,7 +136,7 @@ import { ModelsPage } from './components/ModelsPage'
 import { HostActions } from './components/HostActions'
 import { hostReachable, updateBanner, useHostActions } from './state/hostActions'
 import { ArtifactsPanel, type OtherStore } from './components/ArtifactsPanel'
-import { includedInAll, readLeftOut } from './state/profileGroups'
+import { includedInAll, readLeftOut, soleBotInAll } from './state/profileGroups'
 import { CapabilitiesPage } from './components/CapabilitiesPage'
 import { onAppsDirectory, type AppsRequest } from './state/appsDirectory'
 import { onModelsSettings, type ModelsRequest } from './state/modelsLink'
@@ -614,9 +615,11 @@ function Shell({
   const chatProfileRef = useRef(chatProfile)
   const chatPane = useRef<HTMLElement>(null)
   chatProfileRef.current = chatProfile
-  // With the server's default hidden and one bot shown, that bot (issue 1041); set once the roster is read, below.
-  const soleBotRef = useRef<string | null>(null)
-  const newChatBot = () => chatProfileRef.current ?? soleBotRef.current ?? undefined
+  // The bots shown, once read (below): a New Chat that asked for no bot takes All's one bot (issue 1041).
+  const rosterBots = useRef<Bot[] | null>(null)
+  const newChatBot = () => chatProfileRef.current ?? soleBotInAll(rosterBots.current, readLeftOut()) ?? undefined
+  // A new chat link opened before the roster was read: its draft, which takes All's one bot once it is.
+  const linkDraftAwaitingRoster = useRef<number | null>(null)
   // `profile`: the one New Chat under All was asked for; else the profile chosen in the column.
   const newChat = useCallback((profile?: string) => {
     setArchivedOpen(false)
@@ -673,6 +676,7 @@ function Shell({
     setArchivedOpen(false)
     setSection('chats')
     setSelected({ id: null, profile: request.profile ?? newChatBot(), ...(request.title ? { title: request.title } : {}), draft })
+    if (!request.profile && !chatProfileRef.current && rosterBots.current === null) linkDraftAwaitingRoster.current = draft
     if (!request.text) return
     // Asked only about text the dialog shows whole; longer text waits in the composer, where it can all be read.
     const asks = request.sends && request.text.trim().length <= NEW_CHAT_PREVIEW_MAX
@@ -810,7 +814,14 @@ function Shell({
   }, [])
 
   const roster = useBots(connected, status.url ?? '')
-  soleBotRef.current = soleShownBot(roster)
+  rosterBots.current = roster.bots
+  useEffect(() => {
+    const draft = linkDraftAwaitingRoster.current
+    if (draft === null || roster.bots === null) return
+    linkDraftAwaitingRoster.current = null
+    const bot = soleBotInAll(roster.bots, readLeftOut())
+    if (bot) setSelected(s => draftTakesBot(s, draft, bot))
+  }, [roster.bots])
   // The phone's tab layout, kept for this dashboard's next launch (not this one: the page is already open).
   useEffect(() => {
     if (!connected || !status.url) return
@@ -3344,7 +3355,7 @@ function Shell({
                   connected={connected}
                   selectedId={chat.storedId ?? selected.id}
                   onSelect={item => setSelected({ id: item.id, profile: item.profile ?? chatProfile ?? undefined, title: item.title })}
-                  onNewChat={(folder, project) => setSelected({ id: null, profile: project.profile ?? chatProfile ?? undefined, folder, draft: ++draftCount.current })}
+                  onNewChat={(folder, project) => setSelected({ id: null, profile: project.profile ?? newChatBot(), folder, draft: ++draftCount.current })}
                   onClose={() => setProjectsOpen(false)}
                   isUnread={projectChatUnread}
                   runningIds={runningIds}

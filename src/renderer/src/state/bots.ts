@@ -70,15 +70,6 @@ export interface Roster {
   protocol: boolean
 }
 
-/**
- * The bot a New Chat with no profile asked for goes to: the one bot shown, when the server's default is hidden and
- * no picker is left to choose with (issue 1041). Otherwise null, and the server's default takes it as before.
- */
-export function soleShownBot(roster: { bots: Bot[] | null } | null | undefined): string | null {
-  const shown = roster?.bots ?? []
-  return shown.length === 1 && !shown[0].isDefault ? shown[0].name : null
-}
-
 export function rosterFromProfiles(body: unknown): Roster {
   const protocol = !!body && typeof body === 'object' && (body as { bot_mode_protocol?: unknown }).bot_mode_protocol === true
   const list = body && typeof body === 'object' ? (body as { profiles?: unknown }).profiles : undefined

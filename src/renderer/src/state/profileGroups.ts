@@ -160,3 +160,14 @@ export function newChatProfiles<B extends { name: string; isDefault?: boolean }>
   const listed = bots.filter(b => included.has(b.name.toLowerCase()))
   return [...listed.filter(b => b.isDefault), ...listed.filter(b => !b.isDefault)]
 }
+
+/**
+ * The bot a New Chat that asked for none goes to (issue 1041), by the phone's rule, "All with one profile in it: that
+ * one": the one bot New Chat would offer under All (`newChatProfiles`, as the chat list's + button picks). Null when
+ * All holds more than one, or when the one is the server's default, which takes such a chat anyway; null too while
+ * the roster isn't read yet.
+ */
+export function soleBotInAll<B extends { name: string; isDefault?: boolean }>(bots: B[] | null | undefined, leftOut: string[]): string | null {
+  const offered = newChatProfiles(bots ?? [], leftOut)
+  return offered.length === 1 && !offered[0].isDefault ? offered[0].name : null
+}

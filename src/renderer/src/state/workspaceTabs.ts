@@ -177,3 +177,11 @@ export const showsTabStrip = (tabs: WorkspaceTabs) => tabs.tabs.length > 1
 export function opensInTab(e: Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey'>, mac = globalThis.window?.conduit?.platform === 'darwin'): boolean {
   return e.button === 1 || (e.button === 0 && (mac ? e.metaKey : e.ctrlKey))
 }
+
+/**
+ * A new chat link's draft, opened before the roster was read (at launch), takes `bot` once it is (issue 1041): only
+ * while it's still that unsent draft with no bot of its own. Anything else is left as it is.
+ */
+export function draftTakesBot<T extends { id: string | null; draft?: number; profile?: string }>(selected: T, draft: number, bot: string): T {
+  return selected.id === null && selected.draft === draft && !selected.profile ? { ...selected, profile: bot } : selected
+}
