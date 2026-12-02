@@ -27,6 +27,7 @@ const MH_MAGIC_64 = 0xfeedfacf
 const FAT_MAGIC = 0xcafebabe
 const FAT_MAGIC_64 = 0xcafebabf
 const LC_UUID = 0x1b
+const UUID_COMMAND_SIZE = 24
 const MACH_HEADER_64_SIZE = 32
 
 /** The UUID for one slice: RFC 9562 version 8 (custom), from the appId and the slice's CPU type. */
@@ -43,6 +44,7 @@ function slices(binary) {
     const wide = binary.readUInt32BE(0) === FAT_MAGIC_64
     const count = binary.readUInt32BE(4)
     const entry = wide ? 32 : 20
+    if (8 + count * entry > binary.length) throw new Error('universal header runs past the end of the file')
     return Array.from({ length: count }, (_, i) => {
       const at = 8 + i * entry
       return wide ? Number(binary.readBigUInt64BE(at + 8)) : binary.readUInt32BE(at + 8)
@@ -62,7 +64,11 @@ function uuidField(binary, start) {
   for (let i = 0; i < count; i++) {
     if (at + 8 > binary.length) break
     const size = binary.readUInt32LE(at + 4)
-    if (binary.readUInt32LE(at) === LC_UUID) return { offset: at + 8, cpuType }
+    // A uuid_command is 24 bytes; a shorter one, or one the file ends inside, has no whole UUID to read or write.
+    if (binary.readUInt32LE(at) === LC_UUID) {
+      if (size !== UUID_COMMAND_SIZE || at + UUID_COMMAND_SIZE > binary.length) break
+      return { offset: at + 8, cpuType }
+    }
     if (size < 8) break
     at += size
   }

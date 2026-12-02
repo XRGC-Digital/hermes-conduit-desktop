@@ -68,8 +68,9 @@ jobs:
           app=release/mac-universal/Conduit.app
           # Each slice must carry exactly the UUID pinned in
           # test/macExecutableUuid.test.ts (arm64, then x86_64), never Electron's.
-          dwarfdump --uuid "$app/Contents/MacOS/Conduit"
-          ours=$(dwarfdump --uuid "$app/Contents/MacOS/Conduit" | awk '{print $3, $2}' | sort)
+          uuids=$(dwarfdump --uuid "$app/Contents/MacOS/Conduit")
+          echo "$uuids"
+          ours=$(echo "$uuids" | awk '{print $3, $2}' | sort)
           want=$(printf '%s\n' '(arm64) 538ADE0A-0571-8724-A51A-1076939BC59F' '(x86_64) FE8BB920-E44C-81DC-8FA4-C0C681FA9506' | sort)
           [ "$ours" = "$want" ] || { echo "launcher UUIDs differ from the pinned ones"; exit 1; }
           # Verified as a copy: in place, codesign checks the whole unsigned app.

@@ -91,6 +91,52 @@ describe("the Mac launcher's own UUID (issue 902)", () => {
     expect(() => setUuids(Buffer.from('#!/bin/sh\necho hi\n'.padEnd(64)), 'dev.conduit.desktop')).toThrow('not a 64-bit Mach-O')
     expect(() => setUuids(thin(ARM64, false), 'dev.conduit.desktop')).toThrow('no LC_UUID')
   })
+
+  // Corrupt launchers (issue 1031): each is refused with the hook's own error, never a RangeError or a part-written UUID.
+  it('refuses an LC_UUID cut off before its 16 bytes end', () => {
+    for (const end of [104 + 8, 104 + 8 + 15]) {
+      const cut = thin(ARM64).subarray(0, end)
+      const before = Buffer.from(cut)
+      expect(() => readUuids(cut)).toThrow('no LC_UUID')
+      expect(() => setUuids(cut, 'dev.conduit.desktop')).toThrow('no LC_UUID')
+      expect(cut.equals(before)).toBe(true)
+    }
+  })
+
+  it('refuses an LC_UUID whose cmdsize is not a uuid_command', () => {
+    const odd = thin(ARM64)
+    odd.writeUInt32LE(16, 108)
+    expect(() => setUuids(odd, 'dev.conduit.desktop')).toThrow('no LC_UUID')
+  })
+
+  it('refuses a load command whose cmdsize runs past the end of the file', () => {
+    for (const size of [0x7fffffff, 0xffffffff]) {
+      const long = thin(ARM64)
+      long.writeUInt32LE(size, 36)
+      expect(() => setUuids(long, 'dev.conduit.desktop')).toThrow('no LC_UUID')
+    }
+  })
+
+  it("refuses a universal header whose arch count doesn't fit in the file", () => {
+    for (const count of [1000, 0xffffffff]) {
+      const fat = universal([thin(X86_64), thin(ARM64)]).subarray(0, 4096)
+      fat.writeUInt32BE(count, 4)
+      expect(() => readUuids(fat)).toThrow('universal header')
+      expect(() => setUuids(fat, 'dev.conduit.desktop')).toThrow('universal header')
+    }
+    // Both entries claimed, the file ending inside the second.
+    expect(() => readUuids(universal([thin(X86_64), thin(ARM64)]).subarray(0, 8 + 20 + 12))).toThrow('universal header')
+    const wide = Buffer.alloc(64)
+    wide.writeUInt32BE(0xcafebabf, 0)
+    wide.writeUInt32BE(2, 4)
+    expect(() => readUuids(wide)).toThrow('universal header')
+  })
+
+  it('refuses a universal slice that starts past the end of the file', () => {
+    const fat = universal([thin(X86_64), thin(ARM64)])
+    fat.writeUInt32BE(fat.length + 4096, 8 + 20 + 8)
+    expect(() => setUuids(fat, 'dev.conduit.desktop')).toThrow('not a 64-bit Mach-O')
+  })
 })
 
 describe('the afterPack hook', () => {
