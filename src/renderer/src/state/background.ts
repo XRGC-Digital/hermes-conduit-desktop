@@ -194,7 +194,10 @@ export const setKind = (background: Background, kind: BackgroundKind): Backgroun
 
 export function setSolid(background: Background, mode: Mode, value: string): Background {
   if (!isHex(value)) return background
-  return { ...background, solid: { ...background.solid, [mode]: { color: value.toUpperCase() as Hex, acceptedLowContrast: false } } }
+  const color = value.toUpperCase() as Hex
+  // The same shade again is no change, so "Apply anyway" stays.
+  if (color === background.solid[mode].color) return background
+  return { ...background, solid: { ...background.solid, [mode]: { color, acceptedLowContrast: false } } }
 }
 
 export function setGradient(background: Background, mode: Mode, change: { from?: string; to?: string; angle?: number }): Background {
@@ -205,6 +208,8 @@ export function setGradient(background: Background, mode: Mode, change: { from?:
     angle: change.angle === undefined ? now.angle : whole(change.angle, 0, 360, now.angle),
     acceptedLowContrast: false
   }
+  // The same stops and angle again (a preset already picked, the slider back where it was) is no change, so "Apply anyway" stays.
+  if (next.from === now.from && next.to === now.to && next.angle === now.angle) return background
   return { ...background, gradient: { ...background.gradient, [mode]: next } }
 }
 
@@ -295,6 +300,9 @@ const SOLID_SURFACES: Record<Mode, Record<string, string>> = {
   }
 }
 
+/** The pages that draw the picture: every window but the quick one and the docked frames. */
+const PICTURE_WINDOWS = "html:not([data-window='quick']):not([data-window='docked'])"
+
 /** The CSS value a solid or gradient puts behind the window; null for the others. */
 export function canvasValue(background: Background, mode: Mode): string | null {
   if (background.kind === 'solid') return background.solid[mode].color
@@ -317,9 +325,10 @@ function modeBlock(background: Background, mode: Mode): string {
   else {
     // A picture: a fixed layer behind the page (under everything, a sheet drawn into the body too), blurred, with the window's own ground laid over it by `dim`.
     const { blur, dim, v } = background.picture
+    // Not in the quick window, which paints its own look, nor in a docked frame: that is a separate page (a <webview>) laid over the main window, so its own copy of the picture would sit misaligned and doubled inside the pane. A docked frame shows the window's ground (--backdrop) instead.
     rules.push(
-      `html:not([data-window='quick']) body::before { content: ''; position: fixed; inset: ${-2 * blur}px; z-index: -1; pointer-events: none; background: url("${wallpaperUrl(v)}") center / cover no-repeat; filter: blur(${blur}px); }`,
-      `html:not([data-window='quick']) body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--backdrop); opacity: ${dim / 100}; }`
+      `${PICTURE_WINDOWS} body::before { content: ''; position: fixed; inset: ${-2 * blur}px; z-index: -1; pointer-events: none; background: url("${wallpaperUrl(v)}") center / cover no-repeat; filter: blur(${blur}px); }`,
+      `${PICTURE_WINDOWS} body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--backdrop); opacity: ${dim / 100}; }`
     )
   }
   return rules.join(' ')
@@ -340,6 +349,40 @@ function applyBackground(background: Background): void {
     document.head.appendChild(style)
   }
   style.textContent = backgroundStyle(background)
+}
+
+/** The stored background with no picture: back to glow if the picture was what showed, the solid and gradient picks as they were. */
+export function withoutPicture(background: Background): Background {
+  return { ...background, kind: background.kind === 'picture' ? 'glow' : background.kind, picture: DEFAULT_BACKGROUND.picture }
+}
+
+/**
+ * The picture's copy is kept by the main process, and it's the one that knows
+ * whether it's there: a `conduit.background` restored without the folder, or a
+ * copy deleted by hand, leaves a picture that is set but isn't drawn (and,
+ * set, takes the glow away). So this asks main, and if the copy is gone, the
+ * stored picture is dropped: glow again if that was the kind, nothing left of
+ * the picture's fields. The first paint doesn't wait for the answer (the usual
+ * case, a copy that's there, would pay a round trip for nothing); a missing
+ * copy shows the flat ground for that one round trip and then the glow.
+ * Returns whether something was dropped. A page with no such question (the
+ * website demo) or an answer that fails leaves the stored background alone.
+ */
+export async function dropMissingPicture(): Promise<boolean> {
+  const bridge = window.conduit
+  if (!bridge || !('hasBackground' in bridge)) return false
+  const asked = readBackground().picture.v
+  if (asked <= 0) return false
+  try {
+    if (await bridge.hasBackground()) return false
+  } catch {
+    return false
+  }
+  // Another window may have chosen a picture while main was answering; that one is left alone.
+  const now = readBackground()
+  if (now.picture.v !== asked) return false
+  saveBackground(withoutPicture(now))
+  return true
 }
 
 /** Keeps and draws a change made on this page. */

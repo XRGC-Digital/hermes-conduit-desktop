@@ -767,3 +767,87 @@ describe('the Artifacts page: Saved follows the dashboard and the profile (deskt
     host.remove()
   })
 })
+
+describe('the Artifacts page: Saved is a toggle that keeps the kind filter', () => {
+  const chip = (host: HTMLElement, label: string) => [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith(label))!
+  const names = (host: HTMLElement) => [...host.querySelectorAll('.artifact-name')].map(n => n.textContent)
+  const open = async () => {
+    const path = '../src/renderer/src/components/ArtifactsPanel.tsx'
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ path)) as { ArtifactsPanel: unknown }
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/artifacts/pins')
+        ? {
+            ok: true,
+            pins: [
+              { ...row('/here/sky.png', 1_000), pinned_at: 3_000 },
+              { ...row('/here/notes.md', 1_000), kind: 'document', pinned_at: 2_000 }
+            ]
+          }
+        : { ok: true, items: [row('/here/sky.png', 1_000), row('/here/other.png', 2_000), { ...row('/here/notes.md', 1_000), kind: 'document' }], next_before: null }
+    )
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [] } as never)))
+    await settle()
+    return { host, root }
+  }
+
+  it('lists only the saved images under Images + Saved, and keeps Images when Saved goes off', async () => {
+    const { host, root } = await open()
+    act(() => chip(host, 'Images').click())
+    act(() => chip(host, 'Saved').click())
+    await settle()
+    expect(chip(host, 'Saved').getAttribute('aria-pressed')).toBe('true')
+    expect(chip(host, 'Images').getAttribute('aria-pressed')).toBe('true')
+    expect(names(host)).toEqual(['sky.png'])
+    act(() => chip(host, 'Saved').click())
+    await settle()
+    expect(chip(host, 'Saved').getAttribute('aria-pressed')).toBe('false')
+    expect(chip(host, 'Images').getAttribute('aria-pressed')).toBe('true')
+    expect(names(host).sort()).toEqual(['other.png', 'sky.png'])
+    act(() => root.unmount())
+  })
+
+  it('changes the kind while Saved stays on, and lists every saved one under All', async () => {
+    const { host, root } = await open()
+    act(() => chip(host, 'Saved').click())
+    await settle()
+    expect(names(host).sort()).toEqual(['notes.md', 'sky.png'])
+    act(() => chip(host, 'Files').click())
+    await settle()
+    expect(chip(host, 'Saved').getAttribute('aria-pressed')).toBe('true')
+    expect(names(host)).toEqual(['notes.md'])
+    act(() => root.unmount())
+  })
+
+  it('says nothing matches, not nothing saved, when the saved ones are another kind', async () => {
+    const { host, root } = await open()
+    act(() => chip(host, 'Links').click())
+    act(() => chip(host, 'Saved').click())
+    await settle()
+    expect(names(host)).toEqual([])
+    expect(host.textContent).toContain('Nothing here matches.')
+    expect(host.textContent).not.toContain('Nothing Saved Yet')
+    act(() => root.unmount())
+  })
+
+  it('keeps the Saved chip to turn Saved off when a refresh can’t read the saved set', async () => {
+    const { host, root } = await open()
+    act(() => chip(host, 'Images').click())
+    act(() => chip(host, 'Saved').click())
+    await settle()
+    http.mockImplementation(async (_method: string, path: string) => {
+      if (path.includes('/artifacts/pins')) throw new Error('pins unavailable')
+      return { ok: true, items: [row('/here/sky.png', 1_000), row('/here/other.png', 2_000)], next_before: null }
+    })
+    act(() => (host.querySelector('button[aria-label="Refresh"]') as HTMLButtonElement).click())
+    await settle()
+    const saved = chip(host, 'Saved')
+    expect(saved?.getAttribute('aria-pressed')).toBe('true')
+    act(() => saved.click())
+    await settle()
+    expect(chip(host, 'Images').getAttribute('aria-pressed')).toBe('true')
+    expect(names(host).sort()).toEqual(['other.png', 'sky.png'])
+    act(() => root.unmount())
+  })
+})

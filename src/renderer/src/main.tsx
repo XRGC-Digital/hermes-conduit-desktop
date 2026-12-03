@@ -18,7 +18,7 @@ import './styles/theme.css'
 import './styles/app.css'
 import { setLanguage } from '@shared/i18n'
 import { applyStoredAppearance } from './state/appearance'
-import { applyStoredBackground } from './state/background'
+import { applyStoredBackground, dropMissingPicture } from './state/background'
 import { installMouseBack } from './state/mouseBack'
 import { watchScrolling } from './state/scrollbars'
 import { installTooltips } from './state/tooltips'
@@ -32,6 +32,8 @@ document.documentElement.lang = window.conduit.language.resolved
 document.documentElement.dataset.platform = window.conduit.platform
 applyStoredAppearance()
 applyStoredBackground()
+// A picture whose copy is gone is dropped (state/background.ts).
+void dropMissingPicture()
 // Scrollbars show while a pane scrolls (app.css).
 watchScrolling()
 // Every control's title shows as the app's own tooltip, not the system's (state/tooltips.ts).

@@ -252,14 +252,14 @@ export function workspaceSections(): Section[] {
           key: 'approvals.mode',
           label: t('Approval mode'),
           help: t(
-            "Profile-wide default: manual asks every time; smart asks when risk warrants it; off is YOLO mode. When set to off, Hermes auto-approves everything and per-session YOLO toggles have no effect — that's a Hermes limitation, not a Conduit bug. To use per-session YOLO, set this to manual or smart."
+            'Manual asks before every action that needs approval, Smart lets Hermes judge each action and ask when it’s risky, and Off runs without asking. It applies to every chat in this profile, and the model panel changes it too.'
           ),
           control: {
             kind: 'options',
             options: opts([
               ['manual', t('Manual')],
               ['smart', t('Smart')],
-              ['off', t('YOLO mode')]
+              ['off', t('Off')]
             ]),
             defaultValue: 'smart'
           }
@@ -669,6 +669,8 @@ export function fieldValue(config: unknown, field: Field): boolean | number | st
       if (field.control.kind === 'timezone') return typeof raw === 'string' ? raw : ''
       return typeof raw === 'string' ? raw : typeof raw === 'number' ? String(raw) : field.control.defaultValue
     default: {
+      // YAML reads a bare `off` as false (approvalModeIn): Settings shows Off, as the model panel does.
+      if (field.key === 'approvals.mode' && raw === false) return 'off'
       const value = typeof raw === 'string' && raw ? raw : field.control.defaultValue
       // No engine goes by "default" or "custom" (an older Conduit saved them): Hermes runs its compressor.
       return field.key === 'context.engine' && (value === 'default' || value === 'custom') ? 'compressor' : value

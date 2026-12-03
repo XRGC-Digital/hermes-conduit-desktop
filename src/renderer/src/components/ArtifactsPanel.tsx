@@ -72,7 +72,6 @@ export interface OtherStore {
   label: string
 }
 
-type Tab = ArtifactFilter | 'saved'
 /** A store the list reads: this host's profile ('here'), or a profile of another combined host. */
 type Store = FeedStore & { key: string; dashboard?: string; profile?: string; other?: OtherStore }
 /** The stores read so far, how many hosts' first pages are still out, and the read failure the list shows (this host's, or a dashboard its chip shows alone). */
@@ -139,7 +138,9 @@ const inside = (path: string, folder?: string | null) =>
 
 /** Artifacts beside a chat, or every chat's on a page, after the phone's In This Chat sheet and Artifacts screen. */
 export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShowInFolder, onOpenChat, onClose, page, kept, dashboards, onOpenOtherChat, tabs, otherStores }: Props) {
-  const [tab, setTab] = useState<Tab>('all')
+  // The kind chips and Saved combine: Saved narrows the list to what's kept, the kind to its type.
+  const [filter, setFilter] = useState<ArtifactFilter>('all')
+  const [onlySaved, setOnlySaved] = useState(false)
   const [query, setQuery] = useState('')
   const [words, setWords] = useState('')
   const [feed, setFeed] = useState<Feed>({ stores: [], pending: 1, error: null })
@@ -168,7 +169,6 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
     return () => window.clearTimeout(timer)
   }, [query])
 
-  const filter: ArtifactFilter = tab === 'saved' ? 'all' : tab
   const here = dashboards?.[0]?.url
   // A chip whose dashboard left the group (its chip gone with it) no longer narrows the list.
   const chipped = onlyHost && dashboards?.some(d => d.url === onlyHost) ? onlyHost : null
@@ -188,7 +188,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
 
   // Every store's first page, then each pages on from its own cursor, merged newest first (the phone's ArtifactFeed).
   useEffect(() => {
-    if (tab === 'saved') return
+    if (onlySaved) return
     const id = ++load.current
     const settle = (change: (feed: Feed) => Feed) => id === load.current && setFeed(change)
     const ownShown = !onlyHost || onlyHost === here
@@ -282,7 +282,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
         .catch(() => undefined)
         .finally(() => settle(f => ({ ...f, pending: f.pending - 1 })))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, ids, filter, words, refreshKey, tab, reload, showMissing, onlyHost, live, here, others])
+  }, [profile, ids, filter, words, refreshKey, onlySaved, reload, showMissing, onlyHost, live, here, others])
 
   const otherProfiles = useMemo(
     () => [...new Set((JSON.parse(others) as OtherStore[]).map(store => store.profile))].filter(p => p !== (profile ?? 'default')),
@@ -656,11 +656,11 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
     ))
 
   const list = () => {
-    if (tab === 'saved') {
+    if (onlySaved) {
       if (saved === null) return <div className="ws-note">{t('Loading…')}</div>
       // The profile's own saved set unread: its failure, above what the other stores keep.
       const failed = Array.isArray(saved) ? null : <div className="ws-note error-text">{saved.error}</div>
-      const shown = ownSaved.filter(item => matches(item, query))
+      const shown = ownSaved.filter(item => includes(filter, item.kind) && matches(item, query))
       if (failed && !ownSaved.length) return failed
       if (failed)
         return (
@@ -669,8 +669,9 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
             {grouped(shown, item => item.savedAt ?? item.at)}
           </>
         )
+      // Something is saved, just not of this kind or these words: a no-match note, not the first-save hint.
       if (!shown.length)
-        return query.trim() ? (
+        return query.trim() || ownSaved.length ? (
           <div className="ws-note">{t('Nothing here matches.')}</div>
         ) : (
           <div className="artifact-empty">
@@ -854,17 +855,18 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
             </label>
             <div className="filter-chips artifact-chips" role="group" aria-label={t('Artifacts')}>
               {FILTERS.map(f => (
-                <button key={f} className={tab === f ? 'on' : ''} aria-pressed={tab === f} onClick={() => setTab(f)}>
+                <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
                   {filterTitle(f)}
                 </button>
               ))}
-              {Array.isArray(saved) || saved === null || ownSaved.length ? (
-                <button className={tab === 'saved' ? 'on' : ''} aria-pressed={tab === 'saved'} onClick={() => setTab('saved')}>
+              {/* Kept while Saved is on, so a failed read never leaves Saved on with no chip to turn it off (the phone's `offersSaved || savedOnly`). */}
+              {Array.isArray(saved) || saved === null || ownSaved.length || onlySaved ? (
+                <button className={onlySaved ? 'on' : ''} aria-pressed={onlySaved} onClick={() => setOnlySaved(on => !on)}>
                   {t('Saved')}
                   {ownSaved.length ? ` ${ownSaved.length}` : ''}
                 </button>
               ) : null}
-              {page && dashboards && dashboards.length > 1 && tab !== 'saved'
+              {page && dashboards && dashboards.length > 1 && !onlySaved
                 ? dashboards.map(d => (
                     <button
                       key={d.url}
@@ -877,7 +879,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
                     </button>
                   ))
                 : null}
-              {tab !== 'saved' ? (
+              {!onlySaved ? (
                 <button className={showMissing ? 'on' : ''} aria-pressed={showMissing} onClick={toggleShowMissing}>
                   {t('Show Missing Files')}
                 </button>

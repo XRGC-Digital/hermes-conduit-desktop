@@ -176,6 +176,46 @@ describe('Settings > Appearance > Background', () => {
     expect(host.textContent).toContain('That picture is over 20 MB.')
   })
 
+  it('says so, and keeps what is stored, when the file dialog or the delete fails', async () => {
+    const remove = vi.fn(async () => Promise.reject(new Error('EBUSY')))
+    setConduit({ pickBackground: async () => Promise.reject(new Error('dialog')), removeBackground: remove })
+    await draw()
+    click('Image')
+    await act(async () => button('Choose Picture…')!.click())
+    expect(host.textContent).toContain('Conduit couldn’t use that picture.')
+    localStorage.setItem(BACKGROUND_KEY, JSON.stringify({ kind: 'picture', picture: { v: 4, name: 'a.png', width: 8, height: 8 } }))
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: BACKGROUND_KEY }))
+    })
+    await act(async () => button('Remove')!.click())
+    expect(remove).toHaveBeenCalled()
+    expect(host.textContent).toContain('Conduit couldn’t remove the picture.')
+    expect(host.textContent).toContain('a.png · 8 × 8')
+    expect(readBackground().picture.v).toBe(4)
+    expect(host.textContent).not.toContain('Conduit couldn’t use that picture.')
+  })
+
+  it('drops a picture whose copy is gone when Settings opens, and shows the glow', async () => {
+    localStorage.setItem(BACKGROUND_KEY, JSON.stringify({ kind: 'picture', picture: { v: 4, name: 'a.png', width: 8, height: 8 } }))
+    const has = vi.fn(async () => false)
+    setConduit({ pickBackground: async () => ({ ok: false, reason: 'cancelled' }), hasBackground: has })
+    await act(async () => draw())
+    expect(has).toHaveBeenCalled()
+    expect(button('Glow')!.getAttribute('aria-pressed')).toBe('true')
+    expect(readBackground().picture.v).toBe(0)
+    click('Image')
+    expect(host.textContent).toContain('No picture chosen yet.')
+    expect(host.querySelector('.bg-read')).toBeNull()
+  })
+
+  it('keeps a picture whose copy is there', async () => {
+    localStorage.setItem(BACKGROUND_KEY, JSON.stringify({ kind: 'picture', picture: { v: 4, name: 'a.png', width: 8, height: 8 } }))
+    setConduit({ pickBackground: async () => ({ ok: false, reason: 'cancelled' }), hasBackground: async () => true })
+    await act(async () => draw())
+    expect(button('Image')!.getAttribute('aria-pressed')).toBe('true')
+    expect(host.textContent).toContain('a.png · 8 × 8')
+  })
+
   it('follows a change made in another window', async () => {
     setConduit({})
     await draw()

@@ -366,6 +366,8 @@ export interface ConduitApi {
   pickBackground(): Promise<BackgroundPick>
   /** Deletes the background picture's copy. */
   removeBackground(): Promise<void>
+  /** Whether the background picture's copy is there. The page keeps a picture as set only while it is. */
+  hasBackground(): Promise<boolean>
   /**
    * A path link's right-click menu (desktop issue 686): Show in Folder, Show in Finder or Explorer while this
    * window's dashboard runs on this computer, and Copy Path; `at` places it for the keyboard. The choice, or null when none was picked.
@@ -782,6 +784,7 @@ export const IPC = {
   pickLocalFolder: 'conduit:pick-local-folder',
   pickBackground: 'conduit:pick-background',
   removeBackground: 'conduit:remove-background',
+  hasBackground: 'conduit:has-background',
   pathLinkMenu: 'conduit:path-link-menu',
   showOnComputer: 'conduit:show-on-computer',
   viewHostFile: 'conduit:view-host-file',

@@ -139,6 +139,7 @@ const api: ConduitApi = {
   pickLocalFolder: () => ipcRenderer.invoke(IPC.pickLocalFolder),
   pickBackground: () => ipcRenderer.invoke(IPC.pickBackground),
   removeBackground: () => ipcRenderer.invoke(IPC.removeBackground),
+  hasBackground: () => ipcRenderer.invoke(IPC.hasBackground),
   pathLinkMenu: at => ipcRenderer.invoke(IPC.pathLinkMenu, at),
   showOnComputer: path => ipcRenderer.invoke(IPC.showOnComputer, path),
   viewHostFile: (path, profile, ticket) => ipcRenderer.invoke(IPC.viewHostFile, path, profile, ticket),

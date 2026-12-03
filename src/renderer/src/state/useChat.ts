@@ -13,7 +13,8 @@ import { noteChatSession } from './expiredQuestions'
 import { connectionFrom, connectionOwner, type ConnectionCard } from './connections'
 import { isRuntimeGone } from './runtimeGone'
 import { gateway, GatewayError } from '../gateway'
-import { approvalsOff, onApprovalModeSaved, readApprovalMode } from './approvalMode'
+import { approvalsOff, noteApprovalModeSaved, onApprovalModeSaved, readApprovalMode, type ApprovalMode } from './approvalMode'
+import { updateConfig, withValue } from './profileConfig'
 import { forgetTranscripts, keepTranscript, keptOlderAt, keptTranscript, keyOf } from './transcriptCache'
 import { addChatNote, chatNotes, forgetChatNote, rememberChatNotes, withChatNotes, withoutResetReceipts } from './chatNotes'
 import { TranscriptStore } from './transcriptStore'
@@ -919,7 +920,15 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     }
     return { sid, storedId }
   }, [profile, sessionAuthority, botChat, folder, dispatch])
+  /**
+   * A new chat's session, made on its first send or command. A create still out is the chat's own
+   * first message being made: a second send waits for the same session rather than making one of
+   * its own, which the first would then be moved off (a leftover a call sent while the chat was
+   * being made used to be dropped this way).
+   */
   const createSession = useCallback((): Promise<{ sid: string; storedId: string | null }> => {
+    const out = creating.current as Promise<{ sid: string; storedId: string | null }> | null
+    if (out) return out
     const run = makeSession()
     creating.current = run
     const clear = () => {
@@ -1579,6 +1588,9 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           if (rewrites) await reloadHistory()
           // A gateway without skills.reload rescanned through slash.exec: new skill commands show too.
           if (reload?.verb === 'skills') catalogChanged()
+          // A typed `/approvals <mode>` wrote the profile's mode: every chat in the profile reads it again,
+          // as a Settings save makes them (the gateway listener sends no session info for it).
+          if (name === 'approvals' && arg.trim()) noteApprovalModeSaved(profile ?? '')
           showCompactNote()
           if (result.output) output(result.output)
           return done
@@ -1719,6 +1731,20 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       setChat(c => ({ ...c, yolo: on }))
     },
     [configure, isDraft, pickDraft, createSettled]
+  )
+
+  /**
+   * Sets the chat's profile's approval mode (`approvals.mode`) from the model panel, as Settings saves it:
+   * through the profile's config, which every Hermes takes, so a Bot Chat writes its bot's profile and a
+   * new chat its own before its first send. Every chat in the profile reads it again (onApprovalModeSaved).
+   */
+  const setApprovalMode = useCallback(
+    async (mode: ApprovalMode) => {
+      await updateConfig((method, path, body) => gateway.http(method, path, body), profile ?? '', config => withValue(config, 'approvals.mode', mode))
+      setProfileApprovalMode(mode)
+      noteApprovalModeSaved(profile ?? '')
+    },
+    [profile]
   )
 
   /**
@@ -2045,6 +2071,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     setReasoning,
     setSpeed,
     setYolo,
+    setApprovalMode,
     setFolder,
     noteCorrection,
     takeover,

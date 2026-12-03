@@ -8,7 +8,7 @@
  * picture fails at the decode. The rules are in src/shared/backgroundRules.ts.
  */
 import { app, dialog, nativeImage, type BrowserWindow } from 'electron'
-import { mkdir, open, rm } from 'node:fs/promises'
+import { mkdir, open, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from './atomicWrite'
 import { t } from '../shared/i18n'
@@ -17,6 +17,7 @@ import {
   WALLPAPER_FILE,
   WALLPAPER_HEAD_BYTES,
   WALLPAPER_MAX_BYTES,
+  copyIsGone,
   fitWithin,
   pictureAreas,
   wallpaperRefusal,
@@ -74,6 +75,20 @@ export async function chooseWallpaper(owner: BrowserWindow | null): Promise<Back
     console.warn('Conduit: the background picture was not kept', error)
     return { ok: false, reason: 'write' }
   }
+}
+
+/**
+ * Whether the stored copy is there as a regular file. Any failure other than a
+ * missing file rejects, so the page leaves the stored background alone.
+ */
+export async function hasWallpaper(): Promise<boolean> {
+  return stat(wallpaperPath()).then(
+    info => info.isFile(),
+    error => {
+      if (copyIsGone(error)) return false
+      throw error
+    }
+  )
 }
 
 export async function removeWallpaper(): Promise<void> {
