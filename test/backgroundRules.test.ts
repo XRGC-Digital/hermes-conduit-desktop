@@ -4,6 +4,7 @@ import {
   WALLPAPER_HEAD_BYTES,
   WALLPAPER_LONG_SIDE,
   WALLPAPER_MAX_BYTES,
+  copyIsGone,
   fitWithin,
   isWallpaperRequest,
   pictureAreas,
@@ -105,6 +106,15 @@ describe('the stored copy', () => {
     expect(isWallpaperRequest(new URL(wallpaperUrl(3)))).toBe(true)
     expect(isWallpaperRequest(new URL('conduit-file://background/other.png'))).toBe(false)
     expect(isWallpaperRequest(new URL('conduit-file://0a1b2c/file.png'))).toBe(false)
+  })
+
+  it('counts as gone only when the file or its folder is missing, not when the disk refuses or fails', () => {
+    const failure = (code: string) => Object.assign(new Error(code), { code })
+    expect(copyIsGone(failure('ENOENT'))).toBe(true)
+    expect(copyIsGone(failure('ENOTDIR'))).toBe(true)
+    for (const code of ['EACCES', 'EPERM', 'EMFILE', 'EIO', 'EBUSY']) expect(copyIsGone(failure(code))).toBe(false)
+    expect(copyIsGone(new Error('no code'))).toBe(false)
+    expect(copyIsGone(null)).toBe(false)
   })
 })
 

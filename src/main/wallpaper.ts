@@ -17,6 +17,7 @@ import {
   WALLPAPER_FILE,
   WALLPAPER_HEAD_BYTES,
   WALLPAPER_MAX_BYTES,
+  copyIsGone,
   fitWithin,
   pictureAreas,
   wallpaperRefusal,
@@ -76,9 +77,18 @@ export async function chooseWallpaper(owner: BrowserWindow | null): Promise<Back
   }
 }
 
-/** Whether the stored copy is there as a regular file. */
+/**
+ * Whether the stored copy is there as a regular file. Any failure other than a
+ * missing file rejects, so the page leaves the stored background alone.
+ */
 export async function hasWallpaper(): Promise<boolean> {
-  return stat(wallpaperPath()).then(info => info.isFile(), () => false)
+  return stat(wallpaperPath()).then(
+    info => info.isFile(),
+    error => {
+      if (copyIsGone(error)) return false
+      throw error
+    }
+  )
 }
 
 export async function removeWallpaper(): Promise<void> {

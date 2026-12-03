@@ -94,6 +94,16 @@ export const wallpaperUrl = (version: number) => `${FILE_SCHEME}://${BACKGROUND_
 /** Whether a conduit-file request is for the stored copy. */
 export const isWallpaperRequest = (url: URL) => url.hostname === BACKGROUND_HOST && url.pathname === `/${WALLPAPER_FILE}`
 
+/**
+ * Whether a failed look at the stored copy means it's gone. Only a missing file
+ * or folder says so: a refused, busy or failing disk says nothing about the
+ * picture, and taking that as gone would drop a good picture for good.
+ */
+export const copyIsGone = (error: unknown) => {
+  const code = (error as { code?: unknown } | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
 const AREAS = 12
 
 /** The window's own ground in each mode (--backdrop), 0 to 255: what a see-through part of a picture is laid over. */
