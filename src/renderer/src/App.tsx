@@ -2090,37 +2090,50 @@ function Shell({
       : cleanTitle(chat.title || selected.title || '') || (selected.id ? '' : t('New chat'))
 
   // The open chat's own menu (issue 448): its row's steps, where the Chats list has its row.
-  const headerMenu =
-    openRow && section === 'chats' && !dockedChat
-      ? chatMenuItems(openRow, {
-          // An unpinned or archived chat leaves the saved pinned order, as from its row's menu (desktop#503).
-          archive: connected
-            ? () =>
-                void changeArchived(openRow, true).then(archived => {
-                  if (archived && openRow.pinned) dropFromSavedOrder(markHost, openRow, prefsHttp)
-                })
-            : undefined,
-          pin: () => {
-            // As with Archive: only drop the saved place once Hermes has accepted the unpin.
-            void chatAction(openRow, { pinned: !openRow.pinned }).then(ok => {
-              if (ok && openRow.pinned) dropFromSavedOrder(markHost, openRow, prefsHttp)
+  const menuItemsFor = (row: ChatRow) =>
+    chatMenuItems(row, {
+      // An unpinned or archived chat leaves the saved pinned order, as from its row's menu (desktop#503).
+      archive: connected
+        ? () =>
+            void changeArchived(row, true).then(archived => {
+              if (archived && row.pinned) dropFromSavedOrder(markHost, row, prefsHttp)
             })
-          },
-          star: { on: isStarred(marks, openRow), toggle: () => updateMarks(current => toggleStar(current, openRow)) },
-          done: chatDone.available ? { on: isRowDone(openRow), toggle: () => chatDone.toggle(openRow) } : undefined,
-          mute: chatMute.available ? { now: rowMute(openRow), set: seconds => chatMute.setMute(openRow, seconds) } : undefined,
-          rename: async () => {
-            const name = (await askText(t('Rename'), openRow.title))?.trim()
-            if (name && name !== openRow.title) void chatAction(openRow, { title: name })
-          },
-          move: { targets: () => moveTargets(openRow), to: target => void moveToProject(openRow, target) },
-          exportChat: connected ? () => void exportChat(openRow.id, openRow.profile, openRow.title, tell) : undefined,
-          remove: async () => {
-            if (await ask(`${t('Delete conversation?')}\n\n${t('This permanently deletes the conversation and cannot be undone.')}`, { confirm: t('Delete'), destructive: true }))
-              void chatAction(openRow, null)
-          }
+        : undefined,
+      pin: () => {
+        // As with Archive: only drop the saved place once Hermes has accepted the unpin.
+        void chatAction(row, { pinned: !row.pinned }).then(ok => {
+          if (ok && row.pinned) dropFromSavedOrder(markHost, row, prefsHttp)
         })
-      : undefined
+      },
+      star: { on: isStarred(marks, row), toggle: () => updateMarks(current => toggleStar(current, row)) },
+      done: chatDone.available ? { on: isRowDone(row), toggle: () => chatDone.toggle(row) } : undefined,
+      mute: chatMute.available ? { now: rowMute(row), set: seconds => chatMute.setMute(row, seconds) } : undefined,
+      rename: async () => {
+        const name = (await askText(t('Rename'), row.title))?.trim()
+        if (name && name !== row.title) void chatAction(row, { title: name })
+      },
+      move: { targets: () => moveTargets(row), to: target => void moveToProject(row, target) },
+      exportChat: connected ? () => void exportChat(row.id, row.profile, row.title, tell) : undefined,
+      remove: async () => {
+        if (await ask(`${t('Delete conversation?')}\n\n${t('This permanently deletes the conversation and cannot be undone.')}`, { confirm: t('Delete'), destructive: true }))
+          void chatAction(row, null)
+      }
+    })
+  const headerMenu = openRow && section === 'chats' && !dockedChat ? menuItemsFor(openRow) : undefined
+  // A chat in the Projects view (issue 1172): its row in the list when that holds it, else one made from what the project lists.
+  const projectChatMenu = (item: ProjectChat) =>
+    menuItemsFor(
+      list.rows?.find(row => row.id === item.id) ?? {
+        id: item.id,
+        title: item.title,
+        preview: item.preview,
+        activeAt: item.lastActive,
+        profile: item.profile,
+        pinned: false,
+        unread: item.unread,
+        readAt: item.readAt
+      }
+    )
 
   /**
    * ⋯'s Branch on a reply, as the phone's: a new chat with the turns through
@@ -3437,6 +3450,7 @@ function Shell({
                   onNewChat={(folder, project) => setSelected({ id: null, profile: project.profile ?? newChatBot(), folder, draft: ++draftCount.current })}
                   onClose={() => setProjectsOpen(false)}
                   isUnread={projectChatUnread}
+                  menuFor={projectChatMenu}
                   runningIds={runningIds}
                   onHide={() => hideList(true)}
                 />
