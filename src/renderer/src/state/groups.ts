@@ -91,7 +91,7 @@ export function roomCapabilities(result: unknown): RoomCapabilities {
  * What Disband says will happen, after the phone's GroupRoomDisband.warning: it depends on whether a member is on
  * someone else's Hermes and whether this host keeps its members' sessions (the plugin's `room_chats_kept`).
  */
-export function disbandWarning(members: readonly Pick<RoomMember, 'peer'>[], chatsKept: boolean): string {
+export function disbandWarning(members: readonly RoomMember[], chatsKept: boolean): string {
   const withPeers = members.some(m => m.peer)
   if (withPeers) {
     return chatsKept
