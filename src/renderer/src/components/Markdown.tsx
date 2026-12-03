@@ -213,7 +213,7 @@ function SvgBlock({ url, children }: { url: string; children?: ReactNode }) {
   }
   return (
     <div className="svg-block">
-      <img src={url} alt={t('Image')} onError={() => setBroken(url)} />
+      <img src={url} alt={t('Image')} draggable={false} onError={() => setBroken(url)} />
       <button type="button" className="svg-toggle" onClick={() => setSource(true)}>
         {t('Show Source')}
       </button>
