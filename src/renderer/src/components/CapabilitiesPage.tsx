@@ -189,7 +189,7 @@ export function CapabilitiesPage({ bots, profile: initialProfile, host, apps, on
     [profile, test]
   )
 
-  // Another profile drops everything read for the last one, opening on what its tabs showed last time.
+  // Another profile, or another dashboard, drops everything read for the last one, opening on what its tabs showed last time.
   const asked = useRef(new Set<CapabilityTab>())
   useEffect(() => {
     generation.current++
@@ -211,7 +211,7 @@ export function CapabilitiesPage({ bots, profile: initialProfile, host, apps, on
     appsAsk.current = null
     setAppsPage(ask && (ask.profile ?? profile) === profile ? { slug: null, fromDirectory: true, suggested: ask.suggested } : null)
     setProblem(null)
-  }, [profile])
+  }, [profile, host])
 
   // The apps card's Browse Apps: Connectors, on the card's bot, with its picks first.
   useEffect(() => {
@@ -231,7 +231,7 @@ export function CapabilitiesPage({ bots, profile: initialProfile, host, apps, on
     if (asked.current.has(tab)) return
     asked.current.add(tab)
     void load(tab)
-  }, [tab, load])
+  }, [tab, load, host])
 
   /** A switch: shown at once, sent after any flip before it; a refusal reads the list again. */
   const flip = (which: CapabilityTab, name: string, enabled: boolean) => {
@@ -595,7 +595,7 @@ export function CapabilitiesPage({ bots, profile: initialProfile, host, apps, on
       <div className="cap-bar">
         <div className="segmented" role="tablist" aria-label={t('Skills & tools')}>
           {(['skills', 'tools', 'connectors', 'plugins'] as CapabilityTab[]).map(id => (
-            <button key={id} role="tab" data-setting={TAB_SETTINGS[id]} aria-selected={tab === id} aria-pressed={tab === id} onClick={() => setTab(id)}>
+            <button key={id} role="tab" data-setting={TAB_SETTINGS[id]} aria-selected={tab === id} onClick={() => setTab(id)}>
               {id === 'skills' ? t('Skills') : id === 'tools' ? t('Tools') : id === 'connectors' ? t('Connectors') : t('Plugins')}
             </button>
           ))}
