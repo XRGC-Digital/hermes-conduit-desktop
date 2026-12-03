@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { disbandWarning } from '../src/renderer/src/state/groups'
 import { renderHook, settle } from './hookHarness'
 
@@ -9,7 +9,7 @@ const gw = vi.hoisted(() => ({
 }))
 vi.mock('../src/renderer/src/gateway', () => ({ gateway: gw, GatewayError: class extends Error {} }))
 
-import { disbandRoom, readRoomChatsKept, useRooms } from '../src/renderer/src/state/useGroups'
+import { disbandRoom, readRoomChatsKept, ROOM_CHATS_KEPT_BUDGET_MS, useRooms } from '../src/renderer/src/state/useGroups'
 
 const methods = ['groups.list', 'groups.create', 'groups.state', 'groups.send', 'groups.log', 'groups.disband']
 
@@ -18,6 +18,8 @@ beforeEach(() => {
   gw.http.mockReset()
   localStorage.clear()
 })
+
+afterEach(() => vi.useRealTimers())
 
 describe('disbanding a group chat from the list (desktop#1171)', () => {
   it('calls groups.disband with the room id', async () => {
@@ -54,6 +56,68 @@ describe('disbanding a group chat from the list (desktop#1171)', () => {
     await expect(hook.result().disband('r1')).rejects.toThrow('Not allowed')
     expect(calls).toEqual(['groups.disband'])
     hook.unmount()
+  })
+
+  it('does not read the list, or write rooms under the old host, when the window moved to another host mid-call', async () => {
+    const calls: string[] = []
+    let finish!: () => void
+    gw.rpc.mockImplementation(async (method: string) => {
+      calls.push(method)
+      if (method === 'groups.disband') return new Promise<void>(resolve => (finish = resolve))
+      return method === 'groups.capabilities' ? { methods } : { rooms: [] }
+    })
+    const hook = renderHook((host: string) => useRooms(true, host), 'https://a')
+    await settle()
+    const pending = hook.result().disband('r1')
+    hook.rerender('https://b')
+    await settle()
+    calls.length = 0
+    finish()
+    await pending
+    await settle()
+    expect(calls).toEqual([])
+    hook.unmount()
+  })
+
+  it('still reads the list after a disband when the host did not change', async () => {
+    const calls: string[] = []
+    let finish!: () => void
+    gw.rpc.mockImplementation(async (method: string) => {
+      calls.push(method)
+      if (method === 'groups.disband') return new Promise<void>(resolve => (finish = resolve))
+      return method === 'groups.capabilities' ? { methods } : { rooms: [] }
+    })
+    const hook = renderHook((host: string) => useRooms(true, host), 'https://a')
+    await settle()
+    const pending = hook.result().disband('r1')
+    calls.length = 0
+    finish()
+    await pending
+    expect(calls).toEqual(['groups.capabilities', 'groups.list'])
+    hook.unmount()
+  })
+
+  it('gives up on a slow status read after its budget, so the confirmation shows with the default warning', async () => {
+    vi.useFakeTimers()
+    gw.http.mockReturnValue(new Promise(() => {}))
+    let answer: boolean | undefined
+    const asked = readRoomChatsKept().then(kept => (answer = kept))
+    await vi.advanceTimersByTimeAsync(ROOM_CHATS_KEPT_BUDGET_MS - 1)
+    expect(answer).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    await asked
+    expect(answer).toBe(false)
+    expect(ROOM_CHATS_KEPT_BUDGET_MS).toBeLessThanOrEqual(2_000)
+    expect(gw.http).toHaveBeenCalledWith('GET', expect.any(String), undefined, ROOM_CHATS_KEPT_BUDGET_MS)
+    const own = [{ memberId: 'a' }]
+    expect(disbandWarning(own, answer!)).toBe("The room, its history, and every member's session end permanently. This cannot be undone.")
+  })
+
+  it('does not hold a fast answer back until the budget', async () => {
+    vi.useFakeTimers()
+    gw.http.mockResolvedValue({ room_chats_kept: true })
+    expect(await readRoomChatsKept()).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('reads whether the host keeps its members’ sessions from the plugin, and says no when it can’t tell', async () => {

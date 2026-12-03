@@ -34,13 +34,27 @@ export async function disbandRoom(roomId: string): Promise<void> {
   await gateway.rpc('groups.disband', { room_id: roomId })
 }
 
-/** Whether this host keeps its members' sessions when a room ends (the plugin's `room_chats_kept`); false when it doesn't say. */
+/** How long the Disband confirmation waits for the host's `room_chats_kept` before it shows with the default warning. */
+export const ROOM_CHATS_KEPT_BUDGET_MS = 1_500
+
+/** Whether this host keeps its members' sessions when a room ends (the plugin's `room_chats_kept`); false when it doesn't say, or not within the budget. */
 export async function readRoomChatsKept(): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<false>(resolve => {
+    timer = setTimeout(() => resolve(false), ROOM_CHATS_KEPT_BUDGET_MS)
+  })
+  const read = (async () => {
+    try {
+      const body = await gateway.http('GET', STATUS_PATH, undefined, ROOM_CHATS_KEPT_BUDGET_MS)
+      return !!body && typeof body === 'object' && (body as Record<string, unknown>).room_chats_kept === true
+    } catch {
+      return false
+    }
+  })()
   try {
-    const body = await gateway.http('GET', STATUS_PATH, undefined, 8_000)
-    return !!body && typeof body === 'object' && (body as Record<string, unknown>).room_chats_kept === true
-  } catch {
-    return false
+    return await Promise.race([read, late])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -53,6 +67,9 @@ export function useRooms(connected: boolean, host = '') {
   const [capabilities, setCapabilities] = useState<RoomCapabilities | null>(() => keptOwnRooms.get(host)?.capabilities ?? null)
   const [rooms, setRooms] = useState<Room[] | null>(() => keptOwnRooms.get(host)?.rooms ?? null)
   const [error, setError] = useState<string | null>(null)
+  /** The dashboard this window shows now, for a call that outlives a switch to another. */
+  const shownHost = useRef(host)
+  shownHost.current = host
 
   const load = useCallback(async () => {
     try {
@@ -98,13 +115,15 @@ export function useRooms(connected: boolean, host = '') {
     [load]
   )
 
-  /** Disbands a room, then reads the list again so its row goes. A refusal throws, for the caller to say. */
+  /** Disbands a room, then reads the list again so its row goes (not when the window moved to another host meanwhile). A refusal throws, for the caller to say. */
   const disband = useCallback(
     async (roomId: string) => {
+      const startedOn = host
       await disbandRoom(roomId)
+      if (shownHost.current !== startedOn) return
       await load()
     },
-    [load]
+    [load, host]
   )
 
   return { capabilities, rooms, error, refresh: load, create, disband }
