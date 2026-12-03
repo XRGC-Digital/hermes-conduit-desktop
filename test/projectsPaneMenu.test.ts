@@ -24,9 +24,18 @@ vi.mock('../src/renderer/src/gateway', () => ({
   GatewayError: class extends Error {}
 }))
 
+const answers = { text: 'Renamed' as string | null, confirm: true }
+vi.mock('../src/renderer/src/state/dialogs', () => ({
+  ask: async () => answers.confirm,
+  askText: async () => answers.text,
+  tell: async () => {}
+}))
+
 let root: Root | null = null
 beforeEach(() => {
   calls.length = 0
+  answers.text = 'Renamed'
+  answers.confirm = true
   localStorage.clear()
   ;(window as unknown as { conduit: unknown }).conduit = new Proxy({ platform: 'linux' } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : () => () => {}) })
 })
@@ -88,5 +97,57 @@ describe('the Projects view right-click menus (desktop#1172)', () => {
     rightClick(chat)
     expect(asked).toContain('s1')
     expect(labels()).toEqual(['Pin', 'Rename'])
+  })
+
+  it('hands the menu the open project, so Move to Project can leave that project out', async () => {
+    const seen: string[] = []
+    const host = await mount({ menuFor: (_chat: unknown, projectId: string) => (seen.push(projectId), [{ key: 'x', label: 'X' }]) })
+    act(() => void (host.querySelector('.project-row') as HTMLElement).click())
+    await settle()
+    rightClick([...host.querySelectorAll('button.row')].find(b => b.textContent?.includes('Fix header'))!)
+    expect(seen).toContain('p_site')
+  })
+
+  it('reads the project page again when the app says a chat changed (Delete, Rename, Move)', async () => {
+    const props = { menuFor: () => [] as unknown[] }
+    const host = await mount({ ...props, reloadKey: 0 })
+    act(() => void (host.querySelector('.project-row') as HTMLElement).click())
+    await settle()
+    const reads = () => calls.filter(c => c.method === 'projects.project_sessions').length
+    const before = reads()
+    const path = '../src/renderer/src/components/ProjectsPane.tsx'
+    const { ProjectsPane } = (await import(/* @vite-ignore */ path)) as { ProjectsPane: unknown }
+    act(() => root!.render(createElement(ProjectsPane as never, { profile: null, connected: true, selectedId: null, onSelect: () => {}, onNewChat: () => {}, onClose: () => {}, ...props, reloadKey: 1 } as never)))
+    await settle()
+    expect(reads()).toBe(before + 1)
+  })
+
+  describe('under All, a project is its own profile\u2019s', () => {
+    const profiles = [
+      { name: 'work', title: 'Work' },
+      { name: 'home', title: 'Home' }
+    ]
+    const firstProject = (host: Element) => host.querySelector('.project-row') as HTMLElement
+    const item = (label: string) => [...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === label) as HTMLElement
+
+    it('Rename sends projects.update with that profile', async () => {
+      const host = await mount({ profiles })
+      rightClick(firstProject(host))
+      act(() => void item('Rename').click())
+      await settle()
+      const call = calls.find(c => c.method === 'projects.update')
+      expect(call?.params).toMatchObject({ id: 'p_site', name: 'Renamed' })
+      expect(call?.params.profile).toBe('work')
+    })
+
+    it('Delete sends projects.delete with that profile', async () => {
+      const host = await mount({ profiles })
+      rightClick(firstProject(host))
+      act(() => void item('Delete').click())
+      await settle()
+      const call = calls.find(c => c.method === 'projects.delete')
+      expect(call?.params).toMatchObject({ id: 'p_site' })
+      expect(call?.params.profile).toBe('work')
+    })
   })
 })

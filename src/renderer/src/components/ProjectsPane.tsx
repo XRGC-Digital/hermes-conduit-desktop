@@ -30,13 +30,15 @@ interface Props {
   /** Hides the list: the « at its top. */
   onHide?: () => void
   /** A chat's menu lines, as its row in the chat list has them: right-click on a chat in a project. */
-  menuFor?: (chat: ProjectChat) => HeaderMenuItem[]
+  menuFor?: (chat: ProjectChat, projectId: string) => HeaderMenuItem[]
+  /** Changes when a chat is deleted, renamed, archived or moved elsewhere in the app: the lists read again. */
+  reloadKey?: number
 }
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The phone's Chats › Projects: Hermes' projects, then one project's chats by folder. */
-export function ProjectsPane({ profile, profiles, connected, selectedId, onSelect, onNewChat, onClose, isUnread, runningIds, onHide, menuFor }: Props) {
+export function ProjectsPane({ profile, profiles, connected, selectedId, onSelect, onNewChat, onClose, isUnread, runningIds, onHide, menuFor, reloadKey = 0 }: Props) {
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<Project | null>(null)
@@ -104,7 +106,7 @@ export function ProjectsPane({ profile, profiles, connected, selectedId, onSelec
     return () => {
       live = false
     }
-  }, [connected, profile, gathered, reload])
+  }, [connected, profile, gathered, reload, reloadKey])
 
   // Another profile's projects are its own.
   useEffect(() => setOpen(null), [profile])
@@ -159,6 +161,7 @@ export function ProjectsPane({ profile, profiles, connected, selectedId, onSelec
         isUnread={isUnread}
         runningIds={runningIds}
         menuFor={menuFor}
+        reloadKey={reloadKey}
         onSelect={onSelect}
         onNewChat={() => onNewChat(open.path, open)}
         onBack={() => setOpen(null)}
@@ -253,6 +256,7 @@ function ProjectPage({
   isUnread,
   runningIds,
   menuFor,
+  reloadKey,
   onSelect,
   onNewChat,
   onBack,
@@ -265,7 +269,8 @@ function ProjectPage({
   withProfile: (p: Record<string, unknown>) => Record<string, unknown>
   isUnread?: (chat: ProjectChat) => boolean
   runningIds?: Set<string>
-  menuFor?: (chat: ProjectChat) => HeaderMenuItem[]
+  menuFor?: (chat: ProjectChat, projectId: string) => HeaderMenuItem[]
+  reloadKey: number
   onSelect: (chat: ProjectChat) => void
   onNewChat: () => void
   onBack: () => void
@@ -280,10 +285,14 @@ function ProjectPage({
   const chatMenu = useHeaderMenu()
   const [menuChat, setMenuChat] = useState<ProjectChat | null>(null)
 
+  // A reload (a chat changed elsewhere) keeps the page drawn until the new read lands; another project starts blank.
+  const shownFor = useRef('')
   useEffect(() => {
     if (!connected) return
     let live = true
-    setDetail(null)
+    const key = `${project.id}\u0000${project.profile ?? ''}`
+    if (shownFor.current !== key) setDetail(null)
+    shownFor.current = key
     gateway
       .rpc('projects.project_sessions', withProfile({ project_id: project.id }))
       .then(response => {
@@ -295,7 +304,7 @@ function ProjectPage({
     return () => {
       live = false
     }
-  }, [connected, project.id, project.previews, withProfile])
+  }, [connected, project.id, project.previews, withProfile, reloadKey])
 
   async function rename(name: string) {
     setRenaming(null)
@@ -390,7 +399,10 @@ function ProjectPage({
               {shut
                 ? null
                 : lane.chats.map(chat => (
-                    <button key={chat.id} className="row" aria-current={chat.id === selectedId ? 'true' : undefined} 
+                    <button
+                      key={chat.id}
+                      className="row"
+                      aria-current={chat.id === selectedId ? 'true' : undefined}
                       onClick={() => onSelect(chat)}
                       onContextMenu={
                         menuFor
@@ -420,7 +432,7 @@ function ProjectPage({
           )
         })}
       </div>
-      {menuFor ? <HeaderMenu menu={chatMenu} items={menuChat ? menuFor(menuChat) : []} /> : null}
+      {menuFor ? <HeaderMenu menu={chatMenu} items={menuChat ? menuFor(menuChat, project.id) : []} /> : null}
     </section>
   )
 }
