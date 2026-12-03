@@ -195,6 +195,8 @@ export async function answerQuestion(requests: PendingRequest[], answer: string,
       void window.conduit.dismissRequest(request.id)
       return { status: 'error', error: 'Hermes stopped waiting for this question.' }
     }
+    // A relayed question the plugin no longer waits on: nothing took the answer (issue 1011).
+    if (result?.status === 'gone') return { status: 'error', error: 'Hermes stopped waiting for this question.' }
     const done = answered.get(request.id) ?? new Set<string>()
     done.add(question.qid)
     answered.set(request.id, done)

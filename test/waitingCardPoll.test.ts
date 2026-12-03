@@ -6,6 +6,7 @@ import { renderHook, settle } from './hookHarness'
 const http = vi.fn()
 vi.mock('../src/renderer/src/gateway', () => ({ gateway: { http: (...args: unknown[]) => http(...args) } }))
 
+import { WAITING_CHANGED } from '../src/renderer/src/state/lockAnswer'
 import { WAITING_CARD_POLL_MS, WAITING_POLL_MS, waitingFromResponse, waitingPollDelay } from '../src/renderer/src/state/needsYou'
 import { useWaiting } from '../src/renderer/src/state/useNeedsYou'
 
@@ -78,5 +79,83 @@ describe("the waiting list's pace while a relayed question's card shows (issue 1
     await advance(WAITING_CARD_POLL_MS)
     expect(http).toHaveBeenCalledTimes(3)
     failing.unmount()
+  })
+})
+
+describe('every trigger shares one paced reader (issue 1011)', () => {
+  const setHidden = (hidden: boolean) => Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+  afterEach(() => setHidden(false))
+  const named = (url: string) => (/profile=([^&]*)/.exec(url)?.[1] ?? '')
+
+  it('does not draw a card back when an older read lands after a newer one', async () => {
+    let finishOlder!: (body: unknown) => void
+    http.mockImplementationOnce(() => new Promise(resolve => (finishOlder = resolve)))
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    // The card was answered meanwhile: the read a trigger started returns no row, and lands first.
+    http.mockResolvedValue({ card_answers: true, waiting: [] })
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    expect(http).toHaveBeenCalledTimes(2)
+    finishOlder(withCard)
+    await settle()
+    expect(hook.result().rows).toEqual([])
+    hook.unmount()
+  })
+
+  it('reads once when the window is shown again, and none while it is hidden', async () => {
+    http.mockResolvedValue(without)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    setHidden(true)
+    await advance(60_000)
+    expect(http).toHaveBeenCalledTimes(1)
+    setHidden(false)
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    await settle()
+    expect(http).toHaveBeenCalledTimes(2)
+    hook.unmount()
+  })
+
+  it('goes back to the short pace after a good read', async () => {
+    http.mockResolvedValueOnce(withCard).mockRejectedValueOnce(new Error('503')).mockRejectedValueOnce(new Error('503')).mockResolvedValue(withCard)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    await advance(WAITING_CARD_POLL_MS) // fails
+    await advance(2 * WAITING_CARD_POLL_MS) // fails
+    await advance(4 * WAITING_CARD_POLL_MS) // good
+    expect(http).toHaveBeenCalledTimes(4)
+    await advance(WAITING_CARD_POLL_MS)
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(6)
+    hook.unmount()
+  })
+
+  it('times the poll from a card that arrived through refresh', async () => {
+    http.mockResolvedValue(without)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    http.mockResolvedValue(withCard)
+    await act(async () => void (await hook.result().refresh()))
+    expect(http).toHaveBeenCalledTimes(2)
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(3)
+    hook.unmount()
+  })
+
+  it('reads only the profile with a card at the short pace, and one failing profile does not slow it', async () => {
+    http.mockImplementation(async (_method: string, url: string) => {
+      if (named(url) === 'broken') throw new Error('500')
+      return named(url) === 'furina' ? withCard : without
+    })
+    const hook = renderHook(() => useWaiting(true, ['broken', 'furina', 'quiet']), undefined)
+    await settle()
+    await advance(60_000)
+    const reads = (name: string) => http.mock.calls.filter(call => named(call[1] as string) === name).length
+    expect(reads('furina')).toBe(16)
+    expect(reads('quiet')).toBe(4)
+    expect(reads('broken')).toBeLessThan(6)
+    expect(hook.result().rows).toHaveLength(2)
+    hook.unmount()
   })
 })

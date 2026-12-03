@@ -288,8 +288,8 @@ describe("answering a relayed question's card", () => {
     ])
     expect(events).toEqual(['conduit:waiting-changed'])
     expect(rowCards(rows, [], 'furina', ['live-1'])).toEqual([])
-    // Skip sends null.
-    await lockAnswer(drawn!, 'q1', null)
+    // Skip sends null, and a question the plugin no longer waits on reads as gone.
+    expect(await lockAnswer(drawn!, 'q1', null)).toEqual({ status: 'gone' })
     expect(sent.at(-1)).toEqual(['POST', '/api/plugins/conduit_push/waiting/answer?profile=furina', { request_id: 'conduit-push-d', question_id: 'q1', answer: null }])
   })
 
@@ -303,7 +303,7 @@ describe("answering a relayed question's card", () => {
     const rows = waitingFromResponse({ waiting: [phoneRow], card_answers: true }, 'furina')
     const [drawn] = rowCards(rows, [], 'furina', ['live-1'])
     expect(drawn!.id).toBe('relay-conduit-push-phone')
-    expect(await lockAnswer(drawn!, 'q0', 'prod')).toEqual({ status: 'answered_elsewhere' })
+    expect(await lockAnswer(drawn!, 'q0', 'prod')).toEqual({ status: 'gone' })
     // The lists read again, and the row still listed (a host that keeps it) doesn't draw the card back.
     expect(events).toEqual(['conduit:waiting-changed'])
     expect(rowCards(rows, [], 'furina', ['live-1'])).toEqual([])

@@ -3,7 +3,7 @@ import { gateway } from '../gateway'
 import { isNeedsYouRequest, type PendingRequest } from '../../../shared/ipc'
 import { noteRequests, takeCancel } from './expiredQuestions'
 import { WAITING_CHANGED } from './lockAnswer'
-import { waitingFromResponse, waitingPath, waitingPollDelay, type WaitingRow } from './needsYou'
+import { WAITING_POLL_MS, waitingFromResponse, waitingPath, waitingPollDelay, type WaitingRow } from './needsYou'
 
 /** The approvals and questions waiting on this window, as the main process holds them; `all` adds the screen install's sudo asks. */
 export function useRequests(all = false): PendingRequest[] {
@@ -39,49 +39,80 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
   const [available, setAvailable] = useState(true)
   const unavailable = useRef(false)
   const byProfile = useRef(new Map<string, WaitingRow[]>())
-  /** Reads in a row that failed, to back the quick poll off. */
-  const failedReads = useRef(0)
-  const latest = useRef<WaitingRow[]>([])
+  /** Per profile: reads in a row that failed, when it is next due, and which read last landed. */
+  const failedReads = useRef(new Map<string, number>())
+  const dueAt = useRef(new Map<string, number>())
+  const landed = useRef(new Map<string, number>())
+  const started = useRef(0)
+  /** The running effect's reader, so `refresh` re-times the poll as every other trigger does. */
+  const paced = useRef<(() => Promise<void>) | null>(null)
   const profileKey = profiles.join('\n')
 
-  const read = useCallback(async () => {
-    if (unavailable.current || document.hidden) return
-    const names = profileKey ? profileKey.split('\n') : ['']
-    let failed = false
-    await Promise.all(
-      names.map(async name => {
-        try {
-          const body = await gateway.http('GET', waitingPath(name || undefined))
-          byProfile.current.set(name, waitingFromResponse(body, name || undefined))
-        } catch (e) {
-          const message = e instanceof Error ? e.message : String(e)
-          if (/\b404\b|Not Found/i.test(message)) {
-            unavailable.current = true
-            setAvailable(false)
+  /** Reads the profiles that are due (all of them when `all`); each is timed from its own rows and failures. */
+  const read = useCallback(
+    async (all = true) => {
+      const names = profileKey ? profileKey.split('\n') : ['']
+      const now = Date.now()
+      const due = all ? names : names.filter(name => (dueAt.current.get(name) ?? 0) <= now)
+      const next = (name: string) => now + waitingPollDelay(byProfile.current.get(name) ?? [], failedReads.current.get(name) ?? 0)
+      if (unavailable.current || document.hidden) {
+        for (const name of due) dueAt.current.set(name, next(name))
+        return
+      }
+      const seq = ++started.current
+      await Promise.all(
+        due.map(async name => {
+          let failed = false
+          let result: WaitingRow[] | null = null
+          try {
+            result = waitingFromResponse(await gateway.http('GET', waitingPath(name || undefined)), name || undefined)
+          } catch (e) {
+            const message = e instanceof Error ? e.message : String(e)
+            if (/\b404\b|Not Found/i.test(message)) {
+              unavailable.current = true
+              setAvailable(false)
+            }
+            // Otherwise quiet: the profile keeps what it showed.
+            failed = true
           }
-          // Otherwise quiet: the profile keeps what it showed.
-          failed = true
-        }
-      })
-    )
-    for (const name of [...byProfile.current.keys()]) if (!names.includes(name)) byProfile.current.delete(name)
-    const all = [...byProfile.current.values()].flat().sort((a, b) => b.at - a.at)
-    failedReads.current = failed ? failedReads.current + 1 : 0
-    latest.current = all
-    setRows(all)
-  }, [profileKey])
+          // A read that started before one that already landed is older news: it changes nothing.
+          if (seq < (landed.current.get(name) ?? 0)) return
+          landed.current.set(name, seq)
+          if (result) byProfile.current.set(name, result)
+          failedReads.current.set(name, failed ? (failedReads.current.get(name) ?? 0) + 1 : 0)
+          dueAt.current.set(name, Date.now() + waitingPollDelay(byProfile.current.get(name) ?? [], failedReads.current.get(name) ?? 0))
+        })
+      )
+      for (const name of [...byProfile.current.keys()]) {
+        if (names.includes(name)) continue
+        byProfile.current.delete(name)
+        failedReads.current.delete(name)
+        dueAt.current.delete(name)
+        landed.current.delete(name)
+      }
+      setRows([...byProfile.current.values()].flat().sort((a, b) => b.at - a.at))
+    },
+    [profileKey]
+  )
 
   useEffect(() => {
     if (!connected) return
     let timer: ReturnType<typeof setTimeout> | null = null
     let stopped = false
-    // Whatever asked for a read, the next one is timed from its rows: a card that just appeared speeds the poll up.
-    const run = async () => {
-      await read()
-      if (stopped) return
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => void run(), waitingPollDelay(latest.current, failedReads.current))
+    // Whatever asked for a read, the next one is timed from the rows it returned: a card that just appeared speeds its profile's poll up.
+    const run = async (all = true) => {
+      try {
+        await read(all)
+      } finally {
+        if (!stopped) {
+          if (timer) clearTimeout(timer)
+          const names = profileKey ? profileKey.split('\n') : ['']
+          const soonest = Math.min(...names.map(name => dueAt.current.get(name) ?? Date.now() + WAITING_POLL_MS))
+          timer = setTimeout(() => void run(false), Math.max(0, soonest - Date.now()))
+        }
+      }
     }
+    paced.current = () => run()
     void run()
     const onVisible = () => {
       if (!document.hidden) void run()
@@ -98,13 +129,15 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
     })
     return () => {
       stopped = true
+      paced.current = null
       if (timer) clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener(WAITING_CHANGED, onChanged)
       off()
       if (soon) clearTimeout(soon)
     }
-  }, [connected, read])
+  }, [connected, read, profileKey])
 
-  return { rows: available ? rows : [], available, refresh: read }
+  const refresh = useCallback(() => (paced.current ? paced.current() : read()), [read])
+  return { rows: available ? rows : [], available, refresh }
 }
