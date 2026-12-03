@@ -4409,6 +4409,21 @@
     "zh-Hans": "未重新加载任何内容：以下 MCP 服务器未能连接：{names}",
     "zh-Hant": "未重新載入任何內容：以下 MCP 伺服器未能連線：{names}"
   },
+  "The profile’s approval mode is off, so every chat runs without asking. Change it in Approvals & safety.": {
+    "de": "Der Freigabemodus des Profils ist aus, daher laufen alle Chats ohne Nachfrage. Ändere ihn unter „Freigaben & Schutz“.",
+    "es": "El modo de aprobación del perfil está desactivado, así que todos los chats se ejecutan sin preguntar. Cámbialo en Aprobaciones y seguridad.",
+    "fr": "Le mode d'approbation du profil est désactivé : toutes les conversations s'exécutent sans demander. Modifiez-le dans Approbations et sécurité.",
+    "id": "Mode persetujuan profil nonaktif, jadi setiap chat berjalan tanpa bertanya. Ubah di Persetujuan & keamanan.",
+    "it": "La modalità di approvazione del profilo è disattivata, quindi ogni chat procede senza chiedere. Cambiala in Approvazioni e sicurezza.",
+    "ja": "プロファイルの承認モードがオフのため、すべてのチャットで確認なしに実行されます。「承認と安全性」で変更できます。",
+    "ko": "프로필 승인 모드가 꺼져 있어서 모든 대화가 묻지 않고 실행돼요. ‘승인 및 안전’에서 바꿀 수 있어요.",
+    "pl": "Tryb zatwierdzania w profilu jest wyłączony, więc każda rozmowa działa bez pytania. Zmień go w sekcji Zatwierdzenia i ochrona.",
+    "pt-BR": "O modo de aprovação do perfil está desativado, então todas as conversas rodam sem perguntar. Altere em Aprovações e proteção.",
+    "ru": "Режим разрешений профиля выключен, поэтому все чаты работают без подтверждений. Измените его в разделе «Подтверждения и защита».",
+    "tr": "Profil onay modu kapalı, bu yüzden tüm sohbetler sormadan çalışır. Onaylar ve güvenlik bölümünden değiştirin.",
+    "zh-Hans": "档案的审批模式已关闭，因此所有对话都会直接执行，不再询问。可在“审批与安全”中更改。",
+    "zh-Hant": "設定檔的核准模式已關閉，因此所有對話都會直接執行，不再詢問。可在「核准與安全性」中變更。"
+  },
   "These MCP servers didn't connect: {names}": {
     "de": "Diese MCP-Server haben sich nicht verbunden: {names}",
     "es": "Estos servidores MCP no se conectaron: {names}",
@@ -16319,21 +16334,6 @@
     "zh-Hans": "保留照片",
     "zh-Hant": "保留照片"
   },
-  "Keep completed tool details open by default.": {
-    "de": "Abgeschlossene Tool-Details standardmäßig geöffnet lassen.",
-    "es": "Mantener abiertos por defecto los detalles de las herramientas completadas.",
-    "fr": "Garder les détails des outils terminés ouverts par défaut.",
-    "id": "Biarkan detail alat yang sudah selesai tetap terbuka secara default.",
-    "it": "Mantieni aperti per impostazione predefinita i dettagli degli strumenti completati.",
-    "ja": "完了したツールの詳細をデフォルトで展開したままにします。",
-    "ko": "완료된 도구 세부 정보를 기본적으로 펼쳐 둬요.",
-    "pl": "Domyślnie pozostawiaj szczegóły zakończonych narzędzi rozwinięte.",
-    "pt-BR": "Manter abertos por padrão os detalhes das ferramentas concluídas.",
-    "ru": "Оставлять подробности завершённых инструментов открытыми по умолчанию.",
-    "tr": "Tamamlanan araç ayrıntılarını varsayılan olarak açık tut.",
-    "zh-Hans": "默认保持已完成的工具详情展开。",
-    "zh-Hant": "預設展開已完成的工具詳細資訊。"
-  },
   "Keep the purpose under 500 characters.": {
     "de": "Halte den Zweck unter 500 Zeichen.",
     "es": "Mantén el propósito por debajo de 500 caracteres.",
@@ -16363,21 +16363,6 @@
     "tr": "Koru",
     "zh-Hans": "保留",
     "zh-Hant": "保留"
-  },
-  "Keep tool cards expanded": {
-    "de": "Tool-Karten ausgeklappt lassen",
-    "es": "Mantener expandidas las tarjetas de herramientas",
-    "fr": "Garder les cartes d'outils développées",
-    "id": "Biarkan kartu alat terbuka",
-    "it": "Mantieni espanse le schede degli strumenti",
-    "ja": "ツールカードを展開したままにする",
-    "ko": "도구 카드 펼쳐 두기",
-    "pl": "Rozwijaj karty narzędzi",
-    "pt-BR": "Manter cartões de ferramentas expandidos",
-    "ru": "Не сворачивать карточки инструментов",
-    "tr": "Araç kartlarını genişletilmiş tut",
-    "zh-Hans": "工具卡片保持展开",
-    "zh-Hant": "保持展開工具卡片"
   },
   "Keep tools that plugins and Hermes updates add out of rooms until you add them here": {
     "de": "Werkzeuge, die Plugins und Hermes-Updates hinzufügen, aus Räumen heraushalten, bis du sie hier hinzufügst",
@@ -23713,6 +23698,21 @@
     "tr": "Profil kimliği: {name}",
     "zh-Hans": "配置 ID：{name}",
     "zh-Hant": "設定檔 ID：{name}"
+  },
+  "Profile approval mode is off, so Hermes auto-approves this conversation regardless. This toggle is locked on until you change the profile mode in Approvals & safety.": {
+    "de": "Der Freigabemodus des Profils ist aus, daher gibt Hermes diese Unterhaltung ohnehin automatisch frei. Dieser Schalter bleibt eingeschaltet, bis du den Profilmodus unter „Freigaben & Schutz“ änderst.",
+    "es": "El modo de aprobación del perfil está desactivado, así que Hermes aprueba automáticamente esta conversación de todos modos. Este interruptor queda activado hasta que cambies el modo del perfil en Aprobaciones y seguridad.",
+    "fr": "Le mode d'approbation du profil est désactivé : Hermes approuve donc automatiquement cette conversation dans tous les cas. Ce bouton reste activé tant que vous ne modifiez pas le mode du profil dans Approbations et sécurité.",
+    "id": "Mode persetujuan profil nonaktif, jadi Hermes tetap menyetujui otomatis percakapan ini. Tombol ini terkunci aktif sampai Anda mengubah mode profil di Persetujuan & keamanan.",
+    "it": "La modalità di approvazione del profilo è disattivata, quindi Hermes approva comunque automaticamente questa conversazione. Questo interruttore resta attivo finché non cambi la modalità del profilo in Approvazioni e sicurezza.",
+    "ja": "プロファイルの承認モードがオフのため、Hermesはこのチャットを常に自動承認します。「承認と安全性」でプロファイルのモードを変更するまで、このスイッチはオンのまま固定されます。",
+    "ko": "프로필 승인 모드가 꺼져 있어서 Hermes가 이 대화를 어차피 자동 승인해요. ‘승인 및 안전’에서 프로필 모드를 바꾸기 전까지 이 스위치는 켜진 상태로 잠겨 있어요.",
+    "pl": "Tryb zatwierdzania w profilu jest wyłączony, więc Hermes i tak automatycznie zatwierdza tę rozmowę. Ten przełącznik pozostaje włączony, dopóki nie zmienisz trybu profilu w sekcji Zatwierdzenia i ochrona.",
+    "pt-BR": "O modo de aprovação do perfil está desativado, então o Hermes aprova automaticamente esta conversa de qualquer forma. Este botão fica ativado até você alterar o modo do perfil em Aprovações e proteção.",
+    "ru": "Режим разрешений профиля выключен, поэтому Hermes в любом случае автоматически разрешает действия в этом чате. Переключатель остаётся включённым, пока вы не измените режим профиля в разделе «Подтверждения и защита».",
+    "tr": "Profil onay modu kapalı olduğundan Hermes bu konuşmayı her durumda otomatik olarak onaylar. Profil modunu Onaylar ve güvenlik bölümünde değiştirene kadar bu anahtar açık olarak kilitli kalır.",
+    "zh-Hans": "档案的审批模式已关闭，因此 Hermes 无论如何都会自动批准此对话。在“审批与安全”中更改档案模式之前，此开关将保持开启并锁定。",
+    "zh-Hant": "設定檔的核准模式已關閉，因此 Hermes 無論如何都會自動核准此對話。在「核准與安全性」中變更設定檔模式之前，此開關會鎖定為開啟。"
   },
   "Profile budget": {
     "de": "Profilbudget",
@@ -53744,36 +53744,6 @@
     "zh-Hans": "请向制作者索取新版本。",
     "zh-Hant": "請向製作者索取新版本。"
   },
-  "YOLO": {
-    "de": "YOLO",
-    "es": "YOLO",
-    "fr": "YOLO",
-    "id": "YOLO",
-    "it": "YOLO",
-    "ja": "YOLO",
-    "ko": "YOLO",
-    "pl": "YOLO",
-    "pt-BR": "YOLO",
-    "ru": "YOLO",
-    "tr": "YOLO",
-    "zh-Hans": "YOLO",
-    "zh-Hant": "YOLO"
-  },
-  "Turn off": {
-    "de": "Ausschalten",
-    "es": "Desactivar",
-    "fr": "Désactiver",
-    "id": "Matikan",
-    "it": "Disattiva",
-    "ja": "オフにする",
-    "ko": "끄기",
-    "pl": "Wyłącz",
-    "pt-BR": "Desativar",
-    "ru": "Выключить",
-    "tr": "Kapat",
-    "zh-Hans": "关闭",
-    "zh-Hant": "關閉"
-  },
   "Tool actions in this chat run without asking.": {
     "de": "Werkzeugaktionen in diesem Chat laufen ohne Nachfrage.",
     "es": "Las acciones de herramientas de este chat se ejecutan sin preguntar.",
@@ -53788,21 +53758,6 @@
     "tr": "Bu sohbetteki araç işlemleri sormadan çalışır.",
     "zh-Hans": "此聊天中的工具操作无需询问即可运行。",
     "zh-Hant": "此聊天中的工具操作無需詢問即可執行。"
-  },
-  "YOLO didn’t turn off: {reason}": {
-    "de": "YOLO wurde nicht ausgeschaltet: {reason}",
-    "es": "YOLO no se desactivó: {reason}",
-    "fr": "YOLO ne s’est pas désactivé : {reason}",
-    "id": "YOLO tidak mati: {reason}",
-    "it": "YOLO non si è disattivato: {reason}",
-    "ja": "YOLOをオフにできませんでした: {reason}",
-    "ko": "YOLO가 꺼지지 않았습니다: {reason}",
-    "pl": "YOLO się nie wyłączył: {reason}",
-    "pt-BR": "O YOLO não foi desativado: {reason}",
-    "ru": "YOLO не выключился: {reason}",
-    "tr": "YOLO kapanmadı: {reason}",
-    "zh-Hans": "YOLO 未能关闭：{reason}",
-    "zh-Hant": "YOLO 未能關閉：{reason}"
   },
   "Ask anything. ⌘ Enter sends, Enter adds a line.": {
     "de": "Frag alles. ⌘ Enter sendet, Enter fügt eine Zeile hinzu.",
@@ -54958,5 +54913,80 @@
     "tr": "Duvar kağıdı",
     "zh-Hans": "壁纸",
     "zh-Hant": "桌布"
+  },
+  "Open tool cards": {
+    "de": "Tool-Karten öffnen",
+    "es": "Abrir tarjetas de herramientas",
+    "fr": "Ouvrir les cartes d'outils",
+    "id": "Buka kartu alat",
+    "it": "Apri le schede degli strumenti",
+    "ja": "ツールカードを開く",
+    "ko": "도구 카드 펼치기",
+    "pl": "Rozwijaj karty narzędzi",
+    "pt-BR": "Abrir cartões de ferramentas",
+    "ru": "Раскрывать карточки инструментов",
+    "tr": "Araç kartlarını aç",
+    "zh-Hans": "展开工具卡片",
+    "zh-Hant": "展開工具卡片"
+  },
+  "Always": {
+    "de": "Immer",
+    "es": "Siempre",
+    "fr": "Toujours",
+    "id": "Selalu",
+    "it": "Sempre",
+    "ja": "常に",
+    "ko": "항상",
+    "pl": "Zawsze",
+    "pt-BR": "Sempre",
+    "ru": "Всегда",
+    "tr": "Her zaman",
+    "zh-Hans": "始终",
+    "zh-Hant": "一律"
+  },
+  "While running": {
+    "de": "Während der Ausführung",
+    "es": "Mientras se ejecuta",
+    "fr": "Pendant l'exécution",
+    "id": "Saat berjalan",
+    "it": "Durante l'esecuzione",
+    "ja": "実行中のみ",
+    "ko": "실행 중에만",
+    "pl": "Podczas działania",
+    "pt-BR": "Durante a execução",
+    "ru": "Во время работы",
+    "tr": "Çalışırken",
+    "zh-Hans": "运行时",
+    "zh-Hant": "執行時"
+  },
+  "When I open them": {
+    "de": "Wenn ich sie öffne",
+    "es": "Cuando las abra",
+    "fr": "Quand je les ouvre",
+    "id": "Saat saya membukanya",
+    "it": "Quando le apro",
+    "ja": "自分で開いたときだけ",
+    "ko": "직접 펼칠 때만",
+    "pl": "Gdy je rozwinę",
+    "pt-BR": "Quando eu abrir",
+    "ru": "Когда я их раскрою",
+    "tr": "Ben açtığımda",
+    "zh-Hans": "仅在我展开时",
+    "zh-Hant": "僅在我展開時"
+  },
+  "Always keeps steps and tool details open. While running opens the steps Hermes is working on, then folds them when the reply is done. When I open them keeps steps folded until you open them.": {
+    "de": "Immer lässt Schritte und Tool-Details geöffnet. Während der Ausführung öffnet die Schritte, an denen Hermes gerade arbeitet, und klappt sie zu, wenn die Antwort fertig ist. Wenn ich sie öffne lässt Schritte zugeklappt, bis du sie öffnest.",
+    "es": "Siempre mantiene abiertos los pasos y los detalles de las herramientas. Mientras se ejecuta abre los pasos en los que trabaja Hermes y los pliega cuando termina la respuesta. Cuando las abra mantiene los pasos plegados hasta que los abras.",
+    "fr": "Toujours garde les étapes et les détails des outils ouverts. Pendant l'exécution ouvre les étapes sur lesquelles Hermes travaille, puis les replie à la fin de la réponse. Quand je les ouvre garde les étapes repliées jusqu'à ce que vous les ouvriez.",
+    "id": "Selalu membiarkan langkah dan detail alat terbuka. Saat berjalan membuka langkah yang sedang dikerjakan Hermes, lalu melipatnya saat balasan selesai. Saat saya membukanya membiarkan langkah terlipat sampai Anda membukanya.",
+    "it": "Sempre tiene aperti i passaggi e i dettagli degli strumenti. Durante l'esecuzione apre i passaggi su cui Hermes sta lavorando e li chiude al termine della risposta. Quando le apro tiene chiusi i passaggi finché non li apri.",
+    "ja": "「常に」はステップとツールの詳細を開いたままにします。「実行中のみ」はHermesが作業中のステップを開き、応答が終わると折りたたみます。「自分で開いたときだけ」は開くまでステップを折りたたんだままにします。",
+    "ko": "항상: 단계와 도구 세부 정보를 펼쳐 둡니다. 실행 중에만: Hermes가 작업 중인 단계를 펼치고 응답이 끝나면 접습니다. 직접 펼칠 때만: 펼치기 전까지 단계를 접어 둡니다.",
+    "pl": "Zawsze zostawia kroki i szczegóły narzędzi rozwinięte. Podczas działania rozwija kroki, nad którymi pracuje Hermes, i zwija je po zakończeniu odpowiedzi. Gdy je rozwinę zostawia kroki zwinięte, dopóki ich nie rozwiniesz.",
+    "pt-BR": "Sempre mantém as etapas e os detalhes das ferramentas abertos. Durante a execução abre as etapas em que o Hermes está trabalhando e as recolhe quando a resposta termina. Quando eu abrir mantém as etapas recolhidas até você abri-las.",
+    "ru": "«Всегда» держит шаги и подробности инструментов раскрытыми. «Во время работы» раскрывает шаги, над которыми работает Hermes, и сворачивает их, когда ответ готов. «Когда я их раскрою» держит шаги свёрнутыми, пока вы их не раскроете.",
+    "tr": "Her zaman, adımları ve araç ayrıntılarını açık tutar. Çalışırken, Hermes'in üzerinde çalıştığı adımları açar ve yanıt bitince katlar. Ben açtığımda, siz açana kadar adımları katlı tutar.",
+    "zh-Hans": "“始终”让步骤和工具详情保持展开。“运行时”展开 Hermes 正在处理的步骤，回复结束后收起。“仅在我展开时”让步骤保持收起，直到你展开。",
+    "zh-Hant": "「一律」讓步驟和工具詳細資料保持展開。「執行時」展開 Hermes 正在處理的步驟，回覆結束後收合。「僅在我展開時」讓步驟保持收合，直到你展開。"
   }
 }

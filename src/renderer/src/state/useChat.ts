@@ -13,10 +13,11 @@ import { noteChatSession } from './expiredQuestions'
 import { connectionFrom, connectionOwner, type ConnectionCard } from './connections'
 import { isRuntimeGone } from './runtimeGone'
 import { gateway, GatewayError } from '../gateway'
+import { approvalsOff, onApprovalModeSaved, readApprovalMode } from './approvalMode'
 import { forgetTranscripts, keepTranscript, keptOlderAt, keptTranscript, keyOf } from './transcriptCache'
 import { addChatNote, chatNotes, forgetChatNote, rememberChatNotes, withChatNotes, withoutResetReceipts } from './chatNotes'
 import { TranscriptStore } from './transcriptStore'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { contextBaselinePath, contextFromUsage, parseBreakdown, type ContextWindow } from './context'
 import { applyPromptCache, promptCacheReading } from './promptCache'
 import { parsePlan } from './plan'
@@ -382,6 +383,7 @@ interface ChatInfo {
   fast?: boolean
   service_tier?: string
   yolo?: boolean
+  approval_mode?: string
 }
 
 export interface OpenChat {
@@ -403,6 +405,11 @@ export interface OpenChat {
   reasoning?: string
   speed?: 'normal' | 'fast' | 'ultrafast'
   yolo?: boolean
+  /**
+   * The profile's approval mode (`approvals.mode`): off holds YOLO on for every chat in it,
+   * whatever `yolo` says (yoloOn, approvalMode.ts). From the session's info, else the profile's config.
+   */
+  approvalMode?: string
   /** How full the context window is, once Hermes says; a new chat's baseline before its first message. */
   context?: ContextWindow
   /** Until when the prompt cache is warm (epoch seconds, 0 cold); unset while unknown (promptCache.ts). */
@@ -419,6 +426,7 @@ export function chatSettings(info: ChatInfo | null | undefined): Partial<OpenCha
   if (typeof info.reasoning_effort === 'string') out.reasoning = info.reasoning_effort
   if (typeof info.fast === 'boolean') out.speed = !info.fast ? 'normal' : (info.service_tier ?? '').toLowerCase() === 'ultrafast' ? 'ultrafast' : 'fast'
   if (typeof info.yolo === 'boolean') out.yolo = info.yolo
+  if (typeof info.approval_mode === 'string' && info.approval_mode) out.approvalMode = info.approval_mode
   return out
 }
 
@@ -828,6 +836,40 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     }
   }, [connected, storedId, profile, draft, folder, chat.model, chat.provider, chat.liveId])
 
+  // The profile's approval mode (issue 1061): a chat's session says it in its info, a new chat before its
+  // first send reads it from the profile's config, and every chat in the profile reads it again when
+  // Settings saves it. A config read is newer than the session's word, so it wins over a resume or
+  // `session.info` that lands after it; only the newest read applies. Off shows YOLO held on.
+  const [profileApprovalMode, setProfileApprovalMode] = useState<string | undefined>()
+  useEffect(() => {
+    setProfileApprovalMode(undefined)
+    if (!connected) return
+    let live = true
+    let ticket = 0
+    const read = () => {
+      const mine = ++ticket
+      void readApprovalMode((method, path) => gateway.http(method, path), profile)
+        .then(mode => {
+          if (live && mine === ticket && mode) setProfileApprovalMode(mode)
+        })
+        .catch(() => undefined)
+    }
+    if (!storedId) read()
+    const stop = onApprovalModeSaved(saved => {
+      if (saved === (profile || 'default')) read()
+    })
+    return () => {
+      live = false
+      stop()
+    }
+  }, [connected, profile, host, storedId, draft])
+  const chatWithMode = useMemo(
+    () => (!profileApprovalMode || chat.approvalMode === profileApprovalMode ? chat : { ...chat, approvalMode: profileApprovalMode }),
+    [chat, profileApprovalMode]
+  )
+  const chatWithModeRef = useRef(chatWithMode)
+  chatWithModeRef.current = chatWithMode
+
   /** A new chat's session, made on its first send or command. */
   const makeSession = useCallback(async (): Promise<{ sid: string; storedId: string | null }> => {
     const params: Record<string, unknown> = sessionAuthority ? { source: 'gui' } : { cols: 96, source: 'desktop' }
@@ -836,6 +878,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     else if (folder) params.cwd = folder
     if (!botChat && newChatTitle.current) params.title = newChatTitle.current
     const draft = { ...draftOverrides.current }
+    // The profile's mode holds YOLO on: a pick made before that was read isn't sent.
+    if (approvalsOff(chatWithModeRef.current.approvalMode)) delete draft.yolo
     if (draft.model) params.model = draft.model
     if (draft.provider) params.provider = draft.provider
     if (draft.reasoning !== undefined) params[sessionAuthority ? 'reasoning' : 'reasoning_effort'] = draft.reasoning
@@ -1664,6 +1708,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
 
   const setYolo = useCallback(
     async (on: boolean) => {
+      // Hermes runs every chat without asking while the profile's mode is off; the chat's switch can't change that.
+      if (approvalsOff(chatWithModeRef.current.approvalMode)) return
       if (!(await createSettled())) return
       if (isDraft()) {
         pickDraft({ yolo: on })
@@ -1971,7 +2017,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     olderRows: older ? older.more : loading && !!chat.storedId && (knownChatLength(chat.storedId) ?? LONG_CHAT_PAGE) >= LONG_CHAT_PAGE,
     seekRow,
     transcriptStore,
-    chat,
+    chat: chatWithMode,
     react,
     loading,
     error,
