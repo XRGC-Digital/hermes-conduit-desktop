@@ -507,6 +507,27 @@ describe('the Artifacts page: desktop#798 review leftovers', () => {
     expect(chip.textContent).toContain('Saved')
     act(() => root.unmount())
   })
+
+  it('says nothing matches under the error when the own Saved read fails and no other-store item is of the kind', async () => {
+    http.mockImplementation(async (_method: string, path: string) => {
+      if (path.includes('profile=atlas'))
+        return { ok: true, pins: [{ ...row('/atlas/plan.png', 1_000), pinned_at: 4_000 }] }
+      if (path.includes('/artifacts/pins')) throw new Error('pins unavailable')
+      return { ok: true, items: [], next_before: null }
+    })
+    const { host, root } = await draw({ otherStores: [{ profile: 'atlas', ids: [], label: 'Atlas' }] })
+    const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith(label))!
+    act(() => button('Links').click())
+    act(() => button('Saved').click())
+    await settle()
+    const note = host.querySelector('.error-text')!
+    expect(note).not.toBeNull()
+    expect(host.querySelector('.artifact-name')).toBeNull()
+    expect(host.textContent).toContain('Nothing here matches.')
+    const none = [...host.querySelectorAll('.ws-note')].find(n => n.textContent === 'Nothing here matches.')!
+    expect(note.compareDocumentPosition(none) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    act(() => root.unmount())
+  })
 })
 
 describe('the Artifacts page: Saved follows the dashboard and the profile (desktop#807, #808)', () => {

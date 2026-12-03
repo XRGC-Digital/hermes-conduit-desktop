@@ -666,7 +666,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
         return (
           <>
             {failed}
-            {grouped(shown, item => item.savedAt ?? item.at)}
+            {shown.length ? grouped(shown, item => item.savedAt ?? item.at) : <div className="ws-note">{t('Nothing here matches.')}</div>}
           </>
         )
       // Something is saved, just not of this kind or these words: a no-match note, not the first-save hint.
