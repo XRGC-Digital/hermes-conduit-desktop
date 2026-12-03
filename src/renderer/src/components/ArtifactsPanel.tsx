@@ -669,8 +669,9 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
             {grouped(shown, item => item.savedAt ?? item.at)}
           </>
         )
+      // Something is saved, just not of this kind or these words: a no-match note, not the first-save hint.
       if (!shown.length)
-        return query.trim() ? (
+        return query.trim() || ownSaved.length ? (
           <div className="ws-note">{t('Nothing here matches.')}</div>
         ) : (
           <div className="artifact-empty">
@@ -858,7 +859,8 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
                   {filterTitle(f)}
                 </button>
               ))}
-              {Array.isArray(saved) || saved === null || ownSaved.length ? (
+              {/* Kept while Saved is on, so a failed read never leaves Saved on with no chip to turn it off (the phone's `offersSaved || savedOnly`). */}
+              {Array.isArray(saved) || saved === null || ownSaved.length || onlySaved ? (
                 <button className={onlySaved ? 'on' : ''} aria-pressed={onlySaved} onClick={() => setOnlySaved(on => !on)}>
                   {t('Saved')}
                   {ownSaved.length ? ` ${ownSaved.length}` : ''}
