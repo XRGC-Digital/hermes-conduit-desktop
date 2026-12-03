@@ -7079,6 +7079,36 @@
     "zh-Hans": "拷贝相对路径",
     "zh-Hant": "拷貝相對路徑"
   },
+  "Copy Session ID": {
+    "de": "Sitzungs-ID kopieren",
+    "es": "Copiar ID de la sesión",
+    "fr": "Copier l’ID de session",
+    "id": "Salin ID sesi",
+    "it": "Copia ID sessione",
+    "ja": "セッションIDをコピー",
+    "ko": "세션 ID 복사",
+    "pl": "Kopiuj ID sesji",
+    "pt-BR": "Copiar ID da sessão",
+    "ru": "Копировать ID сессии",
+    "tr": "Oturum Kimliğini Kopyala",
+    "zh-Hans": "拷贝会话 ID",
+    "zh-Hant": "拷貝工作階段 ID"
+  },
+  "Copy Session Reference": {
+    "de": "Sitzungsreferenz kopieren",
+    "es": "Copiar referencia de la sesión",
+    "fr": "Copier la référence de session",
+    "id": "Salin referensi sesi",
+    "it": "Copia riferimento sessione",
+    "ja": "セッション参照をコピー",
+    "ko": "세션 참조 복사",
+    "pl": "Kopiuj odwołanie do sesji",
+    "pt-BR": "Copiar referência da sessão",
+    "ru": "Копировать ссылку на сессию",
+    "tr": "Oturum Başvurusunu Kopyala",
+    "zh-Hans": "拷贝会话引用",
+    "zh-Hant": "拷貝工作階段參照"
+  },
   "Copy setup for your agent": {
     "de": "Einrichtung für deinen Agenten kopieren",
     "es": "Copiar configuración para tu agente",
