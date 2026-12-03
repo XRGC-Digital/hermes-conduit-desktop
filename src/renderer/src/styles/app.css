@@ -10485,7 +10485,8 @@ button.cap-row-text {
   min-width: 0;
   margin: 0;
 }
-.project-path {
+.project-path,
+.project-row-profile {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
