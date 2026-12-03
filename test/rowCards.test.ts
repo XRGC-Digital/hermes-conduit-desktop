@@ -288,8 +288,24 @@ describe("answering a relayed question's card", () => {
     ])
     expect(events).toEqual(['conduit:waiting-changed'])
     expect(rowCards(rows, [], 'furina', ['live-1'])).toEqual([])
-    // Skip sends null, and a question Hermes no longer waits on reads as expired.
-    expect(await lockAnswer(drawn!, 'q1', null)).toEqual({ status: 'expired' })
+    // Skip sends null.
+    await lockAnswer(drawn!, 'q1', null)
     expect(sent.at(-1)).toEqual(['POST', '/api/plugins/conduit_push/waiting/answer?profile=furina', { request_id: 'conduit-push-d', question_id: 'q1', answer: null }])
+  })
+
+  it('a question another device answered first (not_waiting) goes as answered, not as one that ran out (issue 1011)', async () => {
+    const events: string[] = []
+    vi.stubGlobal('window', {
+      conduit: { httpOutcome: vi.fn(async () => ({ ok: true, result: { status: 'not_waiting' } })) },
+      dispatchEvent: (event: Event) => events.push(event.type)
+    })
+    const phoneRow = { ...row, id: 'w2', decision: { ...card, request_id: 'conduit-push-phone' } }
+    const rows = waitingFromResponse({ waiting: [phoneRow], card_answers: true }, 'furina')
+    const [drawn] = rowCards(rows, [], 'furina', ['live-1'])
+    expect(drawn!.id).toBe('relay-conduit-push-phone')
+    expect(await lockAnswer(drawn!, 'q0', 'prod')).toEqual({ status: 'answered_elsewhere' })
+    // The lists read again, and the row still listed (a host that keeps it) doesn't draw the card back.
+    expect(events).toEqual(['conduit:waiting-changed'])
+    expect(rowCards(rows, [], 'furina', ['live-1'])).toEqual([])
   })
 })

@@ -38,7 +38,9 @@ export async function lockAnswer(request: PendingRequest, questionId: string, an
       noteRowSettled(request.relay.requestId)
       window.dispatchEvent(new Event(WAITING_CHANGED))
     }
-    return gone ? { status: 'expired' } : { status: 'ok', remaining: reply?.remaining }
+    // Gone is mostly answered on another device (the plugin names that or a wait that ran out alike): the card goes, as
+    // a question answered here, rather than keep as one that ran out (issue 1011).
+    return gone ? { status: 'answered_elsewhere' } : { status: 'ok', remaining: reply?.remaining }
   }
   const locked = await gateway.rpc<LockResult>('clarify.lock', { request_id: request.id, question_id: questionId, answer })
   // An expired lock didn't land: the plugin's card, if it has one, may be the way left to answer.

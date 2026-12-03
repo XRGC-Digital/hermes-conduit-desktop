@@ -26,6 +26,17 @@ export const WAITING_ANSWER_PATH = '/api/plugins/conduit_push/waiting/answer'
 
 /** How often the waiting list is read while the window is on screen, as the phone does. */
 export const WAITING_POLL_MS = 20_000
+/**
+ * While a row carries a relayed question's card, as often as this (issue 1011): an answer given on another device
+ * reaches this computer only as the row leaving the list, which the plugin does within its poll of the relay.
+ */
+export const WAITING_CARD_POLL_MS = 4_000
+
+/** The wait before the next read: short while a card shows, doubled after each failed read, and never past the usual poll. */
+export function waitingPollDelay(rows: readonly WaitingRow[], failedReads: number): number {
+  if (!rows.some(row => row.decision)) return WAITING_POLL_MS
+  return Math.min(WAITING_CARD_POLL_MS * 2 ** Math.min(failedReads, 8), WAITING_POLL_MS)
+}
 
 export interface WaitingRow {
   id: string

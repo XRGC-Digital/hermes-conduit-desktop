@@ -3,7 +3,7 @@ import { gateway } from '../gateway'
 import { isNeedsYouRequest, type PendingRequest } from '../../../shared/ipc'
 import { noteRequests, takeCancel } from './expiredQuestions'
 import { WAITING_CHANGED } from './lockAnswer'
-import { WAITING_POLL_MS, waitingFromResponse, waitingPath, type WaitingRow } from './needsYou'
+import { waitingFromResponse, waitingPath, waitingPollDelay, type WaitingRow } from './needsYou'
 
 /** The approvals and questions waiting on this window, as the main process holds them; `all` adds the screen install's sudo asks. */
 export function useRequests(all = false): PendingRequest[] {
@@ -29,7 +29,9 @@ export function useRequests(all = false): PendingRequest[] {
 
 /**
  * Every profile's waiting list from the Conduit plugin, read every 20 s
- * while the window is on screen and when a turn ends. A host without the
+ * while the window is on screen (every 4 s while a relayed question's card
+ * shows, so an answer from another device clears it, issue 1011) and when a
+ * turn ends. A host without the
  * plugin (or one too old for the list) answers 404 once and isn't asked again.
  */
 export function useWaiting(connected: boolean, profiles: readonly string[]) {
@@ -37,11 +39,15 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
   const [available, setAvailable] = useState(true)
   const unavailable = useRef(false)
   const byProfile = useRef(new Map<string, WaitingRow[]>())
+  /** Reads in a row that failed, to back the quick poll off. */
+  const failedReads = useRef(0)
+  const latest = useRef<WaitingRow[]>([])
   const profileKey = profiles.join('\n')
 
   const read = useCallback(async () => {
     if (unavailable.current || document.hidden) return
     const names = profileKey ? profileKey.split('\n') : ['']
+    let failed = false
     await Promise.all(
       names.map(async name => {
         try {
@@ -54,33 +60,45 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
             setAvailable(false)
           }
           // Otherwise quiet: the profile keeps what it showed.
+          failed = true
         }
       })
     )
     for (const name of [...byProfile.current.keys()]) if (!names.includes(name)) byProfile.current.delete(name)
     const all = [...byProfile.current.values()].flat().sort((a, b) => b.at - a.at)
+    failedReads.current = failed ? failedReads.current + 1 : 0
+    latest.current = all
     setRows(all)
   }, [profileKey])
 
   useEffect(() => {
     if (!connected) return
-    void read()
-    const timer = setInterval(() => void read(), WAITING_POLL_MS)
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let stopped = false
+    // Whatever asked for a read, the next one is timed from its rows: a card that just appeared speeds the poll up.
+    const run = async () => {
+      await read()
+      if (stopped) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => void run(), waitingPollDelay(latest.current, failedReads.current))
+    }
+    void run()
     const onVisible = () => {
-      if (!document.hidden) void read()
+      if (!document.hidden) void run()
     }
     document.addEventListener('visibilitychange', onVisible)
-    const onChanged = () => void read()
+    const onChanged = () => void run()
     window.addEventListener(WAITING_CHANGED, onChanged)
     let soon: ReturnType<typeof setTimeout> | null = null
     const off = window.conduit.onEvent(event => {
       if (event.type === 'message.complete' || event.type === 'request.cancel') {
         if (soon) clearTimeout(soon)
-        soon = setTimeout(() => void read(), 800)
+        soon = setTimeout(() => void run(), 800)
       }
     })
     return () => {
-      clearInterval(timer)
+      stopped = true
+      if (timer) clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener(WAITING_CHANGED, onChanged)
       off()
