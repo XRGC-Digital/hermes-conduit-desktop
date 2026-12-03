@@ -158,4 +158,50 @@ describe('every trigger shares one paced reader (issue 1011)', () => {
     expect(hook.result().rows).toHaveLength(2)
     hook.unmount()
   })
+
+  it('keeps a newly added profile when an older read of the shorter list lands last', async () => {
+    let finishOlder!: (body: unknown) => void
+    http.mockImplementationOnce(() => new Promise(resolve => (finishOlder = resolve)))
+    http.mockImplementation(async (_method: string, url: string) => (named(url) === 'newbie' ? withCard : without))
+    const hook = renderHook(({ names }: { names: string[] }) => useWaiting(true, names), { names: ['furina'] })
+    await settle()
+    hook.rerender({ names: ['furina', 'newbie'] })
+    await settle()
+    expect(hook.result().rows.map(r => r.profile)).toContain('newbie')
+    finishOlder(without)
+    await settle()
+    expect(hook.result().rows.map(r => r.profile)).toContain('newbie')
+    // Its timing survived too: the card pace, not the slow one.
+    const before = http.mock.calls.filter(call => named(call[1] as string) === 'newbie').length
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http.mock.calls.filter(call => named(call[1] as string) === 'newbie').length).toBe(before + 1)
+    hook.unmount()
+  })
+
+  it('does not publish a new rows array when a read returns the same rows', async () => {
+    http.mockResolvedValue(withCard)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    const first = hook.result().rows
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(hook.result().rows).toBe(first)
+    hook.unmount()
+  })
+
+  it('re-arms at the slow pace while the window is hidden, even with a card listed', async () => {
+    http.mockResolvedValue(withCard)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    setHidden(true)
+    await advance(WAITING_CARD_POLL_MS) // the timer's tick while hidden: no read, and it re-arms
+    setHidden(false) // shown again without a visibilitychange: only the timer can read
+    await advance(3 * WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(1)
+    await advance(WAITING_POLL_MS - 3 * WAITING_CARD_POLL_MS - 1)
+    expect(http).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(http).toHaveBeenCalledTimes(2)
+    hook.unmount()
+  })
 })

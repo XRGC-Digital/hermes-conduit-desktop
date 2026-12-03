@@ -54,9 +54,9 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
       const names = profileKey ? profileKey.split('\n') : ['']
       const now = Date.now()
       const due = all ? names : names.filter(name => (dueAt.current.get(name) ?? 0) <= now)
-      const next = (name: string) => now + waitingPollDelay(byProfile.current.get(name) ?? [], failedReads.current.get(name) ?? 0)
       if (unavailable.current || document.hidden) {
-        for (const name of due) dueAt.current.set(name, next(name))
+        // Nothing is read now, so the timer has no reason to wake sooner than the slow poll (a shown window reads on visibilitychange).
+        for (const name of due) dueAt.current.set(name, now + WAITING_POLL_MS)
         return
       }
       const seq = ++started.current
@@ -83,6 +83,8 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
           dueAt.current.set(name, Date.now() + waitingPollDelay(byProfile.current.get(name) ?? [], failedReads.current.get(name) ?? 0))
         })
       )
+      // A newer read has started: it prunes with its own, newer profile list, and publishes.
+      if (seq !== started.current) return
       for (const name of [...byProfile.current.keys()]) {
         if (names.includes(name)) continue
         byProfile.current.delete(name)
@@ -90,7 +92,9 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
         dueAt.current.delete(name)
         landed.current.delete(name)
       }
-      setRows([...byProfile.current.values()].flat().sort((a, b) => b.at - a.at))
+      const merged = [...byProfile.current.values()].flat().sort((a, b) => b.at - a.at)
+      // Same rows as before: keep the old array, so nothing downstream re-runs.
+      setRows(prev => (JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged))
     },
     [profileKey]
   )
