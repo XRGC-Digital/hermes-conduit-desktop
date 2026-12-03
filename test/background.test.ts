@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   BACKGROUND_KEY,
   BLUR_MAX,
@@ -13,6 +13,7 @@ import {
   applyStoredBackground,
   backgroundReadability,
   backgroundStyle,
+  dropMissingPicture,
   isApplied,
   normalizeBackground,
   readBackground,
@@ -24,6 +25,7 @@ import {
   setSolid,
   swapGradient,
   TRANSLUCENT_FILLS,
+  withoutPicture,
   type Background
 } from '../src/renderer/src/state/background'
 
@@ -126,6 +128,22 @@ describe('Apply anyway', () => {
     expect(swapped.gradient.dark).toMatchObject({ from: '#202020', to: '#101010' })
   })
 
+  it('stays set when the same shade, preset or angle is picked again, and for a swap of equal stops', () => {
+    const accepted = applyAnyway(low(), 'dark')
+    const color = accepted.solid.dark.color
+    expect(setSolid(accepted, 'dark', color.toLowerCase()).solid.dark.acceptedLowContrast).toBe(true)
+    expect(isApplied(setSolid(accepted, 'dark', color), 'dark')).toBe(true)
+    let gradient = setKind(setGradient(DEFAULT_BACKGROUND, 'dark', { from: '#FFFFFF', to: '#EEEEEE' }), 'gradient')
+    gradient = applyAnyway(gradient, 'dark')
+    const { from, to, angle } = gradient.gradient.dark
+    expect(setGradient(gradient, 'dark', { from: from.toLowerCase(), to, angle }).gradient.dark.acceptedLowContrast).toBe(true)
+    expect(setGradient(gradient, 'dark', { angle }).gradient.dark.acceptedLowContrast).toBe(true)
+    expect(isApplied(setGradient(gradient, 'dark', { angle }), 'dark')).toBe(true)
+    const flat = applyAnyway(setKind(setGradient(DEFAULT_BACKGROUND, 'dark', { from: '#FFFFFF', to: '#FFFFFF' }), 'gradient'), 'dark')
+    expect(flat.gradient.dark.acceptedLowContrast).toBe(true)
+    expect(swapGradient(flat, 'dark').gradient.dark.acceptedLowContrast).toBe(true)
+  })
+
   it('stays set across a restart and a change of mode, and does not change the pick', () => {
     saveBackground(applyAnyway(low(), 'dark'))
     const after = readBackground()
@@ -218,6 +236,20 @@ describe('what is drawn', () => {
     expect(css).toContain("html:not([data-window='quick'])")
   })
 
+  it('leaves the picture to the main window: not the quick window, and not a docked frame, which would draw its own misaligned copy', () => {
+    const picture = setKind(setPicture(DEFAULT_BACKGROUND, { v: 5 }), 'picture')
+    const css = backgroundStyle(picture)
+    expect(css).toContain("html:not([data-window='quick']):not([data-window='docked']) body::before")
+    expect(css).toContain("html:not([data-window='quick']):not([data-window='docked']) body::after")
+    document.head.innerHTML = `<style>${css.replace(/@media[^{]*\{/, '').replace(/\}\s*$/, '')}</style>`
+    for (const [window, drawn] of [['', true], ['chat', true], ['quick', false], ['docked', false]] as const) {
+      if (window) document.documentElement.dataset.window = window
+      else delete document.documentElement.dataset.window
+      expect(document.documentElement.matches("html:not([data-window='quick']):not([data-window='docked'])"), window).toBe(drawn)
+    }
+    delete document.documentElement.dataset.window
+  })
+
   it('applies to the page', () => {
     saveBackground(solid('#0B0D12'))
     applyStoredBackground()
@@ -238,5 +270,59 @@ describe('the safer pick offered', () => {
   it('is nothing for glow or a picture', () => {
     expect(saferPick(DEFAULT_BACKGROUND, 'dark')).toBeNull()
     expect(saferPick(setKind(DEFAULT_BACKGROUND, 'picture'), 'dark')).toBeNull()
+  })
+})
+
+describe('a picture whose copy is gone', () => {
+  const picture = () => setKind(setPicture(setSolid(DEFAULT_BACKGROUND, 'dark', '#5A6ACA'), { v: 7, name: 'a.png', width: 10, height: 10 }), 'picture')
+  const bridge = (conduit: unknown) => ((window as unknown as { conduit: unknown }).conduit = conduit)
+  afterEach(() => bridge(undefined))
+
+  it('goes back to glow with the picture fields reset, and keeps the solid and gradient picks', () => {
+    const dropped = withoutPicture(picture())
+    expect(dropped.kind).toBe('glow')
+    expect(dropped.picture).toEqual(DEFAULT_BACKGROUND.picture)
+    expect(dropped.solid.dark.color).toBe('#5A6ACA')
+    expect(withoutPicture(setKind(picture(), 'solid')).kind).toBe('solid')
+  })
+
+  it('is dropped from storage and from the page when main says the copy is not there', async () => {
+    saveBackground(picture())
+    expect(document.getElementById('conduit-background')!.textContent).toContain('wallpaper.png')
+    const has = vi.fn(async () => false)
+    bridge({ hasBackground: has })
+    expect(await dropMissingPicture()).toBe(true)
+    expect(has).toHaveBeenCalledOnce()
+    expect(readBackground().kind).toBe('glow')
+    expect(readBackground().picture.v).toBe(0)
+    expect(document.getElementById('conduit-background')!.textContent).toBe('')
+  })
+
+  it('is kept when the copy is there, when none was set, when main cannot answer, and where there is no such question', async () => {
+    saveBackground(picture())
+    bridge({ hasBackground: async () => true })
+    expect(await dropMissingPicture()).toBe(false)
+    bridge({ hasBackground: async () => Promise.reject(new Error('gone')) })
+    expect(await dropMissingPicture()).toBe(false)
+    bridge({})
+    expect(await dropMissingPicture()).toBe(false)
+    expect(readBackground().picture.v).toBe(7)
+    localStorage.clear()
+    const has = vi.fn(async () => false)
+    bridge({ hasBackground: has })
+    expect(await dropMissingPicture()).toBe(false)
+    expect(has).not.toHaveBeenCalled()
+  })
+
+  it('leaves a picture another window chose while main was answering', async () => {
+    saveBackground(picture())
+    bridge({
+      hasBackground: async () => {
+        saveBackground(setKind(setPicture(readBackground(), { v: 9 }), 'picture'))
+        return false
+      }
+    })
+    expect(await dropMissingPicture()).toBe(false)
+    expect(readBackground().picture.v).toBe(9)
   })
 })

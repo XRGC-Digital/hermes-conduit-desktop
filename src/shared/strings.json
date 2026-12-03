@@ -54689,6 +54689,21 @@
     "zh-Hans": "Conduit 无法使用该图片。",
     "zh-Hant": "Conduit 無法使用該圖片。"
   },
+  "Conduit couldn’t remove the picture.": {
+    "de": "Conduit konnte das Bild nicht entfernen.",
+    "es": "Conduit no pudo quitar la imagen.",
+    "fr": "Conduit n’a pas pu supprimer l’image.",
+    "id": "Conduit tidak dapat menghapus gambar itu.",
+    "it": "Conduit non è riuscito a rimuovere l’immagine.",
+    "ja": "Conduit は画像を削除できませんでした。",
+    "ko": "Conduit에서 이미지를 삭제할 수 없습니다.",
+    "pl": "Conduit nie mógł usunąć obrazu.",
+    "pt-BR": "O Conduit não conseguiu remover a imagem.",
+    "ru": "Conduit не смог удалить изображение.",
+    "tr": "Conduit resmi kaldıramadı.",
+    "zh-Hans": "Conduit 无法移除该图片。",
+    "zh-Hant": "Conduit 無法移除該圖片。"
+  },
   "Hex code for {name}": {
     "de": "Hex-Code für {name}",
     "es": "Código hexadecimal de {name}",

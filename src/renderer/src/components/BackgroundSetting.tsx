@@ -12,6 +12,7 @@ import {
   applySaferShade,
   backgroundReadability,
   canvasValue,
+  dropMissingPicture,
   readBackground,
   saferPick,
   saveBackground,
@@ -142,9 +143,21 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
   const [background, setBackground] = useState<Background>(readBackground)
   const [editing, setEditing] = useState<Mode>(dark ? 'dark' : 'light')
   const [refused, setRefused] = useState<'type' | 'size' | 'decode' | 'write' | null>(null)
+  const [removeFailed, setRemoveFailed] = useState(false)
   // The website demo has no file dialog to pick a picture with.
   const canPick = 'pickBackground' in window.conduit
   const kinds = BACKGROUND_KINDS.filter(kind => kind !== 'picture' || canPick)
+
+  // Opening Settings asks main whether the picture's copy is still there; if it's gone the picture is dropped, so Settings doesn't claim one.
+  useEffect(() => {
+    let open = true
+    void dropMissingPicture().then(dropped => {
+      if (dropped && open) setBackground(readBackground())
+    })
+    return () => {
+      open = false
+    }
+  }, [])
 
   useEffect(() => {
     const follow = (e: StorageEvent) => {
@@ -167,7 +180,16 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
   const picturePick = background.picture
 
   const choosePicture = async () => {
-    const picked = await window.conduit.pickBackground()
+    setRemoveFailed(false)
+    let picked: Awaited<ReturnType<typeof window.conduit.pickBackground>>
+    try {
+      picked = await window.conduit.pickBackground()
+    } catch {
+      // The dialog or main failed: say so, and show what's stored.
+      setRefused('write')
+      setBackground(readBackground())
+      return
+    }
     if (picked.ok) {
       setRefused(null)
       // The choice may have changed in another window while the dialog was open, so it's read again rather than taken from before.
@@ -176,7 +198,15 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
   }
   const removePicture = async () => {
     setRefused(null)
-    await window.conduit.removeBackground()
+    setRemoveFailed(false)
+    try {
+      await window.conduit.removeBackground()
+    } catch {
+      // The copy is still there (in use, or not allowed): the picture stays set, and the page says so.
+      setRemoveFailed(true)
+      setBackground(readBackground())
+      return
+    }
     update(setPicture(readBackground(), { v: 0, name: '', width: 0, height: 0, bright: '#808080', dark: '#808080' }))
   }
 
@@ -199,31 +229,30 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
   } else if (kind === 'picture') {
     controls = (
       <div className="bg-controls">
-        <div className="bg-file">
-          <div className="bg-file-info">
-            {picturePick.v > 0 ? (
-              <span className="bg-file-name">
-                {picturePick.name} · {picturePick.width} × {picturePick.height}
-              </span>
-            ) : (
-              <span className="bg-file-name">{t('No picture chosen yet.')}</span>
-            )}
-            <span className="bg-file-actions">
-              <button className="ask-btn" onClick={() => void choosePicture()}>
-                {t('Choose Picture…')}
-              </button>
-              {picturePick.v > 0 ? (
-                <button className="bg-text-button bg-remove" onClick={() => void removePicture()}>
-                  {t('Remove')}
-                </button>
-              ) : null}
+        <div className="bg-file-info">
+          {picturePick.v > 0 ? (
+            <span className="bg-file-name">
+              {picturePick.name} · {picturePick.width} × {picturePick.height}
             </span>
-          </div>
+          ) : (
+            <span className="bg-file-name">{t('No picture chosen yet.')}</span>
+          )}
+          <span className="bg-file-actions">
+            <button className="ask-btn" onClick={() => void choosePicture()}>
+              {t('Choose Picture…')}
+            </button>
+            {picturePick.v > 0 ? (
+              <button className="bg-text-button bg-remove" onClick={() => void removePicture()}>
+                {t('Remove')}
+              </button>
+            ) : null}
+          </span>
         </div>
         <Slider label={t('Dim')} value={picturePick.dim} min={DIM_MIN} max={DIM_MAX} unit="%" onChange={dim => update(setPicture(background, { dim }))} />
         <Slider label={t('Blur')} value={picturePick.blur} min={0} max={BLUR_MAX} unit=" px" onChange={blur => update(setPicture(background, { blur }))} />
         <p className="meta">{t('PNG or JPEG up to 20 MB, copied into Conduit’s own folder. Replaces the profile’s glow while set. Dim can’t go below 30%.')}</p>
         {refused ? <p className="meta warns">{refusalText(refused)}</p> : null}
+        {removeFailed ? <p className="meta warns">{t('Conduit couldn’t remove the picture.')}</p> : null}
       </div>
     )
   } else if (kind === 'solid') {
