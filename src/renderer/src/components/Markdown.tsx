@@ -12,6 +12,7 @@ import { remarkDesktopCards } from '../state/desktopCards'
 import { remarkHtmlTags, withFoldsApart } from '../state/htmlInReplies'
 import { markdownBlocks } from '../state/markdownBlocks'
 import { withMathMarked } from '../state/replyMath'
+import { svgPictureUrl } from '../state/svgReply'
 import { rehypeTextDirection } from '../state/textDirection'
 import { DesktopCard } from './DesktopCard'
 import { PictureImage } from './Picture'
@@ -186,6 +187,47 @@ function Pre({ children }: { children?: ReactNode }) {
   )
 }
 
+/** The source of a fenced `svg` block, or null where a block holds any other code. */
+export function svgSource(children: ReactNode): string | null {
+  const code = Array.isArray(children) && children.length === 1 ? children[0] : children
+  if (!isValidElement(code)) return null
+  const className = (code.props as { className?: string }).className
+  return className?.split(' ').includes('language-svg') ? codeToCopy(code) : null
+}
+
+/** A fenced `svg` block drawn as a picture (issue 1169); its source one click away, and the block as code where the SVG isn't safe or won't draw. */
+function SvgBlock({ url, children }: { url: string; children?: ReactNode }) {
+  const [source, setSource] = useState(false)
+  const [broken, setBroken] = useState<string | null>(null)
+  if (source || broken === url) {
+    return (
+      <>
+        <Pre>{children}</Pre>
+        {broken !== url && (
+          <button type="button" className="svg-toggle" onClick={() => setSource(false)}>
+            {t('Image')}
+          </button>
+        )}
+      </>
+    )
+  }
+  return (
+    <div className="svg-block">
+      <img src={url} alt={t('Image')} onError={() => setBroken(url)} />
+      <button type="button" className="svg-toggle" onClick={() => setSource(true)}>
+        {t('Show Source')}
+      </button>
+    </div>
+  )
+}
+
+/** A reply's code block: an `svg` one as a picture where it is safe to draw, else code with Copy. */
+function CodeOrSvg({ children }: { children?: ReactNode }) {
+  const source = svgSource(children)
+  const url = source === null ? null : svgPictureUrl(source)
+  return url ? <SvgBlock url={url}>{children}</SvgBlock> : <Pre>{children}</Pre>
+}
+
 /** A link to a chat (`conduit://session/…`): opens it in the chat's column, where there is one; plain words elsewhere. */
 function ChatLink({ href, icons, children }: { href: string; icons: boolean; children?: ReactNode }) {
   const actions = useContext(WorkLinks)
@@ -286,7 +328,7 @@ const components: Components = {
       </a>
     )
   },
-  pre: ({ children }) => <Pre>{children}</Pre>,
+  pre: ({ children }) => <CodeOrSvg>{children}</CodeOrSvg>,
   code: ({ className, children }) => <Code className={className}>{children}</Code>,
   // A Markdown picture draws as a reply's picture: never wider than its column, a click opens it larger.
   img: ({ src, alt, title }) =>

@@ -886,6 +886,35 @@ a:hover {
   padding-top: 30px;
 }
 
+/* A fenced svg block drawn as a picture (issue 1169): never wider than its column. */
+.svg-block {
+  margin: 1em 0;
+}
+
+.assistant .svg-block {
+  margin: 0 0 10px;
+}
+
+.svg-block img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.svg-toggle {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim, inherit);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.svg-toggle:hover {
+  color: var(--text);
+}
+
 .code-copy {
   position: absolute;
   top: 4px;
