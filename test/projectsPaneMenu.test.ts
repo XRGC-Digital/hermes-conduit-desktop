@@ -122,6 +122,28 @@ describe('the Projects view right-click menus (desktop#1172)', () => {
     expect(reads()).toBe(before + 1)
   })
 
+  it('does not build a chat menu once its menu has closed, and builds it again when reopened', async () => {
+    const asked: string[] = []
+    const menuFor = (chat: { id: string }) => (asked.push(chat.id), [{ key: 'pin', label: 'Pin' }])
+    const host = await mount({ menuFor })
+    act(() => void (host.querySelector('.project-row') as HTMLElement).click())
+    await settle()
+    const chat = [...host.querySelectorAll('button.row')].find(b => b.textContent?.includes('Fix header'))!
+    rightClick(chat)
+    expect(labels()).toEqual(['Pin'])
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(labels()).toEqual([])
+    asked.length = 0
+    // A re-render while the menu is shut (the app re-reads after a change) must not ask for the stale chat's lines.
+    const path = '../src/renderer/src/components/ProjectsPane.tsx'
+    const { ProjectsPane } = (await import(/* @vite-ignore */ path)) as { ProjectsPane: unknown }
+    act(() => root!.render(createElement(ProjectsPane as never, { profile: null, connected: true, selectedId: null, onSelect: () => {}, onNewChat: () => {}, onClose: () => {}, menuFor, reloadKey: 1 } as never)))
+    await settle()
+    expect(asked).toEqual([])
+    rightClick([...host.querySelectorAll('button.row')].find(b => b.textContent?.includes('Fix header')) ?? chat)
+    expect(asked).toContain('s1')
+  })
+
   describe('under All, a project is its own profile\u2019s', () => {
     const profiles = [
       { name: 'work', title: 'Work' },

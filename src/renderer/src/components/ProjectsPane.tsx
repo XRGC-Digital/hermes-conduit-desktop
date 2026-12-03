@@ -47,6 +47,10 @@ export function ProjectsPane({ profile, profiles, connected, selectedId, onSelec
   // A project's right-click menu (issue 1172), where its row is.
   const projectMenu = useHeaderMenu()
   const [menuProject, setMenuProject] = useState<Project | null>(null)
+  // The remembered project goes with its menu, so a later re-read never leaves it pointing at a removed one.
+  useEffect(() => {
+    if (!projectMenu.open) setMenuProject(null)
+  }, [projectMenu.open])
   // The open project's own profile under All, the list's otherwise.
   const scope = open?.profile ?? profile
   const withProfile = useCallback((params: Record<string, unknown>) => (scope ? { ...params, profile: scope } : params), [scope])
@@ -243,7 +247,7 @@ export function ProjectsPane({ profile, profiles, connected, selectedId, onSelec
           )
         })}
       </div>
-      <HeaderMenu menu={projectMenu} items={menuProject ? projectMenuItems(menuProject) : []} />
+      <HeaderMenu menu={projectMenu} items={projectMenu.open && menuProject ? projectMenuItems(menuProject) : []} />
     </section>
   )
 }
@@ -284,6 +288,9 @@ function ProjectPage({
   // A chat's right-click menu (issue 1172): the lines its row has in the chat list.
   const chatMenu = useHeaderMenu()
   const [menuChat, setMenuChat] = useState<ProjectChat | null>(null)
+  useEffect(() => {
+    if (!chatMenu.open) setMenuChat(null)
+  }, [chatMenu.open])
 
   // A reload (a chat changed elsewhere) keeps the page drawn until the new read lands; another project starts blank.
   const shownFor = useRef('')
@@ -432,7 +439,7 @@ function ProjectPage({
           )
         })}
       </div>
-      {menuFor ? <HeaderMenu menu={chatMenu} items={menuChat ? menuFor(menuChat, project.id) : []} /> : null}
+      {menuFor ? <HeaderMenu menu={chatMenu} items={chatMenu.open && menuChat ? menuFor(menuChat, project.id) : []} /> : null}
     </section>
   )
 }

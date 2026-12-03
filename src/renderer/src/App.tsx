@@ -2133,7 +2133,7 @@ function Shell({
   // A chat in the Projects view (issue 1172): the menu its row has in the chat list, built from that row when the list
   // holds it, else from what the project lists (a Pin or Archive line only where the project's data says which it is).
   const projectChatMenu = (item: ProjectChat, projectId: string) => {
-    const { row, skip } = projectChatRow(item, list.rows, chatProfile)
+    const { row, skip } = projectChatRow(item, listedRows, chatProfile, list.rows)
     return menuItemsFor(row, {
       excludingProject: projectId,
       skip,

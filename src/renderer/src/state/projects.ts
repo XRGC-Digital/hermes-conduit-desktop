@@ -20,6 +20,8 @@ export interface ProjectChat {
   /** The session's own flags, when the project's rows carry them: a menu line is shown only where they say which it is. */
   pinned?: boolean
   archived?: boolean
+  /** Hermes' `_lineage_root_id` for a compacted chat: the id its pin and category filing are kept under. */
+  lineageRoot?: string
 }
 
 export interface Project {
@@ -85,7 +87,8 @@ export function parseChat(raw: Row, profile?: string): ProjectChat | null {
     unread: raw.unread === true || raw.unread === 1 || undefined,
     readAt: raw.last_read_at === 0 ? 0 : toMillis(raw.last_read_at),
     pinned: flag(raw.pinned),
-    archived: flag(raw.archived)
+    archived: flag(raw.archived),
+    lineageRoot: text(raw._lineage_root_id)
   }
 }
 

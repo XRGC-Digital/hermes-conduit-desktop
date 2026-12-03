@@ -7,7 +7,7 @@ interface Item {
 }
 type Row = { id: string; title: string; profile?: string; pinned: boolean }
 let chatMenuItems: (row: { pinned?: boolean }, steps: Record<string, unknown>) => Item[]
-let projectChatRow: (item: Record<string, unknown>, rows: Row[] | null, listProfile: string | null) => { row: Row; skip: string[] }
+let projectChatRow: (item: Record<string, unknown>, rows: Row[] | null, listProfile: string | null, fallbackRows?: Row[] | null) => { row: Row; skip: string[] }
 
 async function load() {
   // The node typecheck cannot follow renderer aliases; Vite resolves this renderer boundary.
@@ -79,5 +79,24 @@ describe('the chat list row\u2019s lines in the menu builder', () => {
     await load()
     const labels = chatMenuItems({ pinned: false }, { archive: noop, pin: noop, rename: noop, remove: noop }).map(i => i.label)
     expect(labels).toEqual(['Archive', 'Pin', 'Rename', 'Delete'])
+  })
+
+  it('carries the lineage root on a made row, so filing keys a compacted chat as the list does', async () => {
+    await load()
+    const { row } = projectChatRow({ id: 's2', title: 'T', lineageRoot: 's0' }, [], 'work')
+    expect((row as Row & { lineageRoot?: string }).lineageRoot).toBe('s0')
+    const projectsPath = '../src/renderer/src/state/projects.ts'
+    const { parseChat } = (await import(/* @vite-ignore */ projectsPath)) as { parseChat: (raw: Record<string, unknown>) => { lineageRoot?: string } | null }
+    expect(parseChat({ id: 's2', _lineage_root_id: ' s0 ' })?.lineageRoot).toBe('s0')
+    expect(parseChat({ id: 's2' })?.lineageRoot).toBeUndefined()
+  })
+
+  it('takes the row the list draws first (a voice row), then the raw list\u2019s', async () => {
+    await load()
+    const drawn: Row = { id: 's1', title: 'Drawn', profile: 'work', pinned: false }
+    const raw: Row = { id: 's1', title: 'Raw', profile: 'work', pinned: true }
+    expect(projectChatRow({ id: 's1', title: 'P' }, [drawn], 'work', [raw]).row).toBe(drawn)
+    expect(projectChatRow({ id: 's1', title: 'P' }, [], 'work', [raw]).row).toBe(raw)
+    expect(projectChatRow({ id: 's1', title: 'P' }, null, 'work', null).row.title).toBe('P')
   })
 })

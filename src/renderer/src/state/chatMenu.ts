@@ -99,11 +99,13 @@ export function chatMenuItems(row: Pick<ChatRow, 'pinned'>, steps: ChatMenuSteps
 export function projectChatRow(
   item: ProjectChat,
   rows: readonly ChatRow[] | null | undefined,
-  listProfile: string | null | undefined
+  listProfile: string | null | undefined,
+  /** Tried when `rows` lacks the chat: the raw list, where `rows` is the list as drawn (voice rows are only there). */
+  fallbackRows?: readonly ChatRow[] | null
 ): { row: ChatRow; skip: Array<keyof ChatMenuSteps> } {
   const profile = item.profile ?? listProfile ?? undefined
   const same = (a?: string) => (a ?? 'default').toLowerCase() === (profile ?? 'default').toLowerCase()
-  const listed = rows?.find(row => row.id === item.id && same(row.profile))
+  const listed = rows?.find(row => row.id === item.id && same(row.profile)) ?? fallbackRows?.find(row => row.id === item.id && same(row.profile))
   if (listed) return { row: listed, skip: [] }
   const skip: Array<keyof ChatMenuSteps> = []
   if (item.pinned === undefined) skip.push('pin')
@@ -115,6 +117,7 @@ export function projectChatRow(
       preview: item.preview,
       activeAt: item.lastActive,
       profile,
+      lineageRoot: item.lineageRoot,
       pinned: item.pinned ?? false,
       unread: item.unread,
       readAt: item.readAt
