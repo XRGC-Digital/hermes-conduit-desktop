@@ -59,6 +59,9 @@ interface Props {
   canAttach: boolean;
   /** The host takes `groups.context`: Group Settings. */
   canEditSettings?: boolean;
+  /** Group Settings was asked for from the list: opened as soon as the room can show them, then `onSettingsRequestHandled`. */
+  openSettingsRequest?: boolean;
+  onSettingsRequestHandled?: () => void;
   /** The host takes `groups.continue`. */
   canContinueDiscussions?: boolean;
   /** The host takes `groups.approve`: Run or Reject on a member's held tool call. */
@@ -202,7 +205,7 @@ function FileChips({ files, roomId, eventId, readsStored }: { files: ShownFile[]
 }
 
 /** A group chat: the user's messages and each bot's under its face and name, read from the room's log. */
-export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFiles = false, people, bots, connected, canStop, canAttach, canEditSettings, canContinueDiscussions, canApprove, copy, onRefreshCopies, onDeleteCopy, canPostInCopy = false, copyApprovals = [], copyAnswers = {}, onAnswerCopyApproval, onLeaveCopy, looks, onOpenRoomChat }: Props) {
+export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFiles = false, people, bots, connected, canStop, canAttach, canEditSettings, openSettingsRequest, onSettingsRequestHandled, canContinueDiscussions, canApprove, copy, onRefreshCopies, onDeleteCopy, canPostInCopy = false, copyApprovals = [], copyAnswers = {}, onAnswerCopyApproval, onLeaveCopy, looks, onOpenRoomChat }: Props) {
   // Who's who in a room this Hermes hosts with linked people: owners, and who left or was taken out.
   const [whosWho, setWhosWho] = useState<{ roomId: string; people: Map<string, RoomPerson> } | null>(null);
   const [peopleRead, setPeopleRead] = useState(0);
@@ -318,6 +321,11 @@ export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFile
   const [continueError, setContinueError] = useState<string | null>(null);
   const choosing = useMemo(() => choosingWhoAnswers(room, events, status.context), [room, events, status.context]);
   const showsSettings = !!canEditSettings && !!status.context && !status.disbanded;
+  useEffect(() => {
+    if (!openSettingsRequest || !showsSettings) return;
+    setSettingsOpen(true);
+    onSettingsRequestHandled?.();
+  }, [openSettingsRequest, showsSettings, onSettingsRequestHandled]);
   // How each bot did with the latest message, in pills under the title, as the phone and Hermes Desktop show it.
   const statuses = useMemo(() => memberStatuses(room, events, status), [room, events, status]);
   const lead = leadMemberId(room, status.context);

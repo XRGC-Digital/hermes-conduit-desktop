@@ -208,6 +208,13 @@ interface Props {
   onCreateFarDraft?: (name: string, bots: Bot[], far: OwnHermesBot[]) => Promise<"made" | "sending">;
   /** A group chat's tile dropped on another's place (null: at the end), by room id, among `shown`. */
   onMoveRoom?: (moved: string, target: string | null, shown: string[]) => void;
+  /** Group Settings from a group chat's right-click menu: opens the room, then its settings. Left out where the host can't edit them. */
+  onRoomSettings?: (room: Room) => void;
+  /**
+   * Disband Group from a group chat's menu, left out where the host doesn't have `groups.disband`: the warning the
+   * confirmation shows, and the call that ends the room and reads the list again (it throws on a refusal).
+   */
+  roomDisband?: { warning: (room: Room) => Promise<string>; run: (room: Room) => Promise<void> };
   badgeFor?: (url: string) => HostBadge | null;
   onOpenOther?: (other: OtherBot) => void;
   /**
@@ -333,6 +340,8 @@ export function BotsHome({
   onMoveMixed,
   onMoveBot,
   onMoveRoom,
+  onRoomSettings,
+  roomDisband,
   farFor,
   onCreateFarDraft,
   side,
@@ -358,8 +367,8 @@ export function BotsHome({
   );
   /** A heading's menu: Rename…, Move Earlier and Later, Delete Category. */
   const [headingMenu, setHeadingMenu] = useState<{ name: string; x: number; y: number } | null>(null);
-  /** A group chat's menu: its Category. */
-  const [roomMenu, setRoomMenu] = useState<{ roomId: string; x: number; y: number } | null>(null);
+  /** A group chat's menu: Group Settings, Category (`sub`: its items showing), Move Earlier and Later, Disband Group. */
+  const [roomMenu, setRoomMenu] = useState<{ roomId: string; x: number; y: number; sub?: boolean } | null>(null);
   useEffect(() => {
     if (!menu && !headingMenu && !roomMenu) return;
     const close = () => {
@@ -680,24 +689,121 @@ export function BotsHome({
     if (name === "new" && !chosen) return;
     categories?.fileRoom?.(roomId, chosen);
   };
-  const roomMenuEl = roomMenu ? (
-    <div className="host-menu row-menu" role="menu" style={{ left: Math.min(roomMenu.x, window.innerWidth - 200), top: Math.max(8, Math.min(roomMenu.y, window.innerHeight - 36 * (categoryNames.length + 3))) }}>
-      <div className="menu-note bot-category-label" role="presentation">{t("Category")}</div>
-      {categoryNames.map((name) => (
-        <button key={name} role="menuitemradio" aria-checked={sameCategory(roomCategory(roomMenu.roomId), name)} onClick={() => void fileRoom(roomMenu.roomId, name)}>
-          {sameCategory(roomCategory(roomMenu.roomId), name) ? "✓ " : ""}{name}
-        </button>
-      ))}
-      <button role="menuitem" onClick={() => void fileRoom(roomMenu.roomId, "new")}>
-        {t("New Category…")}
-      </button>
-      {roomCategory(roomMenu.roomId) ? (
-        <button role="menuitem" onClick={() => void fileRoom(roomMenu.roomId, null)}>
-          {t("Remove from Category")}
-        </button>
-      ) : null}
-    </div>
-  ) : null;
+  /** The group chats drawn together with this one (its category's, or the uncategorised ones): Move Earlier and Later step among them. */
+  const roomLine = (roomId: string): string[] => {
+    const named = categories?.rooms ? roomCategory(roomId) : null;
+    return (rooms ?? [])
+      .filter((room) => (named ? sameCategory(roomCategory(room.roomId), named) : !(categories?.rooms && roomCategory(room.roomId))))
+      .map((room) => room.roomId);
+  };
+  const stepRoom = (roomId: string, by: -1 | 1) => {
+    const line = roomLine(roomId);
+    const next = neighbour(line, roomId, by);
+    setRoomMenu(null);
+    if (next) onMoveRoom?.(roomId, next, line);
+  };
+  /** The disband being asked or run: a newer one, or its room leaving the list, ends it, so a late answer changes nothing. */
+  const disbanding = useRef<{ roomId: string; stop: AbortController } | null>(null);
+  useEffect(() => {
+    const pending = disbanding.current;
+    if (pending && !(rooms ?? []).some((room) => room.roomId === pending.roomId)) pending.stop.abort();
+  }, [rooms]);
+  useEffect(() => () => disbanding.current?.stop.abort(), []);
+  const disbandRoom = async (room: Room) => {
+    setRoomMenu(null);
+    if (!roomDisband) return;
+    disbanding.current?.stop.abort();
+    const mine = { roomId: room.roomId, stop: new AbortController() };
+    disbanding.current = mine;
+    const current = () => disbanding.current === mine && !mine.stop.signal.aborted;
+    setActionError(null);
+    try {
+      const warning = await roomDisband.warning(room);
+      if (!current()) return;
+      const title = t('Disband "{name}"?', { name: room.name.replace(/\s+/g, " ") });
+      if (!(await ask(`${title}\n\n${warning}`, { confirm: t("Disband"), destructive: true, signal: mine.stop.signal }))) return;
+      if (!current()) return;
+      await roomDisband.run(room);
+    } catch (e) {
+      if (current()) setActionError(t("Couldn’t disband {name}: {error}", { name: room.name, error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      if (disbanding.current === mine) disbanding.current = null;
+    }
+  };
+  const menuRoom = roomMenu ? (rooms ?? []).find((room) => room.roomId === roomMenu.roomId) : undefined;
+  // A room that leaves the list closes its menu, so no menu is left open on nothing.
+  useEffect(() => {
+    if (roomMenu && !menuRoom) setRoomMenu(null);
+  }, [roomMenu, menuRoom]);
+  const roomMenuEl = roomMenu && menuRoom ? (() => {
+    const line = roomLine(menuRoom.roomId);
+    const at = line.indexOf(menuRoom.roomId);
+    const filed = !!categories?.fileRoom;
+    // Three runs, a divider between each: the room's own items, its order, the destructive one.
+    const top: ReactNode[] = [];
+    const order: ReactNode[] = [];
+    const end: ReactNode[] = [];
+    if (onRoomSettings) {
+      top.push(
+        <button key="settings" role="menuitem" data-room-menu="settings" onClick={() => { setRoomMenu(null); onRoomSettings(menuRoom); }}>
+          {t("Group Settings")}
+        </button>,
+      );
+    }
+    if (filed) {
+      top.push(
+        <Fragment key="category">
+          <button role="menuitem" data-room-menu="category" aria-haspopup="menu" aria-expanded={!!roomMenu.sub} onClick={(e) => { e.stopPropagation(); setRoomMenu({ ...roomMenu, sub: !roomMenu.sub }); }}>
+            {t("Category")} {roomMenu.sub ? "⌄" : "›"}
+          </button>
+          {roomMenu.sub ? (
+            <div role="menu" aria-label={t("Category")} data-room-menu="category-items" className="row-submenu">
+              {categoryNames.map((name) => (
+                <button key={name} role="menuitemradio" data-room-menu="category-item" aria-checked={sameCategory(roomCategory(menuRoom.roomId), name)} onClick={() => void fileRoom(menuRoom.roomId, name)}>
+                  {sameCategory(roomCategory(menuRoom.roomId), name) ? "✓ " : ""}{name}
+                </button>
+              ))}
+              <button role="menuitem" data-room-menu="new-category" onClick={() => void fileRoom(menuRoom.roomId, "new")}>
+                {t("New Category…")}
+              </button>
+              {roomCategory(menuRoom.roomId) ? (
+                <button role="menuitem" data-room-menu="remove-category" onClick={() => void fileRoom(menuRoom.roomId, null)}>
+                  {t("Remove from Category")}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </Fragment>,
+      );
+    }
+    if (onMoveRoom) {
+      order.push(
+        <Fragment key="reorder">
+          <div className="menu-note bot-category-label" role="presentation">{t("Reorder Group Chats")}</div>
+          <button role="menuitem" data-room-menu="move-earlier" disabled={at <= 0} onClick={() => stepRoom(menuRoom.roomId, -1)}>
+            {t("Move Earlier")}
+          </button>
+          <button role="menuitem" data-room-menu="move-later" disabled={at < 0 || at >= line.length - 1} onClick={() => stepRoom(menuRoom.roomId, 1)}>
+            {t("Move Later")}
+          </button>
+        </Fragment>,
+      );
+    }
+    if (roomDisband) {
+      end.push(
+        <button key="disband" role="menuitem" data-room-menu="disband" className="danger" onClick={() => void disbandRoom(menuRoom)}>
+          {t("Disband Group")}
+        </button>,
+      );
+    }
+    const runs = [top, order, end].filter((run) => run.length);
+    const rows = top.length + (order.length ? 3 : 0) + end.length + runs.length + (roomMenu.sub ? categoryNames.length + 2 : 0);
+    return (
+      <div className="host-menu row-menu" role="menu" aria-label={menuRoom.name} data-room-menu="menu" style={{ left: Math.min(roomMenu.x, window.innerWidth - 200), top: Math.max(8, Math.min(roomMenu.y, window.innerHeight - 36 * rows)) }}>
+        {runs.flatMap((run, i) => (i ? [<div key={`sep${i}`} className="host-menu-sep" role="separator" />, ...run] : run))}
+      </div>
+    );
+  })() : null;
   const headingMenuEl = headingMenu ? (() => {
     const at = categoryNames.findIndex((name) => sameCategory(name, headingMenu.name));
     return (
@@ -907,7 +1013,7 @@ export function BotsHome({
       </span>
     </SortableButton>
   );
-  /** One of this host's group chats; its right-click menu files it under a category, and a drag moves it among the others. */
+  /** One of this host's group chats; its right-click menu opens its settings, files it under a category, moves it earlier or later and disbands it; a drag moves it among the others too. */
   const ownRoomRow = (room: Room) =>
     canMoveRooms ? (
       <SortableContext key={room.roomId} items={roomIds} strategy={verticalListSortingStrategy}>
@@ -926,7 +1032,7 @@ export function BotsHome({
       {
         current: !side.openHost && side.openRoomId === room.roomId,
         sorts: canMoveRooms,
-        onContextMenu: categories?.fileRoom
+        onContextMenu: categories?.fileRoom || onRoomSettings || roomDisband || canMoveRooms
           ? (e) => {
               e.preventDefault();
               e.stopPropagation();

@@ -11151,6 +11151,15 @@ button.cap-row-text {
   font-size: 13px;
 }
 
+/* A group chat's Category items, opened under their heading inside its menu: the menu scrolls, so a flyout would be cut off. */
+.row-menu .row-submenu {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 2px 12px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+
 /* Capabilities › Plugins. */
 .cap-restart {
   display: flex;

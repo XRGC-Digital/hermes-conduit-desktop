@@ -24,9 +24,25 @@ import { t } from '../../../shared/i18n'
 import { everyWhileVisible } from './visibility'
 import { keepsFor } from './savedHosts'
 import { isMissingMethod } from './missingMethod'
+import { STATUS_PATH } from './plugin'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const uuid = () => crypto.randomUUID()
+
+/** Ends a room for good (`groups.disband`, which a host reports as `canDisband`). */
+export async function disbandRoom(roomId: string): Promise<void> {
+  await gateway.rpc('groups.disband', { room_id: roomId })
+}
+
+/** Whether this host keeps its members' sessions when a room ends (the plugin's `room_chats_kept`); false when it doesn't say. */
+export async function readRoomChatsKept(): Promise<boolean> {
+  try {
+    const body = await gateway.http('GET', STATUS_PATH, undefined, 8_000)
+    return !!body && typeof body === 'object' && (body as Record<string, unknown>).room_chats_kept === true
+  } catch {
+    return false
+  }
+}
 
 /** Whether Hermes hosts rooms here, and the rooms it hosts. Rooms are gateway-wide: no profile goes with these calls. */
 /** Each dashboard's own rooms as last read, for a window a switch opened to draw at once. */
@@ -82,7 +98,16 @@ export function useRooms(connected: boolean, host = '') {
     [load]
   )
 
-  return { capabilities, rooms, error, refresh: load, create }
+  /** Disbands a room, then reads the list again so its row goes. A refusal throws, for the caller to say. */
+  const disband = useCallback(
+    async (roomId: string) => {
+      await disbandRoom(roomId)
+      await load()
+    },
+    [load]
+  )
+
+  return { capabilities, rooms, error, refresh: load, create, disband }
 }
 
 export interface PendingSend {

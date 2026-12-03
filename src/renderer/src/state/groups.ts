@@ -62,6 +62,8 @@ export interface RoomCapabilities {
   canContinue?: boolean
   /** Run or Reject on a member's tool call the room holds (`groups.approve`). */
   canApprove?: boolean
+  /** Disband a room (`groups.disband`), as the phone's Disband Group is shown only where the host has it. */
+  canDisband?: boolean
   maxLogLimit?: number
 }
 
@@ -80,8 +82,25 @@ export function roomCapabilities(result: unknown): RoomCapabilities {
     context: methods.has('groups.context'),
     canContinue: methods.has('groups.continue'),
     canApprove: methods.has('groups.approve'),
+    canDisband: methods.has('groups.disband'),
     maxLogLimit: int(obj(result)?.max_log_limit)
   }
+}
+
+/**
+ * What Disband says will happen, after the phone's GroupRoomDisband.warning: it depends on whether a member is on
+ * someone else's Hermes and whether this host keeps its members' sessions (the plugin's `room_chats_kept`).
+ */
+export function disbandWarning(members: readonly Pick<RoomMember, 'peer'>[], chatsKept: boolean): string {
+  const withPeers = members.some(m => m.peer)
+  if (withPeers) {
+    return chatsKept
+      ? t("The room ends for everyone. Your Hermes is set to keep your agents' sessions for it, and agents on other people's Hermes keep theirs. This cannot be undone.")
+      : t("The room ends for everyone, and your agents' sessions for it are deleted. Agents on other people's Hermes keep theirs. This cannot be undone.")
+  }
+  return chatsKept
+    ? t("The room and its history end permanently. Your Hermes is set to keep its members' sessions. This cannot be undone.")
+    : t("The room, its history, and every member's session end permanently. This cannot be undone.")
 }
 
 export function roomFromWire(value: unknown): Room | null {

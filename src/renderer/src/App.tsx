@@ -108,8 +108,8 @@ import type { Bot } from './state/bots'
 import type { ChatRow } from './state/chats'
 import { forgetAvatars, setAvatarHost, useBots } from './state/useBots'
 import { mentionCandidates, withMentionNote, withoutMentionNote } from './state/botMentions'
-import type { Room } from './state/groups'
-import { useRooms } from './state/useGroups'
+import { disbandWarning, type Room } from './state/groups'
+import { readRoomChatsKept, useRooms } from './state/useGroups'
 import { useChat } from './state/useChat'
 import { useChatList } from './state/useChatList'
 import { askedInChat, chatIdsOf, rowCards, unmatchedWaiting, type WaitingRow } from './state/needsYou'
@@ -2374,11 +2374,18 @@ function Shell({
     () => new Set(roomCopies.copies.filter(c => copyApprovals(roomCopies.approvals, c, roomCopies.copies).length).map(c => c.id)),
     [roomCopies.approvals, roomCopies.copies]
   )
+  /** The room whose settings a click on its row's Group Settings asked for: RoomView opens them once it can, then this clears. */
+  const [roomSettingsFor, setRoomSettingsFor] = useState<string | null>(null)
   const showRoom = useCallback((room: Room) => {
+    setRoomSettingsFor(current => (current === room.roomId ? current : null))
     setOpenRoom(room)
     setOpenCopy(null)
     setSection('room')
   }, [])
+  // A request no room took up (settings it can't show, a room closed first) must not open them on a later visit.
+  useEffect(() => {
+    if (section !== 'room') setRoomSettingsFor(null)
+  }, [section])
   /** A draft that started: its card closes and its room opens. */
   const openDraftRoom = useCallback(
     (room: Room) => {
@@ -3286,6 +3293,20 @@ function Shell({
     onMoveMixed: mixedBotOrder.drop,
     onMoveBot: botOrder.drop,
     onMoveRoom: roomOrder.drop,
+    onRoomSettings:
+      connected && groupRooms.capabilities?.context === true
+        ? (room: Room) => {
+            setRoomSettingsFor(room.roomId)
+            showRoom(room)
+          }
+        : undefined,
+    roomDisband:
+      connected && groupRooms.capabilities?.canDisband === true
+        ? {
+            warning: async (room: Room) => disbandWarning(room.members, await readRoomChatsKept()),
+            run: async (room: Room) => groupRooms.disband(room.roomId)
+          }
+        : undefined,
     farFor: farFor,
     onCreateFarDraft: roomDrafts.ownBots.length ? createFarDraft : undefined,
     onNewGroup: connected && groupRooms.capabilities?.supported === true
@@ -4073,6 +4094,8 @@ function Shell({
             canStop={groupRooms.capabilities?.canStop === true}
             canAttach={groupRooms.capabilities?.attachments === true}
             canEditSettings={groupRooms.capabilities?.context === true}
+            openSettingsRequest={roomSettingsFor === openRoom.roomId}
+            onSettingsRequestHandled={() => setRoomSettingsFor(null)}
             canContinueDiscussions={groupRooms.capabilities?.canContinue === true}
             canApprove={groupRooms.capabilities?.canApprove === true}
           />
