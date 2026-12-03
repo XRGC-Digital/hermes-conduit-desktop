@@ -52,10 +52,19 @@ describe('A model setting\'s pill with a long provider name', () => {
   })
 
   // Models & providers sits in .pset, whose `.pset .meta` lets a caption wrap and overflow; the provider
-  // wrapped to three lines over the pill's top and bottom. The pill's own rule has to outrank it.
-  it('keeps the provider on one line inside the pill, outranking the page\'s caption rule', () => {
+  // wrapped to three lines over the pill's top and bottom. The pill's rule ties it (two classes each), so it
+  // wins only by coming later in the file than every page's `.meta` rule.
+  it('keeps the provider on one line inside the pill, winning over the page\'s caption rules', () => {
     expect(rule('.pset .meta')).toMatch(/white-space:\s*normal/)
+    const at = (selector: string) => css.search(new RegExp(`(?:^|\\})\\s*${selector.replace(/\./g, '\\.').replace(/\s+/g, '\\s+')}\\s*\\{`, 'm'))
+    const pillAt = at('.model-chooser-row .model-chooser-detail')
+    for (const page of ['.pset .meta', '.room-settings .meta', '.new-group .meta', '.wake-settings .meta']) {
+      expect(at(page), page).toBeGreaterThanOrEqual(0)
+      expect(at(page), page).toBeLessThan(pillAt)
+    }
     const detail = rule('.model-chooser-row .model-chooser-detail')
+    // A percent max-width is a percent of a pill sized to its own text: it clipped even short names.
+    expect(detail).not.toMatch(/max-width:\s*\d+%/)
     expect(detail).toMatch(/white-space:\s*nowrap/)
     expect(detail).toMatch(/overflow:\s*hidden/)
     expect(detail).toMatch(/text-overflow:\s*ellipsis/)

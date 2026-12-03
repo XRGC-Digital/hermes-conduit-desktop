@@ -13148,12 +13148,13 @@ button.secondary.danger {
   white-space: nowrap;
 }
 
-/* Two classes: a page's own `.pset .meta { white-space: normal }` (0,2,0) outranks one, and let a long
-   provider name wrap to three lines past the pill. The provider shortens with an ellipsis; its title shows all. */
+/* Two classes, to tie a page's own `.pset .meta { white-space: normal }` (0,2,0), which let a long provider
+   name wrap to three lines past the pill. A tie goes to the later rule, so this one has to stay below every
+   `.<page> .meta` rule in this file. No percent cap: a percent of a pill sized to its text clipped short names.
+   Title and provider shrink together; the provider ends in an ellipsis and its title shows all. */
 .model-chooser-row .model-chooser-detail {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
