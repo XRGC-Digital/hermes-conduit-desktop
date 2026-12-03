@@ -299,6 +299,11 @@ export function ChatList({
   // Copy Session ID / Reference (desktop issue 1175): which was copied, and whether it worked; it shows in the item, then the menu closes.
   const [copied, setCopied] = useState<{ what: 'id' | 'reference'; ok: boolean } | null>(null)
   useEffect(() => setCopied(null), [menu])
+  // The menu a slow copy was asked from: its result counts only while that same menu is open.
+  const openMenuRef = useRef(menu)
+  useEffect(() => {
+    openMenuRef.current = menu
+  }, [menu])
   useEffect(() => {
     if (!copied) return
     const timer = window.setTimeout(() => setMenu(null), 900)
@@ -1431,9 +1436,13 @@ export function ChatList({
                   onClick={e => {
                     e.stopPropagation()
                     const text = what === 'id' ? menu.row.id : sessionReference(menu.row)
+                    const asked = menu
+                    const land = (ok: boolean) => {
+                      if (openMenuRef.current === asked) setCopied({ what, ok })
+                    }
                     navigator.clipboard.writeText(text).then(
-                      () => setCopied({ what, ok: true }),
-                      () => setCopied({ what, ok: false })
+                      () => land(true),
+                      () => land(false)
                     )
                   }}
                 >
