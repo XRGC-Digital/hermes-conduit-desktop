@@ -40,7 +40,7 @@ beforeEach(() => {
 })
 
 const mount = (id: string | null) =>
-  renderHook(({ id }: { id: string | null }) => ({ chat: useChat(id, undefined, false, true), waiting: useWaiting(true, ['atlas']) }), { id })
+  renderHook(({ id }: { id: string | null }) => ({ chat: useChat(id, undefined, false, true, false, undefined, 'https://hermes.example:9119'), waiting: useWaiting(true, ['atlas']) }), { id })
 
 describe('opening a Needs you approval whose chat is gone', () => {
   it('says the chat is gone, and the approval leaves the list while a question in that chat stays', async () => {

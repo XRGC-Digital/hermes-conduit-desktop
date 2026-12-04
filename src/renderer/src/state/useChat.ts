@@ -767,7 +767,10 @@ export function useChat(storedId: string | null, profile: string | undefined, se
           // No chat to open: an approval listed for it can't be answered, so it leaves Needs you.
           setError(chatGoneLine())
           setChatGone(true)
-          noteChatGone([storedId], Date.now(), host)
+          // The main window passes its own address as `host`, while its own Needs you rows carry none: mark both.
+          const goneAt = Date.now()
+          noteChatGone([storedId], goneAt)
+          if (host) noteChatGone([storedId], goneAt, host)
           window.dispatchEvent(new Event(WAITING_CHANGED))
         } else setError(e instanceof Error ? e.message : String(e))
       })
