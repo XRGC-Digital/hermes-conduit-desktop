@@ -12,7 +12,7 @@ import { remarkDesktopCards } from '../state/desktopCards'
 import { remarkHtmlTags, withFoldsApart } from '../state/htmlInReplies'
 import { markdownBlocks } from '../state/markdownBlocks'
 import { withMathMarked } from '../state/replyMath'
-import { svgPictureUrl } from '../state/svgReply'
+import { rememberSvgBlockView, svgBlockView, svgPicture } from '../state/svgReply'
 import { rehypeTextDirection } from '../state/textDirection'
 import { DesktopCard } from './DesktopCard'
 import { PictureImage, PictureMosaic, pictureFrom } from './Picture'
@@ -188,7 +188,7 @@ function Pre({ children }: { children?: ReactNode }) {
 }
 
 /** The source of a fenced `svg` block, or null where a block holds any other code. */
-export function svgSource(children: ReactNode): string | null {
+function svgSource(children: ReactNode): string | null {
   const code = Array.isArray(children) && children.length === 1 ? children[0] : children
   if (!isValidElement(code)) return null
   const className = (code.props as { className?: string }).className
@@ -196,15 +196,19 @@ export function svgSource(children: ReactNode): string | null {
 }
 
 /** A fenced `svg` block drawn as a picture (issue 1169); its source one click away, and the block as code where the SVG isn't safe or won't draw. */
-function SvgBlock({ url, children }: { url: string; children?: ReactNode }) {
-  const [source, setSource] = useState(false)
-  const [broken, setBroken] = useState<string | null>(null)
-  if (source || broken === url) {
+function SvgBlock({ url, title, code, children }: { url: string; title: string; code: string; children?: ReactNode }) {
+  // Kept by the block's source: a streamed reply remounts its blocks when it settles.
+  const [view, setView] = useState(() => svgBlockView(code))
+  const show = (next: 'source' | 'broken' | undefined) => {
+    rememberSvgBlockView(code, next)
+    setView(next)
+  }
+  if (view) {
     return (
       <>
         <Pre>{children}</Pre>
-        {broken !== url && (
-          <button type="button" className="svg-toggle" onClick={() => setSource(false)}>
+        {view !== 'broken' && (
+          <button type="button" className="svg-toggle" onClick={() => show(undefined)}>
             {t('Image')}
           </button>
         )}
@@ -213,8 +217,8 @@ function SvgBlock({ url, children }: { url: string; children?: ReactNode }) {
   }
   return (
     <div className="svg-block">
-      <img src={url} alt={t('Image')} draggable={false} onError={() => setBroken(url)} />
-      <button type="button" className="svg-toggle" onClick={() => setSource(true)}>
+      <img src={url} alt={title || t('Image')} draggable={false} onError={() => show('broken')} />
+      <button type="button" className="svg-toggle" onClick={() => show('source')}>
         {t('Show Source')}
       </button>
     </div>
@@ -224,8 +228,14 @@ function SvgBlock({ url, children }: { url: string; children?: ReactNode }) {
 /** A reply's code block: an `svg` one as a picture where it is safe to draw, else code with Copy. */
 function CodeOrSvg({ children }: { children?: ReactNode }) {
   const source = svgSource(children)
-  const url = source === null ? null : svgPictureUrl(source)
-  return url ? <SvgBlock url={url}>{children}</SvgBlock> : <Pre>{children}</Pre>
+  const picture = source === null ? null : svgPicture(source)
+  return picture ? (
+    <SvgBlock url={picture.url} title={picture.title} code={source!}>
+      {children}
+    </SvgBlock>
+  ) : (
+    <Pre>{children}</Pre>
+  )
 }
 
 /** A link to a chat (`conduit://session/…`): opens it in the chat's column, where there is one; plain words elsewhere. */

@@ -898,7 +898,10 @@ a:hover {
 .svg-block img {
   display: block;
   max-width: 100%;
+  /* A reply picture's cap (.reply-picture img); contain keeps the shape where both limits bite. */
+  max-height: 360px;
   height: auto;
+  object-fit: contain;
 }
 
 .svg-toggle {

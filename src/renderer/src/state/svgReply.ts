@@ -1,6 +1,16 @@
 /** The most SVG source a reply may draw, in bytes; a larger block stays code (issue 1169). */
 export const SVG_MAX_BYTES = 200 * 1024
 
+/**
+ * The most element instances a picture's `<use>` elements may add, over the document's own
+ * elements. Measured in Electron 44.10.1, nesting `<use>` ten per level in an <img>: 4 levels
+ * (0.9 KB, 46,861 added instances) drew in 0.2 s; 5 levels (1.1 KB, 469,071) took 2.4 s; 6 levels
+ * (1.2 KB, 4.7 million) took 26.8 s with the window unresponsive; 9 levels (1.8 KB, 4.7 billion)
+ * never answered. The freezing samples exceed the cap by 47x, 470x and 470,000x or more, while
+ * an ordinary diagram that reuses an icon or a marker a few dozen times adds a few hundred.
+ */
+export const SVG_MAX_USE_INSTANCES = 10_000
+
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const WS = /\s/
 
@@ -86,34 +96,128 @@ function declaresNamespace(tag: string): boolean {
 }
 
 /**
- * Whether an SVG's source has the shape of a picture: small (in bytes, checked first), and one
- * complete root `<svg>...</svg>` after an optional XML declaration, comments and a DOCTYPE.
+ * The root span of an SVG's source where it has the shape of a picture: small (in bytes,
+ * checked first), and one complete root `<svg>...</svg>` after an optional XML declaration,
+ * comments and a DOCTYPE; null otherwise.
  *
  * This is not a content filter, on purpose. What keeps a hostile SVG harmless is that it is only
- * ever drawn in an <img> (see svgPictureUrl); a pattern list over the text was bypassable and
+ * ever drawn in an <img> (see svgPicture); a pattern list over the text was bypassable and
  * refused ordinary diagrams.
  */
+function pictureRoot(source: string): { start: number; end: number } | null {
+  if (!source || source.length > SVG_MAX_BYTES || new TextEncoder().encode(source).length > SVG_MAX_BYTES) return null
+  const root = rootTag(source)
+  return root && endsWithSvg(source) ? root : null
+}
+
+/** Whether an SVG's source has the shape of a picture (pictureRoot). */
 export function svgIsSafe(source: string): boolean {
-  if (!source || source.length > SVG_MAX_BYTES || new TextEncoder().encode(source).length > SVG_MAX_BYTES) return false
-  return rootTag(source) !== null && endsWithSvg(source)
+  return pictureRoot(source) !== null
+}
+
+const XLINK_NS = 'http://www.w3.org/1999/xlink'
+
+/**
+ * The element instances Chromium would draw for the document, minus the document's own elements:
+ * what its `<use>` elements add. A `<use>` draws a copy of the element its `#id` names, subtree
+ * included, and that subtree may hold more `<use>` elements, so the count can grow exponentially
+ * with the document's size. Each element is counted once (memoized), so this is linear in the
+ * document. A reference cycle counts as infinite (Chromium draws nothing for one; refusing the
+ * block is the safe side and a cycle is no ordinary diagram), and so does a nesting too deep to
+ * walk. A `<use>` whose target is missing or outside the document (external addresses never
+ * load in an <img>) adds nothing. Where an id repeats the first element holds it, as in the browser.
+ */
+export function svgUseInstances(doc: Document): number {
+  const all = Array.from(doc.getElementsByTagName('*'))
+  const byId = new Map<string, Element>()
+  for (const el of all) {
+    const id = el.getAttribute('id')
+    if (id && !byId.has(id)) byId.set(id, el)
+  }
+  const weight = new Map<Element, number>()
+  const open = new Set<Element>()
+  const walk = (el: Element): number => {
+    const known = weight.get(el)
+    if (known !== undefined) return known
+    if (open.has(el)) return Infinity
+    open.add(el)
+    let total = 1
+    for (const child of Array.from(el.children)) total += walk(child)
+    if (el.localName === 'use' && el.namespaceURI === SVG_NS) {
+      for (const href of [el.getAttribute('href'), el.getAttributeNS(XLINK_NS, 'href')]) {
+        const target = href?.startsWith('#') ? byId.get(href.slice(1)) : undefined
+        if (target) total += walk(target)
+      }
+    }
+    open.delete(el)
+    weight.set(el, total)
+    return total
+  }
+  try {
+    return walk(doc.documentElement) - all.length
+  } catch {
+    return Infinity
+  }
 }
 
 /**
- * The address of an SVG reply block, for an <img>. The <img> is the security boundary: an SVG
- * drawn as an image runs no script, loads nothing but data: addresses, and cannot navigate; in
- * the app the renderer is sandboxed, navigation is confined, and Copy Image copies a bitmap. The
- * markup never enters the page. Null where the block stays code: not an SVG, too big, or not
+ * The parsed copy of an SVG's source (no browsing context: no script runs and nothing loads), or
+ * null where it is not well-formed XML or its `<use>` elements expand past SVG_MAX_USE_INSTANCES.
+ */
+function drawableDocument(source: string): Document | null {
+  if (typeof DOMParser === 'undefined') return null
+  const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+  if (doc.getElementsByTagName('parsererror').length > 0 || doc.documentElement?.localName !== 'svg') return null
+  return svgUseInstances(doc) > SVG_MAX_USE_INSTANCES ? null : doc
+}
+
+/** The picture's own title, as plain text for its alt: a `<title>` child of the root, trimmed, at most 120 characters. */
+function titleOf(doc: Document): string {
+  for (const child of Array.from(doc.documentElement.children)) {
+    if (child.localName === 'title' && child.namespaceURI === SVG_NS) return (child.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
+  }
+  return ''
+}
+
+/**
+ * An SVG reply block as a picture: the address for an <img>, and its title where it has one. The
+ * <img> is the security boundary: an SVG drawn as an image runs no script, loads nothing but
+ * data: addresses, and cannot navigate; in the app the renderer is sandboxed, navigation is
+ * confined, and Copy Image copies a bitmap. The markup never enters the page. Null where the
+ * block stays code: not an SVG, too big, not well-formed, drawing too many instances through
+ * `<use>` (an <img> draws on the window's main thread, and a small SVG can freeze it), or not
  * encodable (a lone surrogate makes encodeURIComponent throw).
  */
-export function svgPictureUrl(source: string): string | null {
+export function svgPicture(source: string): { url: string; title: string } | null {
   const svg = source.trim()
-  if (!svgIsSafe(svg)) return null
-  const root = rootTag(svg)
+  const root = pictureRoot(svg)
   if (!root) return null
   const named = declaresNamespace(svg.slice(root.start, root.end)) ? svg : `${svg.slice(0, root.start + 4)} xmlns="${SVG_NS}"${svg.slice(root.start + 4)}`
+  const doc = drawableDocument(named)
+  if (!doc) return null
   try {
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`
+    return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`, title: titleOf(doc) }
   } catch {
     return null
   }
+}
+
+/** The address of an SVG reply block for an <img>, or null where it stays code (svgPicture). */
+export function svgPictureUrl(source: string): string | null {
+  return svgPicture(source)?.url ?? null
+}
+
+const VIEWS = 200
+const views = new Map<string, 'source' | 'broken'>()
+
+/** What a reply's svg block was left showing, by its source: kept past the remount when a streamed reply settles. */
+export function svgBlockView(source: string): 'source' | 'broken' | undefined {
+  return views.get(source)
+}
+
+/** Remember an svg block's view (undefined: the picture); the least recently set of 200 are forgotten. */
+export function rememberSvgBlockView(source: string, view: 'source' | 'broken' | undefined): void {
+  views.delete(source)
+  if (view) views.set(source, view)
+  if (views.size > VIEWS) views.delete(views.keys().next().value as string)
 }
