@@ -15730,6 +15730,8 @@ main.docked-pulse.pulse-page {
   display: flex;
   justify-content: center;
   margin-bottom: 2px;
+  /* The mark's centre is level with All and the Chats heading (30px down) rather than 13px under them. */
+  margin-top: -15px;
 }
 
 .rail-brand-button {
@@ -15751,9 +15753,9 @@ button.rail-brand-button:hover {
 }
 
 .rail-brand .brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--face-radius);
 }
 
 .rail-brand-host {
@@ -15782,7 +15784,11 @@ button.rail-brand-button:hover {
 
 /* The traffic lights sit at the island's top corner on a Mac: the brand starts below them. */
 [data-platform='darwin'] .app:has(> .titlebar.bare):not(:has(> .banner)) > .body > .rail {
+  /* 38px to the mark's top edge once the brand's -15px margin is taken: under the lights (which end at y 30), not level with All. */
   padding-top: 40px;
+}
+[data-platform='darwin'] .app:has(> .titlebar.bare):not(:has(> .banner)) > .body > .rail > .rail-brand {
+  margin-top: -17px;
 }
 
 /*
