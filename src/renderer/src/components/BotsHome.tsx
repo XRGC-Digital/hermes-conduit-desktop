@@ -70,7 +70,8 @@ export function BotAvatar({ bot, size, moving = false, host }: { bot: Bot; size:
       style={{
         width: size,
         height: size,
-        boxShadow: `0 0 0 2px color-mix(in srgb, ${color} 25%, transparent)`,
+        // Drawn inside its edge by .bot-avatar::after, so no clipping parent cuts it.
+        ["--face-ring" as string]: `color-mix(in srgb, ${color} 25%, transparent)`,
       }}
       aria-hidden="true"
     >
@@ -97,7 +98,7 @@ export function LookFace({ look, name, size }: { look?: RoomLook; name: string; 
         height: size,
         background: url ? undefined : look?.color,
         color: url || !look?.color ? undefined : "#fff",
-        boxShadow: look?.color ? `0 0 0 2px color-mix(in srgb, ${look.color} 25%, transparent)` : undefined,
+        ["--face-ring" as string]: look?.color ? `color-mix(in srgb, ${look.color} 25%, transparent)` : undefined,
       }}
       aria-hidden="true"
     >
