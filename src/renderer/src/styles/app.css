@@ -14825,7 +14825,7 @@ button.ghost:disabled {
 }
 
 .profile-column-wrap {
-  position: relative;
+  position: relative; /* holds the scroll chevrons */
   flex: none;
   width: 52px;
   display: flex;
@@ -15789,18 +15789,78 @@ button.rail-brand-button:hover {
  * outgrow it. The open bot's face takes the accent ring.
  */
 .rail-faces {
+  position: relative;
   flex: 0 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  border-top: 1px solid var(--glass-line);
+}
+
+/* The strip itself scrolls, inside the frame that holds the chevrons (ScrollHints). */
+.rail-faces-list {
+  flex: 1 1 auto;
   min-height: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  margin-top: 2px;
   padding: 10px 0 4px;
-  border-top: 1px solid var(--glass-line);
   overflow-y: auto;
   scrollbar-width: none;
+}
+
+/* A chevron over an end of a faces strip that goes on past it (components/ScrollHints.tsx): a small
+   chip over the faces, there only while there is more that way. */
+.scroll-hint {
+  position: absolute;
+  left: 50%;
+  z-index: 2;
+  width: 30px;
+  height: 18px;
+  margin-left: -15px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-3);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.scroll-hint:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.scroll-hint .icon,
+.scroll-hint svg {
+  width: 12px;
+  height: 12px;
+}
+
+.scroll-hint.up {
+  top: 4px;
+}
+
+.scroll-hint.down {
+  bottom: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-hint {
+    animation: scroll-hint-in 0.15s ease-out;
+  }
+}
+
+@keyframes scroll-hint-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Only the strip gives way when the rail runs short; the rail's own buttons and dot keep their size. */
@@ -15808,7 +15868,7 @@ button.rail-brand-button:hover {
   flex-shrink: 0;
 }
 
-.rail-faces::-webkit-scrollbar {
+.rail-faces-list::-webkit-scrollbar {
   display: none;
 }
 
