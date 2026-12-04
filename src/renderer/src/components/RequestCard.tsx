@@ -66,6 +66,11 @@ function ClarifyCard({ request, chatTitle }: { request: PendingRequest; chatTitl
     setError(null)
     try {
       const result = await lockAnswer(request, question.qid, answer)
+      if (result?.status === 'gone') {
+        // The card goes with the next read of the waiting list, which the answer asked for (lockAnswer.ts).
+        setError(t('Already done'))
+        return false
+      }
       if (result?.status === 'expired') {
         // Kept in the chat with its choices, to answer in a message (expiredQuestions.ts).
         markExpired(request, locked)

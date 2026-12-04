@@ -9,9 +9,11 @@ import {
   functionDeclarations,
   instructions,
   qualifiedModel,
+  modelThinks,
   setupMessage,
   textTurn,
-  toolResponse
+  toolResponse,
+  withoutScheduling
 } from '../src/renderer/src/state/geminiLive'
 import { MAX_SCREEN_CARD_CHARACTERS, recallAnswer, screenCard, withCard, type ScreenCard } from '../src/renderer/src/state/liveCall'
 
@@ -19,6 +21,7 @@ describe('Gemini Live on the host', () => {
   it('reads the status and the minted socket', () => {
     expect(availability({ ok: true, available: true, model: 'gemini-3.8-live' })).toEqual({ ok: true, model: 'gemini-3.8-live' })
     expect(availability({ ok: true, available: false, reason: 'no_api_key' })).toEqual({ ok: false, reason: 'no_api_key' })
+    expect(availability({ ok: true, available: true })).toEqual({ ok: true, model: 'models/gemini-4-live' })
     expect(mintedSocket({ ok: true, token: 'auth_tokens/abc', websocket_url: 'wss://g.example/ws/x', model: 'm', voice: 'Puck' })).toEqual({
       ok: true,
       url: 'wss://g.example/ws/x?access_token=auth_tokens%2Fabc',
@@ -158,5 +161,42 @@ describe('Gemini Live session resumption', () => {
   it('reads the newest handle', () => {
     expect(decode(JSON.stringify({ sessionResumptionUpdate: { newHandle: 'h2', resumable: true } }))).toEqual([{ type: 'resumption', handle: 'h2', resumable: true }])
     expect(decode(JSON.stringify({ sessionResumptionUpdate: { resumable: false } }))).toEqual([{ type: 'resumption', handle: null, resumable: false }])
+  })
+})
+
+describe('Gemini Live thinking model check', () => {
+  it('sends thinking only to models that take it', () => {
+    expect(modelThinks('models/gemini-4-live')).toBe(true)
+    expect(modelThinks('gemini-5-live')).toBe(true)
+    expect(modelThinks('models/gemini-3.8-live')).toBe(false)
+    expect(modelThinks('gemini-2.5-flash-native-audio')).toBe(false)
+  })
+})
+
+describe('Gemini Live thinking', () => {
+  it('asks for the level and makes every call non-blocking', () => {
+    const setup = setupMessage('gemini-4-live', 'x', null, true, 'google', {}, [], 'HIGH').setup as Record<string, any>
+    expect(setup.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'HIGH' })
+    const behaviors = new Set(setup.tools[0].functionDeclarations.map((f: Record<string, unknown>) => f.behavior))
+    expect([...behaviors]).toEqual(['NON_BLOCKING'])
+    const fast = setupMessage('gemini-4-live', 'x').setup as Record<string, any>
+    expect(fast.generationConfig.thinkingConfig).toBeUndefined()
+    expect(fast.tools[0].functionDeclarations.some((f: Record<string, unknown>) => f.behavior === 'BLOCKING')).toBe(true)
+  })
+
+  it('reads interactionStatus before turnComplete', () => {
+    expect(decode(JSON.stringify({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } }))).toEqual([
+      { type: 'working', idle: false },
+      { type: 'turnComplete' }
+    ])
+    expect(decode(JSON.stringify({ serverContent: { interactionStatus: 'IDLE' } }))).toEqual([{ type: 'working', idle: true }])
+  })
+
+  it('drops scheduling from tool answers and leaves other frames alone', () => {
+    const answer = withoutScheduling(toolResponse('c1', 'recall_memory', { result: 'x' }, 'WHEN_IDLE')) as Record<string, any>
+    const response = answer.toolResponse.functionResponses[0]
+    expect(response).toEqual({ id: 'c1', name: 'recall_memory', response: { result: 'x' } })
+    const turn = textTurn('hi')
+    expect(withoutScheduling(turn)).toBe(turn)
   })
 })

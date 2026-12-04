@@ -6,6 +6,10 @@ import type { OpenChat } from '../state/useChat'
 import { Icon } from './icons'
 import { promptCacheClock } from '../state/promptCache'
 import { usePromptCacheState } from '../state/usePromptCache'
+import { PANEL_FRESH_MS, usePlanLimits } from '../state/planLimits'
+import { quotaLine, quotaSummary, type ProviderQuota } from '../state/usage'
+import { ProviderLogo } from './ProviderLogo'
+import { Quota } from './QuotaView'
 
 interface Props {
   chat: OpenChat
@@ -15,6 +19,8 @@ interface Props {
   onClose: () => void
   /** Runs /compress in the chat, as the typed command does. */
   onCompress: () => void
+  /** Opens Settings > Usage; without it Plan limits has no All usage link (a chat's own window). */
+  onAllUsage?: () => void
   /** The chat compresses now: Compress Now waits for it, as on the phone. */
   compressing?: boolean
 }
@@ -25,13 +31,16 @@ const count = (value: number) => value.toLocaleString(locale())
 
 /**
  * The phone's Context sheet: how full the chat's window is and what fills
- * it, Compress Now, and the chat's tokens and cost. Esc or a click outside
- * closes it.
+ * it, Compress Now, the plan limits of the chat's provider and the others
+ * (hermes-conduit issue 3847), and the chat's tokens and cost. Esc or a
+ * click outside closes it.
  */
-export function ContextPanel({ chat, profile, running, onClose, onCompress, compressing }: Props) {
+export function ContextPanel({ chat, profile, running, onClose, onCompress, onAllUsage, compressing }: Props) {
   const [breakdown, setBreakdown] = useState<ContextBreakdown | null>(null)
   const [usage, setUsage] = useState<UsageReadout>({ kind: 'loading' })
   const panel = useRef<HTMLDivElement>(null)
+  // Opened to look, so a quota older than half a minute is read again.
+  const plan = usePlanLimits(profile, chat.provider, 'panel', PANEL_FRESH_MS)
 
   useEffect(() => {
     let live = true
@@ -132,6 +141,7 @@ export function ContextPanel({ chat, profile, running, onClose, onCompress, comp
           </button>
           <span className="meta">{t('Summarizes older messages so the chat has room again. The chat and its memory stay.')}</span>
         </div>
+        {plan.inUse || plan.others.length ? <PlanLimits inUse={plan.inUse} others={plan.others} onAllUsage={onAllUsage} /> : null}
         {shown.length ? (
           <section className="job-section">
             <h3>{t('Breakdown')}</h3>
@@ -174,6 +184,42 @@ export function ContextPanel({ chat, profile, running, onClose, onCompress, comp
         </section>
       </div>
     </div>
+  )
+}
+
+/**
+ * The chat's provider with each of its windows, then every other provider
+ * that reports a quota on one line, as its model list row says it; Settings
+ * > Usage has the rest. Only providers that report one are drawn.
+ */
+function PlanLimits({ inUse, others, onAllUsage }: { inUse: ProviderQuota | null; others: ProviderQuota[]; onAllUsage?: () => void }) {
+  const language = locale()
+  return (
+    <section className="job-section plan-limits">
+      <h3>{t('Plan limits')}</h3>
+      {inUse ? (
+        <div className="plan-limits-in-use">
+          <Quota quota={inUse} language={language} />
+          <span className="meta">{t('In this chat')}</span>
+        </div>
+      ) : null}
+      {others.map(quota => {
+        const summary = quotaSummary(quota)
+        const line = summary ? quotaLine(summary) : null
+        return (
+          <div key={quota.slug} className="plan-limits-row">
+            <ProviderLogo slug={quota.slug} title={quota.title} />
+            <span className="plan-limits-name">{quota.title}</span>
+            {line ? <span className={`provider-header-quota ${line.tone}`}>{line.text}</span> : null}
+          </div>
+        )
+      })}
+      {onAllUsage ? (
+        <button className="link-button plan-limits-all" onClick={onAllUsage}>
+          {t('All usage')}
+        </button>
+      ) : null}
+    </section>
   )
 }
 

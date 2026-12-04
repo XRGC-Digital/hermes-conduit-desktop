@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, settle } from './hookHarness'
 import { useChat } from '../src/renderer/src/state/useChat'
 import { approvalMark, noteApprovalModeSaved, yoloOn } from '../src/renderer/src/state/approvalMode'
-import { forgetTranscripts } from '../src/renderer/src/state/transcriptCache'
+import { forgetTranscripts, keyOf } from '../src/renderer/src/state/transcriptCache'
+import { isCompressing } from '../src/renderer/src/state/compress'
 import { forgetChatLengths, noteChatLength } from '../src/renderer/src/state/chatLength'
 import { settleRunning } from '../src/renderer/src/state/longChat'
 import { useTranscript, useTranscriptValue } from '../src/renderer/src/state/transcriptStore'
@@ -22,6 +23,8 @@ let resumes: Record<string, { messages: unknown[]; held?: boolean; info?: Record
 let pendingResumes: (() => void)[] = []
 let holdResumes = false
 let calls: string[] = []
+let heldCompress: ((result: unknown) => void) | null = null
+let holdCompress = false
 
 beforeEach(() => {
   forgetTranscripts()
@@ -31,6 +34,8 @@ beforeEach(() => {
   pendingResumes = []
   holdResumes = false
   calls = []
+  heldCompress = null
+  holdCompress = false
   ;(window as unknown as { conduit: unknown }).conduit = {
     rpcOutcome: (method: string, params: Record<string, unknown>) => {
       calls.push(method)
@@ -39,6 +44,9 @@ beforeEach(() => {
         const answer = { ok: true, result: { session_id: `live-${id}`, stored_session_id: id, messages: resumes[id]?.messages ?? [], ...(resumes[id]?.info ? { info: resumes[id]!.info } : {}) } }
         if (!holdResumes) return Promise.resolve(answer)
         return new Promise(resolve => pendingResumes.push(() => resolve(answer)))
+      }
+      if (method === 'session.compress' && holdCompress) {
+        return new Promise(resolve => (heldCompress = result => resolve({ ok: true, result })))
       }
       if (method === 'session.create') return Promise.resolve({ ok: true, result: { session_id: 'live-new', stored_session_id: 'new' } })
       return Promise.resolve({ ok: true, result: {} })
@@ -1375,5 +1383,31 @@ describe('a compression Hermes runs (hermes-conduit 3846)', () => {
     emit({ type: 'status.update', session_id: 'live-a', payload: { kind: 'compacted', text: 'done' } })
     await settle()
     expect(calls.filter(c => c === 'session.resume').length).toBe(resumed)
+  })
+
+  it('ends a /compress Hermes answered pending after the user moved to another chat', async () => {
+    resumes.a = { messages: history('one') }
+    resumes.b = { messages: history('two') }
+    holdCompress = true
+    const hook = mount(chatInApp, { storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    // Not in act: React holds the switch below until an act scope ends.
+    const running = hook.result().command('/compress', [])
+    await settle()
+    expect(heldCompress).not.toBeNull()
+    expect(hook.result().compressing).toBe(true)
+    hook.rerender({ storedId: 'b', connected: true, url: 'h1' })
+    await settle()
+    expect(hook.result().compressing).toBe(false)
+    await act(async () => {
+      heldCompress!({ status: 'pending' })
+      await running
+    })
+    // Hermes goes on compressing: the claim holds for chat a until its edge.
+    expect(isCompressing(keyOf('a', undefined, 'h1'))).toBe(true)
+    emit({ type: 'status.update', session_id: 'live-a', payload: { kind: 'compacted', text: 'done' } })
+    hook.rerender({ storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    expect(hook.result().compressing).toBe(false)
   })
 })

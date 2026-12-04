@@ -217,6 +217,37 @@ describe("the session authority's question (issue 3626)", () => {
   })
 })
 
+describe("a relayed question's card, answered by voice (issue 1011)", () => {
+  const relayCard = (): PendingRequest => ({
+    id: 'relay-conduit-push-v',
+    method: 'clarify',
+    sessionId: 's',
+    relay: { profile: 'furina', requestId: 'conduit-push-v' },
+    params: { questions: [{ qid: 'q0', question: 'Ship it?', choices: ['Yes', 'No'] }] },
+    receivedAt: 0
+  })
+  const stubHttp = (reply: unknown) => {
+    const conduit = {
+      dismissRequest: vi.fn(async () => undefined),
+      httpOutcome: vi.fn(async () => ({ ok: true, result: reply }))
+    }
+    vi.stubGlobal('window', { conduit, dispatchEvent: () => true })
+    return conduit
+  }
+
+  it('says Hermes stopped waiting when the plugin no longer does, and does not count the question as answered', async () => {
+    stubHttp({ status: 'not_waiting' })
+    const card = relayCard()
+    expect(await answerQuestion([card], '1')).toEqual({ status: 'error', error: 'Hermes stopped waiting for this question.' })
+    expect(questionOpen([card])).toBe(true)
+  })
+
+  it('goes on once the plugin took the answer', async () => {
+    stubHttp({ status: 'answered', remaining: [] })
+    expect(await answerQuestion([relayCard()], '1')).toEqual({ status: 'answered', message: 'Hermes has the answer and goes on.' })
+  })
+})
+
 describe('a delegation that marks nothing while a question waits (#602, #609)', () => {
   const base = { text: '', said: 'yes', held: false, answers: true, background: false }
   it('answers the question with the user’s words', () => {

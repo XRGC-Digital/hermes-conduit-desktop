@@ -54,11 +54,14 @@ describe('rooms', () => {
       context: false,
       canContinue: false,
       canApprove: false,
+      canDisband: false,
       maxLogLimit: 500
     })
     expect(roomCapabilities({ methods: ['groups.list', 'groups.attachment.upload'] }).attachments).toBe(true)
     expect(roomCapabilities({ methods: ['groups.context', 'groups.continue'] })).toMatchObject({ context: true, canContinue: true })
     expect(roomCapabilities({ methods: ['groups.list'] }).supported).toBe(false)
+    expect(roomCapabilities({ methods: ['groups.list', 'groups.disband'] }).canDisband).toBe(true)
+    expect(roomCapabilities({ methods: ['groups.list'] }).canDisband).toBe(false)
     expect(roomCapabilities(null).supported).toBe(false)
   })
 

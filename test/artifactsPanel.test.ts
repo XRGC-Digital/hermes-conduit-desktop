@@ -507,6 +507,27 @@ describe('the Artifacts page: desktop#798 review leftovers', () => {
     expect(chip.textContent).toContain('Saved')
     act(() => root.unmount())
   })
+
+  it('says nothing matches under the error when the own Saved read fails and no other-store item is of the kind', async () => {
+    http.mockImplementation(async (_method: string, path: string) => {
+      if (path.includes('profile=atlas'))
+        return { ok: true, pins: [{ ...row('/atlas/plan.png', 1_000), pinned_at: 4_000 }] }
+      if (path.includes('/artifacts/pins')) throw new Error('pins unavailable')
+      return { ok: true, items: [], next_before: null }
+    })
+    const { host, root } = await draw({ otherStores: [{ profile: 'atlas', ids: [], label: 'Atlas' }] })
+    const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith(label))!
+    act(() => button('Links').click())
+    act(() => button('Saved').click())
+    await settle()
+    const note = host.querySelector('.error-text')!
+    expect(note).not.toBeNull()
+    expect(host.querySelector('.artifact-name')).toBeNull()
+    expect(host.textContent).toContain('Nothing here matches.')
+    const none = [...host.querySelectorAll('.ws-note')].find(n => n.textContent === 'Nothing here matches.')!
+    expect(note.compareDocumentPosition(none) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    act(() => root.unmount())
+  })
 })
 
 describe('the Artifacts page: Saved follows the dashboard and the profile (desktop#807, #808)', () => {
@@ -673,6 +694,73 @@ describe('the Artifacts page: Saved follows the dashboard and the profile (deskt
     await settle()
     expect(fileReads).toBe(2)
     expect(host.querySelector('.ws-viewer iframe')).toBeTruthy()
+    act(() => root.unmount())
+  })
+
+  it('shows a Markdown file formatted, with Show Source beside Download (issue 1043)', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('notes.md')
+        ? { text: '# Notes\n\n- one\n- two' }
+        : { ok: true, items: [{ ...row('/r/notes.md', 5_000), kind: 'document' }], next_before: null }
+    )
+    const path = '../src/renderer/src/components/ArtifactsPanel.tsx'
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ path)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [] } as never)))
+    await settle()
+    const notes = [...host.querySelectorAll('.artifact-row')].find(r => r.querySelector('.artifact-name')?.textContent === 'notes.md')!
+    act(() => notes.querySelector<HTMLButtonElement>('.artifact-main')!.click())
+    await settle()
+    expect(host.querySelector('.ws-viewer .ws-markdown h1')?.textContent).toBe('Notes')
+    expect(host.querySelectorAll('.ws-viewer .ws-markdown li')).toHaveLength(2)
+    const toggle = () => [...host.querySelectorAll<HTMLButtonElement>('.ws-viewer-head button')].find(b => /^Show (Source|Formatted)$/.test(b.textContent ?? ''))!
+    const head = [...host.querySelectorAll('.ws-viewer-head button')].map(b => b.textContent)
+    expect(head.indexOf('Show Source')).toBe(head.indexOf('Download') - 1)
+    act(() => toggle().click())
+    expect(host.querySelector('.ws-viewer .ws-markdown')).toBeNull()
+    expect(host.querySelector('.ws-viewer pre.artifact-text')?.textContent).toBe('# Notes\n\n- one\n- two')
+    expect(toggle().textContent).toBe('Show Formatted')
+    act(() => toggle().click())
+    expect(host.querySelector('.ws-viewer .ws-markdown h1')).toBeTruthy()
+    act(() => root.unmount())
+  })
+
+  it('says when only the start of a long Markdown file is shown', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('long.md')
+        ? { text: '# Long', truncated: true }
+        : { ok: true, items: [{ ...row('/r/long.md', 5_000), kind: 'document' }], next_before: null }
+    )
+    const path = '../src/renderer/src/components/ArtifactsPanel.tsx'
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ path)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [] } as never)))
+    await settle()
+    const long = [...host.querySelectorAll('.artifact-row')].find(r => r.querySelector('.artifact-name')?.textContent === 'long.md')!
+    act(() => long.querySelector<HTMLButtonElement>('.artifact-main')!.click())
+    await settle()
+    expect(host.querySelector('.ws-viewer .ws-markdown h1')?.textContent).toBe('Long')
+    expect(host.querySelector('.ws-viewer')?.textContent).toContain('Only the start of this file is shown.')
+    act(() => root.unmount())
+  })
+
+  it('keeps a text file that isn\'t Markdown as its source, with no Show Source', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('log.txt') ? { text: '# not a heading' } : { ok: true, items: [{ ...row('/r/log.txt', 5_000), kind: 'file' }], next_before: null }
+    )
+    const path = '../src/renderer/src/components/ArtifactsPanel.tsx'
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ path)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [] } as never)))
+    await settle()
+    const log = [...host.querySelectorAll('.artifact-row')].find(r => r.querySelector('.artifact-name')?.textContent === 'log.txt')!
+    act(() => log.querySelector<HTMLButtonElement>('.artifact-main')!.click())
+    await settle()
+    expect(host.querySelector('.ws-viewer pre.artifact-text')?.textContent).toBe('# not a heading')
+    expect([...host.querySelectorAll('.ws-viewer-head button')].some(b => b.textContent === 'Show Source')).toBe(false)
     act(() => root.unmount())
   })
 
@@ -848,6 +936,55 @@ describe('the Artifacts page: Saved is a toggle that keeps the kind filter', () 
     await settle()
     expect(chip(host, 'Images').getAttribute('aria-pressed')).toBe('true')
     expect(names(host).sort()).toEqual(['other.png', 'sky.png'])
+    act(() => root.unmount())
+  })
+})
+
+describe('the In This Chat panel filters on one row (desktop issue 1155)', () => {
+  const PANEL = '../src/renderer/src/components/ArtifactsPanel.tsx'
+  const render = async (props: Record<string, unknown>) => {
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ PANEL)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { sessionIds: ['s1'], onClose: () => {}, ...props } as never)))
+    await settle()
+    return { host, root }
+  }
+  const withWidth = async <T>(width: number, run: () => Promise<T>) => {
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width })
+    try {
+      return await run()
+    } finally {
+      if (was) Object.defineProperty(HTMLElement.prototype, 'clientWidth', was)
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    }
+  }
+
+  beforeEach(() => http.mockImplementation(async () => ({ ok: true, items: [row('/here/a.png', 5_000)], next_before: null })))
+
+  it('puts the kind menu and the Show missing toggle in the panel row, icons only when narrow, and Refresh and Close beside the tabs', async () => {
+    const { host, root } = await withWidth(300, () => render({ tabs: createElement('div', { className: 'tabs-stub' }) }))
+    const row = host.querySelector('.artifact-filter-row')
+    expect(row?.querySelector('.artifact-kind')).not.toBeNull()
+    expect(host.querySelector('.artifact-chips, .artifact-chip')).toBeNull()
+    const missing = row?.querySelector<HTMLButtonElement>('.artifact-toggle[title="Show Missing Files"]')
+    expect(missing?.getAttribute('aria-label')).toBe('Show Missing Files')
+    expect(missing?.classList.contains('labelled')).toBe(false)
+    // Under the tabs, no heading of its own: Close is on the tabs' row.
+    expect(host.querySelector('.panel-tab-row .tabs-stub')).not.toBeNull()
+    expect(host.querySelector('.panel-tab-row [aria-label="Close"]')).not.toBeNull()
+    expect(host.querySelector('.ws-head')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('names its toggles beside their icons from 440 px, and keeps its heading without tabs', async () => {
+    const { host, root } = await withWidth(480, () => render({}))
+    const missing = host.querySelector<HTMLButtonElement>('.artifact-filter-row .artifact-toggle[title="Show Missing Files"]')
+    expect(missing?.classList.contains('labelled')).toBe(true)
+    expect(missing?.textContent).toBe('Show missing')
+    expect(host.querySelector('.ws-head')).not.toBeNull()
     act(() => root.unmount())
   })
 })

@@ -15,9 +15,11 @@ import { withMathMarked } from '../state/replyMath'
 import { rememberSvgBlockView, svgBlockView, svgPicture } from '../state/svgReply'
 import { rehypeTextDirection } from '../state/textDirection'
 import { DesktopCard } from './DesktopCard'
+import { isMermaidClass, MermaidDiagram } from './MermaidDiagram'
 import { PictureImage, PictureMosaic, pictureFrom } from './Picture'
 import { Icon } from './icons'
 import { SESSION_LINK, sessionInLink } from '../state/workLinks'
+import { pagedPictureAddress } from '../state/chatPictures'
 import { WorkLinks } from './WorkLinkCard'
 import { t } from '@shared/i18n'
 
@@ -277,7 +279,7 @@ export function paragraphPictures(node?: HastNode): { src: string; name: string 
   for (const child of node?.children ?? []) {
     if (child.type === 'element' && child.tagName === 'img') {
       const src = child.properties?.src
-      if (typeof src !== 'string' || !src || !urlTransform(src)) return null
+      if (typeof src !== 'string' || !src || !urlTransform(src) || !pagedPictureAddress(src)) return null
       const alt = child.properties?.alt
       pictures.push({ src, name: typeof alt === 'string' && alt ? alt : t('Image') })
     } else if (child.type === 'element' && child.tagName === 'br') continue
@@ -367,7 +369,14 @@ const components: Components = {
       <p {...props}>{children}</p>
     )
   },
-  pre: ({ children }) => <CodeOrSvg>{children}</CodeOrSvg>,
+  // A ```mermaid block draws as its diagram, its source shown until then or where it can't (desktop issue 1043);
+  // a ```svg block draws as a picture where it can (CodeOrSvg, issue 1169).
+  pre: ({ children }) =>
+    isValidElement(children) && isMermaidClass((children.props as { className?: unknown }).className) ? (
+      <MermaidDiagram source={codeToCopy(children)} fallback={<Pre>{children}</Pre>} />
+    ) : (
+      <CodeOrSvg>{children}</CodeOrSvg>
+    ),
   code: ({ className, children }) => <Code className={className}>{children}</Code>,
   // A Markdown picture draws as a reply's picture: never wider than its column, a click opens it larger.
   img: ({ src, alt, title }) =>

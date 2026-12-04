@@ -1,4 +1,6 @@
 import { drawChatScale } from '../state/chatScale'
+import { RING_FRESH_MS, usePlanLimits } from '../state/planLimits'
+import { setKeptAnswersHost } from '../state/keptAnswers'
 import { approvalMark } from '../state/approvalMode'
 import { applyScale, nextScale, readScale, scaleFromStorage, scaleStep, shortcutFor, wheelSteps } from '../state/shortcuts'
 import { forgetChatCategory } from '../state/chatCategories'
@@ -60,7 +62,8 @@ import { ArtifactsPanel } from './ArtifactsPanel'
 import { FilesPanel } from './FilesPanel'
 import { ColumnDivider } from './ColumnDivider'
 import { SharedBrowserPanel } from './SharedBrowser'
-import { BROWSER_COLUMN, askedDraft, shownBrowserWidth, useChatBrowser } from '../state/sharedBrowser'
+import { browserHeaderButton, useBrowserOpens } from '../state/browserButton'
+import { BROWSER_COLUMN, askedDraft, browserBounds, shownBrowserWidth, useChatBrowser } from '../state/sharedBrowser'
 import { FileLinks } from './Markdown'
 import { WorkLinks, type WorkLinkActions } from './WorkLinkCard'
 import { revealMessage } from './Transcript'
@@ -69,7 +72,7 @@ import { shownTitle, type WorkItem } from '../state/work'
 import { pathForDraft } from '../state/workspace'
 import { useLinkOpener } from '../state/linkOpener'
 import { useRevealRow } from '../state/revealRow'
-import { PANEL_COLUMN, readWidth, shownWindowPanelWidth, writeWidth } from '../state/columnWidths'
+import { PANEL_COLUMN, clampWidth, readWidth, shownWindowPanelWidth, writeWidth } from '../state/columnWidths'
 import { screenKey } from '@shared/screenWindows'
 import { useTurnSurfaceHost } from '../state/useTurnSurfaceHost'
 import { useChatFolder } from './ChatFolder'
@@ -174,6 +177,8 @@ export function ChatWindow({ chat: request }: { chat: ChatWindowRequest }) {
 function WindowChat({ request, status }: { request: ChatWindowRequest; status: ConnectionStatus }) {
   const connected = status.phase === 'open'
   const host = status.url ?? ''
+  // Answers kept on this computer are per dashboard, as in the main window: the plan limits read (and keep) this one's.
+  setKeptAnswersHost(host)
   const profile = request.profile
   const botChat = request.botChat === true
   const docked = request.docked === true
@@ -225,6 +230,8 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
   const liveWork = useLiveWork(chat.storedId ?? null, profile, connected && status.sessionAuthority !== true, useTranscriptValue(transcriptStore, state => state.running), queue.some(row => row.readOnly), applyLiveWork)
   // The transcript is drawn by LiveTranscript, so a streaming reply runs that, not this window, once a frame (desktop#212).
   const running = useTranscriptValue(transcriptStore, state => state.running)
+  // The ring's dot: the chat's provider's plan limits (hermes-conduit issue 3847).
+  const planLimits = usePlanLimits(profile, chat.provider, running, RING_FRESH_MS, connected)
   const plan = useTranscriptValue(transcriptStore, state => state.plan)
   // A reply in this window's chat sends the phone no push while a turn runs in it here (chatOnScreen.ts).
   // Docked in the main window, only while its pane is shown (dockedShown, below).
@@ -321,6 +328,8 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
     ...(browserBot ? (['browser'] as const) : [])
   ]
   const shownTab = panelOpen && panelTabs.includes(panelOpen) ? panelOpen : null
+  // The header's Browser button, beside the chat or in its own window (desktop issue 1155).
+  const browserOpens = useBrowserOpens()
   // A docked chat's browser opens beside it too: the main window says where the frame sits (desktop#1088).
   const openTab = useCallback((tab: PanelTab | null) => {
     if (tab) lastTab.current = tab
@@ -738,6 +747,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
                 }
               : undefined
           }
+          browser={browserBot ? browserHeaderButton(browserOpens, browserBot, { shown: shownTab === 'browser', show: open => openTab(open ? 'browser' : null) }) : undefined}
           screen={
             screenSupported
               ? { label: t("Bot's Screen"), on: screenOpen, onClick: () => window.conduit.openScreenWindow({ profile: screenProfile, botName: botTitle, ...(host ? { host } : {}) }) }
@@ -892,6 +902,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
           }
           approval={approvalMark(chat)}
           context={chat.context}
+          planAlert={planLimits.alert}
           speed={replySpeeds.composer}
           promptCache={chat.cacheWarmUntil}
           onContext={() => {
@@ -920,13 +931,14 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
       {shownTab === 'browser' ? (
         <ColumnDivider
           label={t('Browser width')}
-          bounds={BROWSER_COLUMN}
+          bounds={browserBounds(windowWidth)}
           sign={-1}
           width={browserWidth}
           onLive={setBrowserLive}
           onCommit={width => {
             setBrowserLive(null)
-            setBrowserStored(width)
+            // Kept as it's written, so a width from a small room's lowered least doesn't stay under the least.
+            setBrowserStored(width === null ? null : clampWidth(width, BROWSER_COLUMN))
             writeWidth(BROWSER_COLUMN, width)
           }}
         />

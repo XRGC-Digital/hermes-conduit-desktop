@@ -1,0 +1,251 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, useMemo } from 'react'
+import { renderHook, settle } from './hookHarness'
+
+const http = vi.fn()
+vi.mock('../src/renderer/src/gateway', () => ({ gateway: { http: (...args: unknown[]) => http(...args) } }))
+
+import { WAITING_CHANGED } from '../src/renderer/src/state/lockAnswer'
+import { WAITING_CARD_POLL_MS, WAITING_POLL_MS, noteRowSettled, rowCards, waitingFromResponse, waitingPollDelay } from '../src/renderer/src/state/needsYou'
+import { useWaiting } from '../src/renderer/src/state/useNeedsYou'
+
+const decision = { kind: 'clarify', request_id: 'conduit-push-p', question: 'Ship it?', questions: [{ qid: 'q0', question: 'Ship it?', choices: ['Yes', 'No'] }] }
+const withCard = { card_answers: true, waiting: [{ id: 'w1', kind: 'question', session_ids: ['live-1'], title: 'Release', summary: 'Ship it?', questions: 1, at: 10, decision }] }
+const without = { card_answers: true, waiting: [{ ...withCard.waiting[0], decision: undefined }] }
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  http.mockReset()
+  ;(window as unknown as { conduit: unknown }).conduit = { onEvent: () => () => {} }
+})
+afterEach(() => vi.useRealTimers())
+
+describe("the waiting list's pace while a relayed question's card shows (issue 1011)", () => {
+  it('is short with a card, longer after failed reads, and the usual poll with none', () => {
+    const rows = waitingFromResponse(withCard, 'furina')
+    expect(waitingPollDelay(rows, 0)).toBe(WAITING_CARD_POLL_MS)
+    expect(waitingPollDelay(rows, 1)).toBe(2 * WAITING_CARD_POLL_MS)
+    expect(waitingPollDelay(rows, 20)).toBe(WAITING_POLL_MS)
+    expect(waitingPollDelay(waitingFromResponse(without, 'furina'), 0)).toBe(WAITING_POLL_MS)
+    expect(waitingPollDelay([], 0)).toBe(WAITING_POLL_MS)
+  })
+
+  it('reads again every few seconds while the card shows, and drops back once the phone answered and the row left', async () => {
+    http.mockResolvedValue(withCard)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    expect(http).toHaveBeenCalledTimes(1)
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(hook.result().rows.map(r => r.decision?.requestId)).toEqual(['conduit-push-p'])
+    // Answered on the phone: the plugin's list no longer has the row, and the card goes with the next read.
+    http.mockResolvedValue({ card_answers: true, waiting: [] })
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(3)
+    expect(hook.result().rows).toEqual([])
+    await advance(WAITING_CARD_POLL_MS * 3)
+    expect(http).toHaveBeenCalledTimes(3)
+    await advance(WAITING_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(4)
+    hook.unmount()
+  })
+
+  it('stays at the usual poll when no row carries a card, backs off when reads fail, and stops with the window', async () => {
+    http.mockResolvedValue(without)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    await advance(WAITING_POLL_MS - 1)
+    expect(http).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(http).toHaveBeenCalledTimes(2)
+    hook.unmount()
+    await advance(WAITING_POLL_MS * 2)
+    expect(http).toHaveBeenCalledTimes(2)
+
+    http.mockReset()
+    http.mockResolvedValueOnce(withCard).mockRejectedValue(new Error('503'))
+    const failing = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    await advance(WAITING_CARD_POLL_MS) // 2nd read fails
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(2)
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(3)
+    failing.unmount()
+  })
+})
+
+describe('every trigger shares one paced reader (issue 1011)', () => {
+  const setHidden = (hidden: boolean) => Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+  afterEach(() => setHidden(false))
+  const named = (url: string) => (/profile=([^&]*)/.exec(url)?.[1] ?? '')
+
+  it('does not draw a card back when an older read lands after a newer one', async () => {
+    let finishOlder!: (body: unknown) => void
+    http.mockImplementationOnce(() => new Promise(resolve => (finishOlder = resolve)))
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    // The card was answered meanwhile: the read a trigger started returns no row, and lands first.
+    http.mockResolvedValue({ card_answers: true, waiting: [] })
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    expect(http).toHaveBeenCalledTimes(2)
+    finishOlder(withCard)
+    await settle()
+    expect(hook.result().rows).toEqual([])
+    hook.unmount()
+  })
+
+  it('reads once when the window is shown again, and none while it is hidden', async () => {
+    http.mockResolvedValue(without)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    setHidden(true)
+    await advance(60_000)
+    expect(http).toHaveBeenCalledTimes(1)
+    setHidden(false)
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    await settle()
+    expect(http).toHaveBeenCalledTimes(2)
+    hook.unmount()
+  })
+
+  it('goes back to the short pace after a good read', async () => {
+    http.mockResolvedValueOnce(withCard).mockRejectedValueOnce(new Error('503')).mockRejectedValueOnce(new Error('503')).mockResolvedValue(withCard)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    await advance(WAITING_CARD_POLL_MS) // fails
+    await advance(2 * WAITING_CARD_POLL_MS) // fails
+    await advance(4 * WAITING_CARD_POLL_MS) // good
+    expect(http).toHaveBeenCalledTimes(4)
+    await advance(WAITING_CARD_POLL_MS)
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(6)
+    hook.unmount()
+  })
+
+  it('times the poll from a card that arrived through refresh', async () => {
+    http.mockResolvedValue(without)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    http.mockResolvedValue(withCard)
+    await act(async () => void (await hook.result().refresh()))
+    expect(http).toHaveBeenCalledTimes(2)
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(3)
+    hook.unmount()
+  })
+
+  it('reads only the profile with a card at the short pace, and one failing profile does not slow it', async () => {
+    http.mockImplementation(async (_method: string, url: string) => {
+      if (named(url) === 'broken') throw new Error('500')
+      return named(url) === 'furina' ? withCard : without
+    })
+    const hook = renderHook(() => useWaiting(true, ['broken', 'furina', 'quiet']), undefined)
+    await settle()
+    await advance(60_000)
+    const reads = (name: string) => http.mock.calls.filter(call => named(call[1] as string) === name).length
+    expect(reads('furina')).toBe(16)
+    expect(reads('quiet')).toBe(4)
+    expect(reads('broken')).toBeLessThan(6)
+    expect(hook.result().rows).toHaveLength(2)
+    hook.unmount()
+  })
+
+  it('keeps a newly added profile when an older read of the shorter list lands last', async () => {
+    let finishOlder!: (body: unknown) => void
+    http.mockImplementationOnce(() => new Promise(resolve => (finishOlder = resolve)))
+    http.mockImplementation(async (_method: string, url: string) => (named(url) === 'newbie' ? withCard : without))
+    const hook = renderHook(({ names }: { names: string[] }) => useWaiting(true, names), { names: ['furina'] })
+    await settle()
+    hook.rerender({ names: ['furina', 'newbie'] })
+    await settle()
+    expect(hook.result().rows.map(r => r.profile)).toContain('newbie')
+    finishOlder(without)
+    await settle()
+    expect(hook.result().rows.map(r => r.profile)).toContain('newbie')
+    // Its timing survived too: the card pace, not the slow one.
+    const before = http.mock.calls.filter(call => named(call[1] as string) === 'newbie').length
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http.mock.calls.filter(call => named(call[1] as string) === 'newbie').length).toBe(before + 1)
+    hook.unmount()
+  })
+
+  it('does not publish a new rows array when a read returns the same rows', async () => {
+    http.mockResolvedValue(withCard)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    const first = hook.result().rows
+    await advance(WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(hook.result().rows).toBe(first)
+    hook.unmount()
+  })
+
+  it('drops a settled card when the next read returns the same row', async () => {
+    const settledCard = { card_answers: true, waiting: [{ ...withCard.waiting[0], decision: { ...decision, request_id: 'conduit-push-settled' } }] }
+    http.mockResolvedValue(settledCard)
+    // The memoized caller: cards are recomputed only when the published rows change.
+    const hook = renderHook(() => {
+      const waiting = useWaiting(true, ['furina'])
+      return useMemo(() => rowCards(waiting.rows, [], 'furina', ['live-1']), [waiting.rows])
+    }, undefined)
+    await settle()
+    expect(hook.result()).toHaveLength(1)
+    noteRowSettled('conduit-push-settled')
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(hook.result()).toEqual([])
+    // Ordinary unchanged polls afterwards stay quiet.
+    const after = hook.result()
+    await advance(WAITING_POLL_MS)
+    expect(hook.result()).toBe(after)
+    hook.unmount()
+  })
+
+  it("shows an older full read's profile when a newer partial poll finished first", async () => {
+    const other = { card_answers: true, waiting: [{ ...withCard.waiting[0], id: 'w2', decision: undefined }] }
+    let finishB!: (body: unknown) => void
+    let holdB = false
+    http.mockImplementation((_method: string, url: string) => {
+      if (named(url) === 'a') return Promise.resolve(withCard)
+      return holdB ? new Promise(resolve => (finishB = resolve)) : Promise.resolve(without)
+    })
+    const hook = renderHook(() => useWaiting(true, ['a', 'b']), undefined)
+    await settle()
+    holdB = true
+    // A full read: A answers at once, B is slow.
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    // A's card pace is due, B's is not: the partial poll reads A only, and publishes first.
+    await advance(WAITING_CARD_POLL_MS)
+    finishB(other)
+    await settle()
+    expect(hook.result().rows.some(r => r.id === 'w2')).toBe(true)
+    hook.unmount()
+  })
+
+  it('re-arms at the slow pace while the window is hidden, even with a card listed', async () => {
+    http.mockResolvedValue(withCard)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    setHidden(true)
+    await advance(WAITING_CARD_POLL_MS) // the timer's tick while hidden: no read, and it re-arms
+    setHidden(false) // shown again without a visibilitychange: only the timer can read
+    await advance(3 * WAITING_CARD_POLL_MS)
+    expect(http).toHaveBeenCalledTimes(1)
+    await advance(WAITING_POLL_MS - 3 * WAITING_CARD_POLL_MS - 1)
+    expect(http).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(http).toHaveBeenCalledTimes(2)
+    hook.unmount()
+  })
+})
