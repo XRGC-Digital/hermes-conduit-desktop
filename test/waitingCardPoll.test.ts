@@ -245,6 +245,21 @@ describe('every trigger shares one paced reader (issue 1011)', () => {
     hook.unmount()
   })
 
+  it('leaves a row answered here out of the published list at once, so Needs you and the counts clear with the card', async () => {
+    const answered = { card_answers: true, waiting: [{ ...withCard.waiting[0], id: 'w-answered', decision: { ...decision, request_id: 'conduit-push-answered' } }, { ...without.waiting[0], id: 'w-other', session_ids: ['live-2'] }] }
+    http.mockResolvedValue(answered)
+    const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
+    await settle()
+    expect(hook.result().rows.map(row => row.id)).toEqual(['w-answered', 'w-other'])
+    noteRowSettled('conduit-push-answered')
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    // The host still lists it; the window does not.
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(hook.result().rows.map(row => row.id)).toEqual(['w-other'])
+    hook.unmount()
+  })
+
   it("shows an older full read's profile when a newer partial poll finished first", async () => {
     const other = { card_answers: true, waiting: [{ ...withCard.waiting[0], id: 'w2', decision: undefined }] }
     let finishB!: (body: unknown) => void

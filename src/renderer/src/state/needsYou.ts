@@ -131,6 +131,9 @@ const MOST_SETTLED = 100
 let settledRevision = 0
 export const settlementRevision = (): number => settledRevision
 
+/** Whether a relayed question was answered here: its row is a finished wait, whatever the host still lists. */
+export const rowSettled = (row: WaitingRow): boolean => !!row.decision && settledRows.has(row.decision.requestId)
+
 export function noteRowSettled(requestId: string): void {
   settledRevision++
   settledRows.add(requestId)

@@ -3,7 +3,7 @@ import { gateway } from '../gateway'
 import { isNeedsYouRequest, type PendingRequest } from '../../../shared/ipc'
 import { noteRequests, takeCancel } from './expiredQuestions'
 import { WAITING_CHANGED } from './lockAnswer'
-import { WAITING_POLL_MS, settlementRevision, waitingFromResponse, waitingPath, waitingPollDelay, type WaitingRow } from './needsYou'
+import { WAITING_POLL_MS, rowSettled, settlementRevision, waitingFromResponse, waitingPath, waitingPollDelay, type WaitingRow } from './needsYou'
 
 /** The approvals and questions waiting on this window, as the main process holds them; `all` adds the screen install's sudo asks. */
 export function useRequests(all = false): PendingRequest[] {
@@ -101,7 +101,9 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
           landed.current.delete(name)
         }
       }
-      const merged = [...byProfile.current.values()].flat().sort((a, b) => b.at - a.at)
+      // A question answered here leaves the list, the counts and the chat's waiting mark with its card, not at the
+      // next read the plugin drops the row in (which, without a card holding the short pace, can be the 20 s poll).
+      const merged = [...byProfile.current.values()].flat().filter(row => !rowSettled(row)).sort((a, b) => b.at - a.at)
       // Same rows as before and nothing settled since: keep the old array, so nothing downstream re-runs.
       const revision = settlementRevision()
       const unchanged = revision === publishedRevision.current
