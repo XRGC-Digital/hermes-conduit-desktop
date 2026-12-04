@@ -49,6 +49,9 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
   /** The running effect's reader, so `refresh` re-times the poll as every other trigger does. */
   const paced = useRef<(() => Promise<void>) | null>(null)
   const profileKey = profiles.join('\n')
+  /** The profiles in the latest list, set during render: a read that lands afterwards checks it against what it read. */
+  const currentNames = useRef<readonly string[]>([])
+  currentNames.current = profileKey ? profileKey.split('\n') : ['']
 
   /** Reads the profiles that are due (all of them when `all`); each is timed from its own rows and failures. */
   const read = useCallback(
@@ -77,6 +80,8 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
             // Otherwise quiet: the profile keeps what it showed.
             failed = true
           }
+          // A profile that left the list while its read was in flight is not brought back by the answer.
+          if (!currentNames.current.includes(name)) return
           // A read that started before one that already landed is older news: it changes nothing.
           if (seq < (landed.current.get(name) ?? 0)) return
           landed.current.set(name, seq)

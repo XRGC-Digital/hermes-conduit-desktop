@@ -37,6 +37,17 @@ describe("the waiting list's pace while a relayed question's card shows (issue 1
     expect(waitingPollDelay([], 0)).toBe(WAITING_POLL_MS)
   })
 
+  it('falls back to the usual poll when the only card was settled here and the host still lists the row', () => {
+    const settled = waitingFromResponse({ card_answers: true, waiting: [{ ...withCard.waiting[0], decision: { ...decision, request_id: 'conduit-push-listed' } }] }, 'furina')
+    expect(waitingPollDelay(settled, 0)).toBe(WAITING_CARD_POLL_MS)
+    noteRowSettled('conduit-push-listed')
+    expect(waitingPollDelay(settled, 0)).toBe(WAITING_POLL_MS)
+    expect(waitingPollDelay(settled, 3)).toBe(WAITING_POLL_MS)
+    // A second, unsettled card keeps the short pace.
+    const both = [...settled, ...waitingFromResponse(withCard, 'furina')]
+    expect(waitingPollDelay(both, 0)).toBe(WAITING_CARD_POLL_MS)
+  })
+
   it('reads again every few seconds while the card shows, and drops back once the phone answered and the row left', async () => {
     http.mockResolvedValue(withCard)
     const hook = renderHook(() => useWaiting(true, ['furina']), undefined)
@@ -175,6 +186,29 @@ describe('every trigger shares one paced reader (issue 1011)', () => {
     const before = http.mock.calls.filter(call => named(call[1] as string) === 'newbie').length
     await advance(WAITING_CARD_POLL_MS)
     expect(http.mock.calls.filter(call => named(call[1] as string) === 'newbie').length).toBe(before + 1)
+    hook.unmount()
+  })
+
+  it("does not bring a removed profile's rows back when its slow read lands after the list shrank", async () => {
+    let finishB!: (body: unknown) => void
+    let holdB = true
+    http.mockImplementation((_method: string, url: string) => {
+      if (named(url) === 'b' && holdB) return new Promise(resolve => (finishB = resolve))
+      return Promise.resolve(named(url) === 'a' ? withCard : without)
+    })
+    const hook = renderHook(({ names }: { names: string[] }) => useWaiting(true, names), { names: ['a', 'b'] })
+    await settle()
+    hook.rerender({ names: ['a'] })
+    await settle()
+    holdB = false
+    expect(hook.result().rows.map(r => r.profile)).toEqual(['a'])
+    finishB({ card_answers: true, waiting: [{ ...withCard.waiting[0], id: 'wb', decision: undefined }] })
+    await settle()
+    expect(hook.result().rows.map(r => r.profile)).toEqual(['a'])
+    expect(hook.result().rows.some(r => r.id === 'wb')).toBe(false)
+    // Nothing keeps reading it either.
+    await advance(60_000)
+    expect(http.mock.calls.filter(call => named(call[1] as string) === 'b')).toHaveLength(1)
     hook.unmount()
   })
 

@@ -32,9 +32,9 @@ export const WAITING_POLL_MS = 20_000
  */
 export const WAITING_CARD_POLL_MS = 4_000
 
-/** The wait before the next read: short while a card shows, doubled after each failed read, and never past the usual poll. */
+/** The wait before the next read: short while a card shows (a row settled here shows none, even if the host still lists it), doubled after each failed read, and never past the usual poll. */
 export function waitingPollDelay(rows: readonly WaitingRow[], failedReads: number): number {
-  if (!rows.some(row => row.decision)) return WAITING_POLL_MS
+  if (!rows.some(row => row.decision && !settledRows.has(row.decision.requestId))) return WAITING_POLL_MS
   return Math.min(WAITING_CARD_POLL_MS * 2 ** Math.min(failedReads, 8), WAITING_POLL_MS)
 }
 
