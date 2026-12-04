@@ -415,3 +415,9 @@ export function chatIdsOf(sessionId: string, storedId: string | null | undefined
   for (const row of rows) if (row.sessionIds.includes(sessionId)) for (const id of row.sessionIds) if (id && id !== sessionId) ids.add(id)
   return [...ids]
 }
+
+/** For tests. */
+export function resetNeedsYou(): void {
+  answeredHere.clear()
+  settledRows.clear()
+}

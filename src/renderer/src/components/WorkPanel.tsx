@@ -32,7 +32,8 @@ import {
 import { Markdown } from './Markdown'
 import { Icon } from './icons'
 import { timeLabel } from '../state/chats'
-import { askedInOf, dropExpiredAsking, type AskedIn, type OpenChat } from '../state/expiredQuestions'
+import { answeredAsking } from '../state/lockAnswer'
+import { askedInOf, type AskedIn, type OpenChat } from '../state/expiredQuestions'
 import { useFittedMenu } from '../state/menuFit'
 import type { WaitingRow } from '../state/needsYou'
 import { Orb } from './Orb'
@@ -332,7 +333,7 @@ export function QuestionCard({
   onChanged: () => void
   /** Drawn over the chat that asked, whose composer answers one with no buttons. */
   inChat?: boolean
-  /** The chat that asked, where the caller knows it: a dismissal takes the kept card out of that chat only. */
+  /** The chat that asked, where the caller knows it: an answer or dismissal takes the kept card out of that chat only. */
   askedIn?: AskedIn
 }) {
   const [busy, setBusy] = useState(false)
@@ -347,7 +348,7 @@ export function QuestionCard({
     setProblem(null)
     try {
       await gateway.http('POST', workPath(`${WORK}/${encodeURIComponent(question.id)}/${action}`, profile), body)
-      if (given.kind === 'dismiss') dropExpiredAsking(question.text, askedIn)
+      answeredAsking(question.text, [question.chat], askedIn)
       onChanged()
     } catch (e) {
       setProblem(workRefusal(e))
