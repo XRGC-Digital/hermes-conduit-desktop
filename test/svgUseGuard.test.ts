@@ -24,9 +24,22 @@ describe('the nested <use> guard on a parsed copy (issue 1169)', () => {
   it('refuses it written with xlink:href, and with a prefixed use element', () => {
     const xlink = layered(6).replace(/href="/g, 'xlink:href="').replace('<svg ', '<svg xmlns:xlink="http://www.w3.org/1999/xlink" ')
     expect(svgPictureUrl(xlink)).toBeNull()
-    const prefixed = layered(6).replace(NS, 'xmlns:s="http://www.w3.org/2000/svg"').replace(/<(\/?)(svg|defs|g|rect|use)\b/g, '<$1s:$2').replace('<s:svg ', '<s:svg xmlns="http://www.w3.org/2000/svg" ')
+    // The root stays a plain <svg>, so the shape check passes and only the instance count can refuse it.
+    const prefixed = layered(6).replace('<svg ', '<svg xmlns:s="http://www.w3.org/2000/svg" ').replace(/<(\/?)(defs|g|rect|use)\b/g, '<$1s:$2')
+    expect(prefixed.startsWith('<svg ')).toBe(true)
+    expect(svgUseInstances(new DOMParser().parseFromString(prefixed, 'image/svg+xml'))).toBeGreaterThan(10_000)
     expect(svgPictureUrl(prefixed)).toBeNull()
   })
+
+  for (const [name, attr] of [['a leading space', ' #'], ['a trailing space', '#']] as const) {
+    for (const xlink of [false, true]) {
+      it(`refuses the layered sample with ${name} in ${xlink ? 'xlink:href' : 'href'}`, () => {
+        let svg = layered(6).replace(/href="#([^"]+)"/g, (_m, id) => `href="${attr}${id}${name === 'a trailing space' ? ' ' : ''}"`)
+        if (xlink) svg = svg.replace(/ href="/g, ' xlink:href="').replace('<svg ', '<svg xmlns:xlink="http://www.w3.org/1999/xlink" ')
+        expect(svgPictureUrl(svg)).toBeNull()
+      })
+    }
+  }
 
   it('draws an ordinary diagram that reuses icons and markers', () => {
     const uses = Array.from({ length: 40 }, (_, i) => `<use href="#icon" x="${i * 12}"/>`).join('')

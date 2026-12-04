@@ -54,6 +54,17 @@ describe('SvgBlock views (issue 1169)', () => {
     expect(m.button('Show Source')).not.toBeNull()
   })
 
+  it('shows a new source as its own block, not in the view the old one was left in', () => {
+    const m = mount(Markdown, fence(svg(7)))
+    act(() => {
+      m.host.querySelector('img')!.dispatchEvent(new Event('error'))
+    })
+    expect(m.host.querySelector('img')).toBeNull()
+    m.render(Markdown, fence(svg(8)))
+    expect(m.host.querySelector('img')?.getAttribute('alt')).toBe('Chart 8')
+    expect(m.button('Show Source')).not.toBeNull()
+  })
+
   it('falls back to the code when the picture fails to load, and offers no Image button', () => {
     const m = mount(Markdown, fence(svg(2)))
     act(() => {

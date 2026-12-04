@@ -230,7 +230,7 @@ function CodeOrSvg({ children }: { children?: ReactNode }) {
   const source = svgSource(children)
   const picture = source === null ? null : svgPicture(source)
   return picture ? (
-    <SvgBlock url={picture.url} title={picture.title} code={source!}>
+    <SvgBlock key={source} url={picture.url} title={picture.title} code={source!}>
       {children}
     </SvgBlock>
   ) : (

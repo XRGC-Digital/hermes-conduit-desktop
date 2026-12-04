@@ -139,8 +139,9 @@ export function svgUseInstances(doc: Document): number {
     let total = 1
     for (const child of Array.from(el.children)) total += walk(child)
     if (el.localName === 'use' && el.namespaceURI === SVG_NS) {
-      // `href` wins over `xlink:href` where both are set, as in SVG 2; the target is drawn once.
-      const href = el.getAttribute('href') ?? el.getAttributeNS(XLINK_NS, 'href')
+      // `href` wins over `xlink:href` where both are set, as in SVG 2; the target is drawn once. Trimmed like a URL,
+      // since Chromium draws `" #a"` as `#a`.
+      const href = (el.getAttribute('href') ?? el.getAttributeNS(XLINK_NS, 'href'))?.trim()
       const target = href?.startsWith('#') ? byId.get(href.slice(1)) : undefined
       if (target) total += walk(target)
     }
