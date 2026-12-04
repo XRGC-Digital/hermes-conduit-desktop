@@ -22,9 +22,9 @@ export interface ExpiredQuestion {
 }
 
 /**
- * Which chat a dismissed question was asked in, by its live session: the one
- * given, or any but the one given (a question of another chat, dismissed in
- * the Work panel beside this one). Left out, the wording alone decides.
+ * Which chat a dismissed or answered question was asked in: its live session, or (`notLive`, a question of
+ * another chat, in the Work panel beside the one on screen) its saved id, which must map to a live session this
+ * window has seen. Left out, the wording alone decides.
  */
 /** `stored` is the saved id of the chat that asked, when the caller knows it. */
 export type AskedIn = { live: string; stored?: string } | { notLive: string; stored?: string }
@@ -135,8 +135,8 @@ export function dropExpiredAsking(text: string, askedIn?: AskedIn): void {
     if (!askedIn) return true
     const mapped = askedIn.stored ? sessions.get(askedIn.stored) : undefined
     if ('live' in askedIn) return request.sessionId === (mapped ?? askedIn.live)
-    // Without the asking chat's live session, excluding the one on screen is all we can do.
-    return mapped ? request.sessionId === mapped : request.sessionId !== askedIn.notLive
+    // Without the asking chat's live session nothing says which kept card is its: none is touched, never "any other chat".
+    return mapped ? request.sessionId === mapped : false
   }
   for (const request of seen.values()) {
     if (!inChat(request) || !asked(request).includes(wanted)) continue

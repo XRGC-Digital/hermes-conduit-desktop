@@ -8,6 +8,7 @@
  */
 import type { PendingRequest } from '../../../shared/ipc'
 import { gateway } from '../gateway'
+import { dropExpiredAsking, type AskedIn } from './expiredQuestions'
 import { clarifyQuestions, noteQuestionAnswered, noteRowSettled, waitingAnswerPath } from './needsYou'
 
 /** Asks the waiting lists to read again: a relayed question answered here leaves them. */
@@ -56,4 +57,17 @@ export function answeredOnHermesCard(request: PendingRequest, questionIds: reado
   const noted = clarifyQuestions(request.params).filter(question => questionIds.includes(question.qid))
   for (const question of noted) noteQuestionAnswered(request.sessionId, question.question)
   if (noted.length) window.dispatchEvent(new Event(WAITING_CHANGED))
+}
+
+/**
+ * A question answered or dismissed from the asked-question bar or the Work panel: the chat's kept "No longer
+ * active" card drops that question (a batch's others stay), and a relayed card for the same wording is remembered
+ * as answered (`noteQuestionAnswered`, matched by `answeredKey`, so it goes once all its questions are). Call it
+ * only after the plugin took the answer; a refused one keeps both.
+ */
+export function answeredAsking(text: string, chats: readonly (string | null | undefined)[], askedIn?: AskedIn): void {
+  dropExpiredAsking(text, askedIn)
+  const ids = new Set([...chats, askedIn && 'live' in askedIn ? askedIn.live : undefined, askedIn?.stored].filter((id): id is string => !!id))
+  for (const id of ids) noteQuestionAnswered(id, text)
+  if (ids.size) window.dispatchEvent(new Event(WAITING_CHANGED))
 }

@@ -85,11 +85,12 @@ describe('a dismissed question leaves its own chat and its own question only (#3
     dropExpiredAsking('Run the fix?', { live: 's1' })
     expect(expiredFor('s1')).toEqual([])
     expect(expiredFor('s2')).toHaveLength(1)
-    // A question of some other chat, dismissed in the Work panel beside s2: s2's card stays.
+    // A question of a chat this window never resumed, dismissed in the Work panel beside s2: no card is touched.
     markExpired(ask('c', 's3'))
     dropExpiredAsking('Run the fix?', { notLive: 's2' })
+    dropExpiredAsking('Run the fix?', { notLive: 's2', stored: 'unmapped' })
     expect(expiredFor('s2')).toHaveLength(1)
-    expect(expiredFor('s3')).toEqual([])
+    expect(expiredFor('s3')).toHaveLength(1)
   })
 
   it('dismisses only the asking chat when its stored id maps to a live session (issue 464)', () => {
