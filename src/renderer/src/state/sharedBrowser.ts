@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../../shared/i18n'
 import { browserKey, emptyBrowser, isWebAddress, siteOf, tabTitle, type BrowserAsk, type BrowserBot, type BrowserNote, type BrowserState, type BrowserTab } from '../../../shared/sharedBrowser'
 import { CHAT_LEAST, PANEL_COLUMN, type ColumnBounds } from './columnWidths'
+import { readBrowserOpens } from './browserButton'
 import { addTurnBrowser, reportBrowserClosed, watchMarksServed } from './turnSurface'
 
 /** A bot's browser, read now and kept as it changes. */
@@ -208,6 +209,12 @@ export function useChatBrowser(options: {
   latest.current = options
   const keyRef = useRef(key)
   keyRef.current = key
+  const botRef = useRef(bot)
+  botRef.current = bot
+  const inWindowRef = useRef(state?.inWindow === true)
+  inWindowRef.current = state?.inWindow === true
+  // Each reveal takes a number: a slower answer about the window gives way to a later reveal or a changed chat.
+  const revealRef = useRef(0)
   const sessionRef = useRef(sessionId)
   sessionRef.current = sessionId
   // Whether this chat's plugin takes the user's marks with a message: the browser's bar has Mark only then.
@@ -224,7 +231,24 @@ export function useChatBrowser(options: {
   }, [sessionId, key, marks])
   useEffect(() => {
     const offReveal = window.conduit.browser.onReveal(revealed => {
-      if (revealed === keyRef.current) latest.current.onReveal()
+      if (revealed !== keyRef.current) return
+      const turn = ++revealRef.current
+      // The browser is popped out, or Settings says it opens in its own window: the window comes to the front
+      // and the side panel stays as it is. A window that went since the state was drawn is found out by asking again.
+      const toWindow = () => {
+        const bot = botRef.current
+        if (bot && keyRef.current === revealed) window.conduit.browser.openWindow(bot)
+      }
+      if (readBrowserOpens() === 'window') return toWindow()
+      if (!inWindowRef.current) return latest.current.onReveal()
+      void window.conduit.browser
+        .state(revealed)
+        .then(fresh => fresh?.inWindow === true, () => true)
+        .then(popped => {
+          if (turn !== revealRef.current || keyRef.current !== revealed) return
+          if (popped) toWindow()
+          else latest.current.onReveal()
+        })
     })
     const offAsk = window.conduit.browser.onAsk(ask => {
       if (ask.key !== keyRef.current) return
