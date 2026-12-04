@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { SVG_MAX_USE_INSTANCES, localReferenceIds, svgPicture, svgPictureUrl, svgUseInstances } from '../src/renderer/src/state/svgReply'
+import { SVG_MAX_USE_INSTANCES, plainReferenceId, svgPicture, svgPictureUrl, svgUseInstances } from '../src/renderer/src/state/svgReply'
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"'
 
@@ -60,24 +60,24 @@ describe('the nested <use> guard on a parsed copy (issue 1169)', () => {
     }
   }
 
-  it('reads a reference as Chromium does, and not past it', () => {
-    for (const ref of ['#u3', ' #u3', '#u3 ', '#u\n3', '#u\t3', '#u\r3', '\n#u3', '#u%33', '#%753']) expect(localReferenceIds(ref)[0]).toBe('u3')
-    for (const ref of ['#u 3', '\u00a0#u3', 'doc#u3', '/#u3', '?#u3', 'u3', '#U3']) expect(localReferenceIds(ref)).not.toContain('u3')
-    expect(localReferenceIds('#a%zz%33')).toEqual(['a%zz3', 'a%zz%33'])
+  it('reads only a plain # and id as a reference', () => {
+    expect(plainReferenceId('#u3')).toBe('u3')
+    expect(plainReferenceId('#icon-check_2')).toBe('icon-check_2')
+    for (const ref of [' #u3', '#u3 ', '#u\n3', '#u\t3', '#u\r3', '\n#u3', '#u%33', '#%753', '#%E2%98%85%30%zz', '#u 3', 'doc#u3', '/#u3', 'https://example.com/a.svg#u3', '#', '']) {
+      expect(plainReferenceId(ref)).toBeNull()
+    }
   })
 
-  it('counts the larger of the decoded and the written id, so a small decoy under one spelling hides nothing', () => {
-    // Every reference written encoded (#u%3N), with a one-rect decoy holding each id as written.
-    const decoys = Array.from({ length: 6 }, (_, n) => `<rect id="u%3${n}"/>`).join('')
-    const encoded = layered(6).replace(/href="#u(\d)"/g, 'href="#u%3$1"').replace('<defs>', `<defs>${decoys}`)
-    expect(svgPictureUrl(encoded)).toBeNull()
-    // And the other way round: the levels under the written ids, the decoys under the decoded ones.
-    const plainDecoys = Array.from({ length: 6 }, (_, n) => `<rect id="u${n}"/>`).join('')
-    const written = layered(6)
-      .replace(/href="#u(\d)"/g, 'href="#u%3$1"')
-      .replace(/id="u(\d)"/g, 'id="u%3$1"')
-      .replace('<defs>', `<defs>${plainDecoys}`)
-    expect(svgPictureUrl(written)).toBeNull()
+  it('refuses the layered sample spelled with a multi-byte escape and a malformed one', () => {
+    const ids = (n: number) => `\u2605${n}%zz`
+    let svg = layered(6).replace(/href="#u(\d)"/g, (_m, n: string) => `href="#%E2%98%85%3${n}%zz"`)
+    svg = svg.replace(/id="u(\d)"/g, (_m, n: string) => `id="${ids(Number(n))}"`)
+    expect(svgPictureUrl(svg)).toBeNull()
+  })
+
+  it('refuses a use whose xlink:href is odd even where its href is plain', () => {
+    const XL = 'xmlns:xlink="http://www.w3.org/1999/xlink"'
+    expect(svgPictureUrl(`<svg ${NS} ${XL}><rect id="a"/><use href="#a" xlink:href=" #a"/></svg>`)).toBeNull()
   })
 
   it('draws an ordinary diagram that reuses icons and markers', () => {
@@ -96,10 +96,12 @@ describe('the nested <use> guard on a parsed copy (issue 1169)', () => {
     expect(svgPictureUrl(fan(SVG_MAX_USE_INSTANCES))).toBeNull()
   })
 
-  it('refuses a reference cycle, a use of itself, and handles a missing target and an external one', () => {
+  it('refuses a reference cycle, a use of itself, a missing target and an outside one, and draws a use with no reference', () => {
     expect(svgPictureUrl(`<svg ${NS}><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></svg>`)).toBeNull()
     expect(svgPictureUrl(`<svg ${NS}><use id="s" href="#s"/></svg>`)).toBeNull()
-    expect(svgPictureUrl(`<svg ${NS}><use href="#nothing"/><use href="https://example.com/a.svg#x"/><use/></svg>`)).not.toBeNull()
+    expect(svgPictureUrl(`<svg ${NS}><use href="#nothing"/></svg>`)).toBeNull()
+    expect(svgPictureUrl(`<svg ${NS}><use href="https://example.com/a.svg#x"/></svg>`)).toBeNull()
+    expect(svgPictureUrl(`<svg ${NS}><rect id="a"/><use/><use href="#a"/></svg>`)).not.toBeNull()
   })
 
   it('keeps malformed XML as code', () => {

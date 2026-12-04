@@ -58,7 +58,6 @@ describe('a fenced svg block in a reply (issue 1169)', () => {
     'a prefixed foreignObject with an iframe': '<svg NS xmlns:h="http://www.w3.org/1999/xhtml"><foreignObject><h:iframe src="http://example.com"/></foreignObject></svg>',
     'an external image': '<svg NS><image href="https://example.com/track.png"/></svg>',
     'an external xlink:href image': '<svg NS><image xlink:href="http://example.com/track.png"/></svg>',
-    'an external use': '<svg NS><use href="https://example.com/a.svg#x"/></svg>',
     'a CSS url()': '<svg NS><rect style="fill:url(https://example.com/a.png)"/></svg>',
     'an entity-hidden CSS url()': '<svg NS><rect style="background:u&#114;l(http://example.com/a.png)"/></svg>',
     'an image-set': '<svg NS><rect style="background:image-set(\'http://example.com/a.png\' 1x)"/></svg>',

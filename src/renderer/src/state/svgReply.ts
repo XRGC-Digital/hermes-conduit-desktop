@@ -113,26 +113,14 @@ function pictureRoot(source: string): { start: number; end: number } | null {
 const XLINK_NS = 'http://www.w3.org/1999/xlink'
 
 /**
- * The ids a `<use>` reference may name in its own document, read as Chromium reads it; none when it
- * names no local element. Chromium parses the reference as a URL: it drops leading and trailing C0
- * controls and spaces, drops every tab, line feed and carriage return wherever it is, and looks the
- * fragment up percent-decoded. Checked in Electron 44.10.1: `" #u3"`, `"#u&#10;3"`, `"#u%33"` and
- * `"#%753"` all draw `id="u3"`, and `"#a%zz%33"` draws `id="a%zz3"`; `"#u 3"`, a no-break space before
- * the `#`, `"#U3"` and any path or query before the `#` draw nothing. The fragment as written is
- * returned too, so the guard counts whichever of the two is larger and never the smaller by mistake.
+ * The id a `<use>` reference names when it is plainly `#` and an id, or null. Anything else (a space,
+ * tab or line break anywhere, a `%` escape, an address before the `#`) is not read at all: the block
+ * stays code (svgUseInstances). Chromium reads such a reference as a URL, trimming, dropping and
+ * percent-decoding, and mirroring that took a new spelling per review round; a model's diagram never
+ * spells a reference that way, so refusing them loses nothing and the count only sees exact matches.
  */
-export function localReferenceIds(reference: string): string[] {
-  const url = reference.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '').replace(/[\t\n\r]/g, '')
-  if (!url.startsWith('#')) return []
-  const fragment = url.slice(1)
-  let decoded: string
-  try {
-    decoded = decodeURIComponent(fragment)
-  } catch {
-    // A malformed escape stays as it is, as in the browser; the well-formed single-byte ones still decode.
-    decoded = fragment.replace(/%([0-7][0-9a-fA-F])/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-  }
-  return decoded === fragment ? [fragment] : [decoded, fragment]
+export function plainReferenceId(reference: string): string | null {
+  return /^#[^\u0000-\u0020%]+$/.test(reference) ? reference.slice(1) : null
 }
 
 /**
@@ -142,8 +130,10 @@ export function localReferenceIds(reference: string): string[] {
  * with the document's size. Each element is counted once (memoized), so this is linear in the
  * document. A reference cycle counts as infinite (Chromium draws nothing for one; refusing the
  * block is the safe side and a cycle is no ordinary diagram), and so does a nesting too deep to
- * walk. A `<use>` whose target is missing or outside the document (external addresses never
- * load in an <img>) adds nothing. Where an id repeats the first element holds it, as in the browser.
+ * walk. So does a `<use>` whose `href` or `xlink:href` is not plainly `#` and an id the document
+ * holds verbatim (plainReferenceId): a missing target, an outside address or any other spelling
+ * means no picture. A `<use>` with no reference draws nothing and adds nothing. Where an id
+ * repeats the first element holds it, as in the browser.
  */
 export function svgUseInstances(doc: Document): number {
   const all = Array.from(doc.getElementsByTagName('*'))
@@ -154,6 +144,11 @@ export function svgUseInstances(doc: Document): number {
   }
   const weight = new Map<Element, number>()
   const open = new Set<Element>()
+  const refuse = (el: Element): number => {
+    open.delete(el)
+    weight.set(el, Infinity)
+    return Infinity
+  }
   const walk = (el: Element): number => {
     const known = weight.get(el)
     if (known !== undefined) return known
@@ -162,14 +157,15 @@ export function svgUseInstances(doc: Document): number {
     let total = 1
     for (const child of Array.from(el.children)) total += walk(child)
     if (el.localName === 'use' && el.namespaceURI === SVG_NS) {
+      for (const href of [el.getAttribute('href'), el.getAttributeNS(XLINK_NS, 'href')]) {
+        if (href === null) continue
+        const id = plainReferenceId(href)
+        const target = id === null ? undefined : byId.get(id)
+        if (!target) return refuse(el)
+      }
       // `href` wins over `xlink:href` where both are set, as in SVG 2; the target is drawn once.
       const href = el.getAttribute('href') ?? el.getAttributeNS(XLINK_NS, 'href')
-      let added = 0
-      for (const id of href === null ? [] : localReferenceIds(href)) {
-        const target = byId.get(id)
-        if (target) added = Math.max(added, walk(target))
-      }
-      total += added
+      if (href !== null) total += walk(byId.get(href.slice(1))!)
     }
     open.delete(el)
     weight.set(el, total)
