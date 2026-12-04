@@ -90,7 +90,7 @@ export interface SharedBrowserApp {
   openPage(contentsId: number, key: string, url: string, label?: string): boolean
 }
 
-/** How long the bot waits for the panel to come up before it's told the browser isn't on screen. */
+/** How long the bot waits for the panel (or, popped out, the Browser's window) to come up before it's told the browser isn't on screen. */
 const REVEAL_WAIT_MS = 1500
 /** How long the user must have left the page alone before the bot acts in it again, and how long it waits for that. */
 const QUIET_MS = 1200
@@ -400,13 +400,24 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
    * A bot opened or used the browser `key` for the chat the page `contentsId` shows. A browser popped out into
    * its own window comes to the front there, without taking focus from what the user is doing, and the side
    * panel stays as it was; with no window of its own, that chat's page is told to bring its panel up.
+   * Returns which happened: 'window' (raised), 'minimized' (left minimized) or 'panel'.
+   *
+   * A minimized window is brought back with showInactive() alone, never restore(): Electron's Restore() is
+   * widget()->Restore() (SW_RESTORE on Windows, deminiaturize: on macOS), which activates. Windows shows it
+   * with SW_SHOWNOACTIVATE and Linux/X11 maps it inactive (no focus). macOS has no call that deminiaturizes
+   * without making it key (Chromium skips ordering a miniaturized window for an inactive show), so there a
+   * minimized window stays in the Dock untouched rather than take focus.
    */
-  const reveal = (contentsId: number, key: string): void => {
+  const reveal = (contentsId: number, key: string): 'panel' | 'window' | 'minimized' => {
     const own = windows.get(key)
-    if (!own || own.isDestroyed()) return sendTo(contentsId, IPC.browserReveal, key)
-    if (own.isMinimized()) own.restore()
+    if (!own || own.isDestroyed()) {
+      sendTo(contentsId, IPC.browserReveal, key)
+      return 'panel'
+    }
+    if (process.platform === 'darwin' && own.isMinimized()) return 'minimized'
     own.showInactive()
     own.moveTop()
+    return 'window'
   }
   /**
    * Puts a browser in front of the user after they opened something in it
@@ -643,8 +654,8 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
 
   /**
    * A picture of the page as the user sees it, when the bot asks to look (drive_preview action `look`).
-   * Taken of the page on screen, bringing the panel up as the bot's hands do: a page nobody shows isn't
-   * drawn. The plugin hands the picture to the model as an image, or has Hermes' vision model describe it
+   * Taken of the page on screen, bringing the panel up (or raising the popped-out Browser) as the bot's hands
+   * do: a page nobody shows isn't drawn. The plugin hands the picture to the model as an image, or has Hermes' vision model describe it
    * to one that can't see images.
    */
   const look = async (found: { key: string; contentsId: number; host: string; sessionId: string }, cancelled: () => boolean = () => false): Promise<Record<string, unknown>> => {
@@ -714,7 +725,7 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
     return mine
   }
 
-  /** The page on screen for the bot's hands, bringing the panel up in the chat's window when it's closed. */
+  /** The page on screen for the bot's hands, bringing the panel up in the chat's window when it's closed, or raising the popped-out Browser. */
   const handsFor = async (found: { key: string; contentsId: number }) => {
     let hands = browser.hands(found.key)
     if (hands) return hands
@@ -838,8 +849,14 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
       const opened = browser.openForBot(key, asked.url)
       if (!opened) return { success: false, error: 'That page couldn’t be opened.' }
       line.stepped(key, { host: bot.host, sessionId: '' })
-      reveal(contentsId, key)
-      return { success: true, did: 'opened the page', address: opened.url.slice(0, 300), note: 'It is loading in the browser beside the chat, in front of the user.' }
+      const where = reveal(contentsId, key)
+      const note =
+        where === 'window'
+          ? 'It is loading in the browser’s own window, which was raised in front of the user.'
+          : where === 'minimized'
+            ? 'It is loading in the browser’s own window, which is minimized; the user will see it once they open that window.'
+            : 'It is loading in the browser beside the chat, in front of the user.'
+      return { success: true, did: 'opened the page', address: opened.url.slice(0, 300), note }
     }
     if (asked.kind === 'read') {
       if ((raw as { reads?: unknown } | null)?.reads !== true) return { success: false, error: VOICE_READS_OFF }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPC } from '../src/shared/ipc'
 import { browserKey } from '../src/shared/sharedBrowser'
 
@@ -71,6 +71,10 @@ const popOut = () => handlers.get(IPC.browserOpenWindow)!(page as never, { host:
 const botOpens = () => app.event(HOST, { type: 'preview.open', session_id: 's1', payload: { url: 'https://example.com/' } } as never)
 const reveals = () => sent.filter(s => s.channel === IPC.browserReveal)
 
+const realPlatform = process.platform
+const stubPlatform = (platform: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+afterEach(() => stubPlatform(realPlatform))
+
 beforeEach(() => {
   sent.length = 0
   for (const fn of Object.values(win)) fn.mockClear()
@@ -93,12 +97,39 @@ describe('a bot opens a page while the Browser is popped out', () => {
     expect(reveals()).toEqual([])
   })
 
-  it('restores a minimized window first', () => {
+  it.each(['win32', 'linux'] as const)('brings a minimized window back with showInactive alone on %s', platform => {
+    stubPlatform(platform)
     popOut()
+    win.focus.mockClear()
     win.isMinimized.mockReturnValue(true)
     botOpens()
-    expect(win.restore).toHaveBeenCalled()
-    expect(win.restore.mock.invocationCallOrder[0]).toBeLessThan(win.showInactive.mock.invocationCallOrder[0])
+    expect(win.showInactive).toHaveBeenCalledTimes(1)
+    expect(win.moveTop).toHaveBeenCalledTimes(1)
+    expect(win.restore).not.toHaveBeenCalled()
+    expect(win.focus).not.toHaveBeenCalled()
+    expect(reveals()).toEqual([])
+  })
+
+  it('leaves a minimized window minimized on macOS, with no call that could take focus', () => {
+    stubPlatform('darwin')
+    popOut()
+    win.focus.mockClear()
+    win.isMinimized.mockReturnValue(true)
+    botOpens()
+    expect(win.restore).not.toHaveBeenCalled()
+    expect(win.focus).not.toHaveBeenCalled()
+    expect(win.showInactive).not.toHaveBeenCalled()
+    expect(win.moveTop).not.toHaveBeenCalled()
+    expect(reveals()).toEqual([])
+  })
+
+  it('raises a window that is not minimized on macOS', () => {
+    stubPlatform('darwin')
+    popOut()
+    botOpens()
+    expect(win.showInactive).toHaveBeenCalled()
+    expect(win.moveTop).toHaveBeenCalled()
+    expect(win.restore).not.toHaveBeenCalled()
   })
 
   it('tells the chat’s page to bring its panel up when the Browser has no window', () => {
@@ -124,5 +155,32 @@ describe('a link the user opens while the Browser is popped out', () => {
     expect(win.focus).toHaveBeenCalledTimes(1)
     expect(win.moveTop).not.toHaveBeenCalled()
     expect(reveals()).toEqual([])
+  })
+})
+
+describe('the voice open note says where the page is', () => {
+  const voiceOpen = async () => (await handlers.get(IPC.browserVoice)!({ sender: page.sender } as never, { action: 'open', url: 'https://example.com/' } as never)) as { success: boolean; note: string }
+
+  it('names the beside-the-chat browser when the panel was told', async () => {
+    const r = await voiceOpen()
+    expect(r.note).toContain('beside the chat')
+    expect(reveals()).toHaveLength(1)
+  })
+
+  it('names the browser’s own window when it was raised', async () => {
+    popOut()
+    const r = await voiceOpen()
+    expect(r.note).toContain('own window')
+    expect(r.note).not.toContain('beside the chat')
+    expect(win.showInactive).toHaveBeenCalled()
+  })
+
+  it('says the own window is minimized when macOS left it down', async () => {
+    stubPlatform('darwin')
+    popOut()
+    win.isMinimized.mockReturnValue(true)
+    const r = await voiceOpen()
+    expect(r.note).toContain('minimized')
+    expect(r.note).not.toContain('beside the chat')
   })
 })
