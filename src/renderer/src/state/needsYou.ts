@@ -141,11 +141,15 @@ export const rowSettled = (row: WaitingRow): boolean => !!row.decision && settle
  */
 const goneChats = new Map<string, number>()
 
-export function noteChatGone(ids: readonly (string | null | undefined)[], at = Date.now()): void {
+/** A chat id is only its host's: another combined host may hold the same id, so the mark is kept per host ('' is this one). */
+const goneKey = (host: string, id: string): string => `${host}\n${id}`
+
+export function noteChatGone(ids: readonly (string | null | undefined)[], at = Date.now(), host = ''): void {
   for (const id of ids) {
     if (!id) continue
-    goneChats.delete(id)
-    goneChats.set(id, at)
+    const key = goneKey(host, id)
+    goneChats.delete(key)
+    goneChats.set(key, at)
     if (goneChats.size > MOST_SETTLED) goneChats.delete(goneChats.keys().next().value!)
   }
 }
@@ -153,7 +157,7 @@ export function noteChatGone(ids: readonly (string | null | undefined)[], at = D
 /** An approval in a chat found gone, begun by then (the host's clock may run ahead by the answer slack). */
 export const rowGone = (row: WaitingRow): boolean =>
   row.kind === 'approval' && row.sessionIds.some(id => {
-    const at = goneChats.get(id)
+    const at = goneChats.get(goneKey((row as { host?: string }).host ?? '', id))
     return at !== undefined && row.at <= at + ANSWER_CLOCK_SLACK_MS
   })
 

@@ -528,6 +528,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
   /** Failed opens being read again (reloadHistory with no live id): a jump waits for them (desktop#520). */
   const [reopening, setReopening] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  /** The open ended in Hermes' answer that the chat isn't there (its runtime and row are gone). */
+  const [chatGone, setChatGone] = useState(false)
   const liveId = useRef<string | null>(null)
   /** Tool ids a completed history read could not settle, kept per chat for this window. */
   const readFailed = useRef(new Map<string, Set<string>>())
@@ -660,6 +662,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     setLoadingOlder(false)
     setChat({ storedId, liveId: null, ...(!storedId && folder ? { cwd: folder } : {}), ...(draftKey !== null ? draftOverrides.current : {}) })
     setError(null)
+    setChatGone(false)
     if (!storedId) {
       drawn.current = null
       dispatch({ type: 'reset', state: emptyTranscript })
@@ -763,7 +766,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
         else if (isRuntimeGone(e)) {
           // No chat to open: an approval listed for it can't be answered, so it leaves Needs you.
           setError(chatGoneLine())
-          noteChatGone([storedId])
+          setChatGone(true)
+          noteChatGone([storedId], Date.now(), host)
           window.dispatchEvent(new Event(WAITING_CHANGED))
         } else setError(e instanceof Error ? e.message : String(e))
       })
@@ -2146,6 +2150,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     react,
     loading,
     error,
+    chatGone,
     send,
     stop,
     command,
