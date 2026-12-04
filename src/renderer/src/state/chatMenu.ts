@@ -4,6 +4,7 @@ import type { MoveTarget } from '../components/ChatList'
 import type { ChatRow } from './chats'
 import type { ProjectChat } from './projects'
 import { sessionReference } from './sessionRef'
+import { currentTarget } from './projectFolders'
 import { cleanName } from './botCategories'
 import { chatCategoryNames, chatCategoryOf, type ChatCategories } from './chatCategories'
 import { MUTE_CHOICES, muteEnd, type ChatMute } from './chatMute'
@@ -27,7 +28,8 @@ export interface ChatMenuSteps {
   /** Mark as read or unread, with its switch. */
   read?: { unread: boolean; toggle: () => void }
   rename?: () => void
-  move?: { targets: () => Promise<MoveTarget[]>; to: (target: MoveTarget) => void }
+  /** `folder` is the chat's own, when known: its project is shown checked and does nothing, as in the composer's folder chip. */
+  move?: { targets: () => Promise<MoveTarget[]>; to: (target: MoveTarget) => void; folder?: string }
   /** Copy Session ID and Copy Session Reference (desktop issue 1175): writes the text, and says whether it was copied. */
   copy?: (text: string) => Promise<boolean>
   /** Export Chat… (desktop issue 1069): Hermes' export of the chat, saved where the person picks. */
@@ -97,13 +99,21 @@ export function chatMenuItems(row: Pick<ChatRow, 'pinned' | 'id' | 'profile'>, s
   if (steps.read) items.push({ key: 'read', label: steps.read.unread ? t('Mark as read') : t('Mark as unread'), onClick: steps.read.toggle })
   if (steps.rename) items.push({ key: 'rename', label: t('Rename'), onClick: steps.rename })
   if (steps.move) {
-    const { targets, to } = steps.move
+    const { targets, to, folder } = steps.move
     items.push({
       key: 'move',
       label: t('Move to Project'),
       loading: t('Loading projects…'),
       empty: t('No Projects'),
-      items: async () => (await targets()).map(target => ({ key: target.id, label: target.title, title: target.path, onClick: () => to(target) }))
+      items: async () => {
+        const all = await targets()
+        const here = currentTarget(folder, all)
+        return all.map(target =>
+          target === here
+            ? { key: target.id, label: `✓ ${target.title}`, title: target.path }
+            : { key: target.id, label: target.title, title: target.path, onClick: () => to(target) }
+        )
+      }
     })
   }
   if (steps.copy) {

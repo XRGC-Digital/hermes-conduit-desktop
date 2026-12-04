@@ -121,6 +121,16 @@ export function parseProjects(response: unknown, profile?: string): Project[] {
   return list.flatMap(p => parseProject(p, profile) ?? [])
 }
 
+/** Written on each move: the other windows (the main one's Projects filter) hear `storage` and read their trees again. */
+export const CHAT_MOVED_KEY = 'conduit.chat-folder-moved'
+export function tellChatMoved(): void {
+  try {
+    localStorage.setItem(CHAT_MOVED_KEY, String(Date.now()))
+  } catch {
+    // The main window reads its tree again when a turn ends.
+  }
+}
+
 /** Move to Project's targets: the chat's profile's projects that have a folder (as the phone offers them). */
 export async function moveTargetsFor(
   rpc: (method: string, params?: Record<string, unknown>) => Promise<unknown>,

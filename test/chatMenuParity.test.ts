@@ -263,6 +263,20 @@ describe('the menu of a chat in a window of its own', () => {
     expect(labels()).toContain('Garden')
   })
 
+  it('shows the chat’s own project checked and inert in Move to Project', async () => {
+    rpc.mockResolvedValue({ projects: [{ id: 'p1', title: 'Garden', path: '/garden' }, { id: 'p2', title: 'Shed', path: '/shed' }] })
+    const moved: string[] = []
+    await popup({ cwd: '/garden/', setFolder: async (to: string) => void moved.push(to) })
+    click(more())
+    click(item('Move to Project ›'))
+    await settle()
+    expect(labels()).toEqual(expect.arrayContaining(['✓ Garden', 'Shed']))
+    click(item('✓ Garden'))
+    await settle()
+    expect(moved).toEqual([])
+    expect(localStorage.getItem('conduit.chat-folder-moved')).toBeNull()
+  })
+
   it('moves the chat through the window’s setFolder, so its folder follows, and tells the other windows', async () => {
     rpc.mockResolvedValue({ projects: [{ id: 'p1', title: 'Garden', path: '/garden' }] })
     const { useState } = await import('react')
@@ -379,6 +393,23 @@ describe('Copy Session ID and Reference from the open chat’s header', () => {
       expect(item('Copied')).toBeDefined()
       await act(async () => void (await vi.advanceTimersByTimeAsync(1000)))
       expect(labels()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps no report, nor its pending close, once the menu is closed', async () => {
+    vi.useFakeTimers()
+    try {
+      await popup()
+      click(more())
+      click(item('Copy Session ID'))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+      expect(item('Copied')).toBeDefined()
+      // Closed by a click elsewhere before the report's own close: nothing of it is left to fire.
+      click(document.body)
+      expect(labels()).toEqual([])
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
     }

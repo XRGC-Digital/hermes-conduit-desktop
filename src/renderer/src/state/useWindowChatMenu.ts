@@ -14,7 +14,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { t } from '@shared/i18n'
 import type { HeaderMenuItem } from '../components/HeaderMenu'
-import { tellChatMoved } from '../components/ChatFolder'
 import { gateway, shownHostHttp } from '../gateway'
 import { categoryStep, chatMenuItems } from './chatMenu'
 import { forgetChatCategory, useChatCategories } from './chatCategories'
@@ -24,7 +23,7 @@ import { exportChat } from './chatExport'
 import { mutateSession } from './chatActions'
 import { ask, askText, tell } from './dialogs'
 import { loadPins, savePins, withoutChat } from './pinnedReplies'
-import { moveTargetsFor } from './projects'
+import { moveTargetsFor, tellChatMoved } from './projects'
 import { copyToClipboard } from './sessionRef'
 import type { ChatRow } from './chats'
 
@@ -42,13 +41,15 @@ export interface WindowChatMenuChat {
   connected: boolean
   /** Moves the chat to a folder and updates what the window draws (`useChat`'s setFolder); throws Hermes' refusal. */
   setFolder: (cwd: string) => Promise<void>
+  /** The folder the chat works in, when known: its project is marked in Move to Project. */
+  cwd?: string
   /** The chat is one a menu can act on: not docked, not a Bot Chat, not a workstream. */
   on: boolean
   /** Renamed from this menu: the window shows the new name. */
   onRenamed: (name: string) => void
 }
 
-export function useWindowChatMenu({ id, profile, title, lineageRoot, host, connected, setFolder, on, onRenamed }: WindowChatMenuChat): HeaderMenuItem[] | undefined {
+export function useWindowChatMenu({ id, profile, title, lineageRoot, host, connected, setFolder, cwd, on, onRenamed }: WindowChatMenuChat): HeaderMenuItem[] | undefined {
   const active = on && !!id && connected
   const categoriesHttp = useMemo(() => shownHostHttp(host), [host])
   const categories = useChatCategories(host, active, categoriesHttp)
@@ -83,6 +84,7 @@ export function useWindowChatMenu({ id, profile, title, lineageRoot, host, conne
     },
     move: {
       targets: () => moveTargetsFor(gateway.rpc, profile),
+      folder: cwd,
       // Through the window's own setFolder, so its folder chip and cwd follow the move.
       to: target =>
         void setFolder(target.path).then(tellChatMoved, e =>

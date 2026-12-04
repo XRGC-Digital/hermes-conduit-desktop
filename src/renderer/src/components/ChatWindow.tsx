@@ -682,6 +682,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
     host,
     connected,
     setFolder,
+    cwd: chat.cwd,
     on: !docked && !botChat && !workItem,
     onRenamed: setRenamed
   })

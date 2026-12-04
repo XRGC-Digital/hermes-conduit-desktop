@@ -262,7 +262,8 @@ import type { DockedRoomRequest } from '@shared/chatWindows'
 import { moveTargetsFor, parseProjects, type Project, type ProjectChat } from './state/projects'
 import { folderStart, newChatProjects, projectFor } from './state/projectFolders'
 import { ProjectForm } from './components/NewProjectForm'
-import { CHAT_MOVED_KEY, useChatFolder } from './components/ChatFolder'
+import { useChatFolder } from './components/ChatFolder'
+import { CHAT_MOVED_KEY } from './state/projects'
 import { useAnsweringBots, useLiveStatus } from './state/liveStatus'
 import { loadPins, newPin, pinsOfChat, savePins, withoutChat, type PinnedReply } from './state/pinnedReplies'
 import { PinnedRepliesSheet, type PinControls } from './components/PinnedReplies'
@@ -2110,7 +2111,7 @@ function Shell({
       : cleanTitle(chat.title || selected.title || '') || (selected.id ? '' : t('New chat'))
 
   // The open chat's own menu (issue 448): its row's steps, where the Chats list has its row.
-  const menuItemsFor = (row: ChatRow, more?: { skip?: Array<keyof ChatMenuSteps>; excludingProject?: string }) => {
+  const menuItemsFor = (row: ChatRow, more?: { skip?: Array<keyof ChatMenuSteps>; excludingProject?: string; folder?: string }) => {
     const steps: ChatMenuSteps = {
       openBeside: besideFits && row.id !== selected.id && row.id !== beside?.id && sameProfileAs(row.profile, selected.profile) ? () => openBeside(row) : undefined,
       openInTab: chatWindowIds.includes(row.id) ? undefined : () => openRowInTab(row),
@@ -2138,7 +2139,8 @@ function Shell({
       move: {
         // As the phone's excludingProjectID: a chat isn't offered the project it is in.
         targets: async () => (await moveTargets(row)).filter(target => target.id !== more?.excludingProject),
-        to: target => void moveToProject(row, target)
+        to: target => void moveToProject(row, target),
+        folder: more?.folder
       },
       category: categoryStep(chatCategories, row, () => askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 })),
       read: { unread: isRowUnread(marks, row), toggle: () => toggleRead(row) },
@@ -2155,7 +2157,7 @@ function Shell({
   // The open chat's header menu has the chat list row's lines, in its order (desktop issue 1244). Open Beside and Open in
   // New Tab are skipped: the chat is the one on screen, and its tab or the column already shows it (`openRow` can have
   // another id than `selected.id` when a resume took a different stored id, so this isn't left to an id comparison).
-  const headerMenu = openRow && section === 'chats' && !dockedChat ? menuItemsFor(openRow, { skip: ['openBeside', 'openInTab'] }) : undefined
+  const headerMenu = openRow && section === 'chats' && !dockedChat ? menuItemsFor(openRow, { skip: ['openBeside', 'openInTab'], folder: chat.cwd }) : undefined
   // A chat in the Projects view (issue 1172): the menu its row has in the chat list, built from that row when the list
   // holds it, else from what the project lists (a Pin or Archive line only where the project's data says which it is).
   const projectChatMenu = (item: ProjectChat, projectId: string) => {

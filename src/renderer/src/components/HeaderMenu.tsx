@@ -66,7 +66,10 @@ export function useHeaderMenu() {
   }, [])
   useEffect(() => {
     if (!open) return
-    const close = () => setOpen(null)
+    const close = () => {
+      setOpen(null)
+      setReported(null)
+    }
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
     window.addEventListener('click', close)
     window.addEventListener('keydown', onKey)
