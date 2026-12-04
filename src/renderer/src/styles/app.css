@@ -113,14 +113,6 @@ a:hover {
   flex: 1;
 }
 
-/*
- * One corner for every bot face: the ratio of the rail's app icon (8px on 28px), so a face and
- * the app's mark in the corner are the same shape. A percent keeps it at any face size.
- */
-:root {
-  --face-radius: 28.57%;
-}
-
 /* The app icon picked in Settings > Appearance, as on the iPhone. */
 .brand-mark {
   width: 20px;
@@ -1141,6 +1133,8 @@ a:hover {
    resolved where the column is used); Comfortable 780 px, Wide up to 1040 px, Full width the whole pane. */
 :root {
   --chat-column: clamp(780px, 80cqw, 1320px);
+  /* One corner for every bot face and the rail's app mark (the ratio of 8px on 28px): the same shape at any size. */
+  --face-radius: 28.57%;
 }
 :root[data-chat-width='comfortable'] {
   --chat-column: 780px;

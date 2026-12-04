@@ -5,10 +5,10 @@ const css = readFileSync(new URL('../src/renderer/src/styles/app.css', import.me
 const rule = (selector: string) => css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.[\]>]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
 
 describe('bot faces are squircles, as the app mark in the rail corner', () => {
-  it('shares the rail mark\'s corner ratio (8px on 28px)', () => {
+  it('shares the rail mark\'s corner ratio (8px on 28px, at 32px)', () => {
     expect(rule(':root').length).toBeGreaterThan(0)
     expect(css).toMatch(/--face-radius: 28\.57%;/)
-    expect(rule('.rail-brand .brand-mark')).toMatch(/width: 28px[\s\S]*border-radius: 8px/)
+    expect(rule('.rail-brand .brand-mark')).toMatch(/width: 32px[\s\S]*border-radius: var\(--face-radius\)/)
   })
 
   it.each(['.bot-avatar', '.profile-column-face', '.profile-column-all', '.work-ring', '.bot-face', '.draft-face'])('%s uses it, never a circle', selector => {
