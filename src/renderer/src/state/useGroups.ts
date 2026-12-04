@@ -70,6 +70,14 @@ export function useRooms(connected: boolean, host = '') {
   /** The dashboard this window shows now, for a call that outlives a switch to another. */
   const shownHost = useRef(host)
   shownHost.current = host
+  /** False once this window's view is gone: a host switch remounts it (App keys Shell by the dashboard), so the old instance's calls must not read on. */
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -115,12 +123,13 @@ export function useRooms(connected: boolean, host = '') {
     [load]
   )
 
-  /** Disbands a room, then reads the list again so its row goes (not when the window moved to another host meanwhile). A refusal throws, for the caller to say. */
+  /** Disbands a room, then reads the list again so its row goes: not when the window moved to another host meanwhile, whether
+   *  that remounted this view (the app's switch) or changed its host, since the read would go to the host shown now. A refusal throws, for the caller to say. */
   const disband = useCallback(
     async (roomId: string) => {
       const startedOn = host
       await disbandRoom(roomId)
-      if (shownHost.current !== startedOn) return
+      if (!mounted.current || shownHost.current !== startedOn) return
       await load()
     },
     [load, host]

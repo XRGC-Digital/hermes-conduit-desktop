@@ -716,16 +716,18 @@ export function BotsHome({
     const mine = { roomId: room.roomId, stop: new AbortController() };
     disbanding.current = mine;
     const current = () => disbanding.current === mine && !mine.stop.signal.aborted;
+    // The name on one line, the same in the question and in a failure (another client can set one with line breaks).
+    const shownName = room.name.replace(/\s+/g, " ");
     setActionError(null);
     try {
       const warning = await roomDisband.warning(room);
       if (!current()) return;
-      const title = t('Disband "{name}"?', { name: room.name.replace(/\s+/g, " ") });
+      const title = t('Disband "{name}"?', { name: shownName });
       if (!(await ask(`${title}\n\n${warning}`, { confirm: t("Disband"), destructive: true, signal: mine.stop.signal }))) return;
       if (!current()) return;
       await roomDisband.run(room);
     } catch (e) {
-      if (current()) setActionError(t("Couldn’t disband {name}: {error}", { name: room.name, error: e instanceof Error ? e.message : String(e) }));
+      if (current()) setActionError(t("Couldn’t disband {name}: {error}", { name: shownName, error: e instanceof Error ? e.message : String(e) }));
     } finally {
       if (disbanding.current === mine) disbanding.current = null;
     }
@@ -776,7 +778,7 @@ export function BotsHome({
         </Fragment>,
       );
     }
-    if (onMoveRoom) {
+    if (canMoveRooms) {
       order.push(
         <Fragment key="reorder">
           <div className="menu-note bot-category-label" role="presentation">{t("Reorder Group Chats")}</div>

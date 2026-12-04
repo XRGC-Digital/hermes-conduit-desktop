@@ -196,6 +196,14 @@ describe("a group chat row's menu (desktop#1171)", () => {
       expect(props.onMoveRoom).not.toHaveBeenCalled()
     })
 
+    it('are left out when there is only one group chat to order', async () => {
+      await draw({ ...full(), rooms: [room('r1', 'Launch room')] })
+      await openMenu('r1')
+      expect(item('move-earlier')).toBeNull()
+      expect(item('move-later')).toBeNull()
+      expect(names()).not.toContain('Reorder Group Chats')
+    })
+
     it('step only among the rooms in the same category, since a step past another heading would show nothing', async () => {
       const props = { ...full(), categories: categories({ order: ['Work'], rooms: { r1: 'Work', r3: 'Work' } }) }
       await draw(props)
@@ -240,6 +248,16 @@ describe("a group chat row's menu (desktop#1171)", () => {
       const props = full()
       props.roomDisband.run.mockRejectedValue(new Error('Hermes said no'))
       await disband(props)
+      expect(host.querySelector('.bots-notice')!.textContent).toContain('Couldn’t disband Launch room: Hermes said no')
+    })
+
+    it('names a room with line breaks on one line in a failure, as in the question', async () => {
+      const props = { ...full(), rooms: [room('r1', 'Launch\nroom'), room('r2', 'Standup')] }
+      props.roomDisband.run.mockRejectedValue(new Error('Hermes said no'))
+      await draw(props)
+      await openMenu('r1')
+      await click(item('disband'))
+      expect(dialogs.ask.mock.calls[0][0]).toContain('Launch room')
       expect(host.querySelector('.bots-notice')!.textContent).toContain('Couldn’t disband Launch room: Hermes said no')
     })
 

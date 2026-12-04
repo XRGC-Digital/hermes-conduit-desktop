@@ -79,6 +79,25 @@ describe('disbanding a group chat from the list (desktop#1171)', () => {
     hook.unmount()
   })
 
+  it('does not read the list when a host switch remounted the view mid-call, as the app does (Shell is keyed by the dashboard)', async () => {
+    const calls: string[] = []
+    let finish!: () => void
+    gw.rpc.mockImplementation(async (method: string) => {
+      calls.push(method)
+      if (method === 'groups.disband') return new Promise<void>(resolve => (finish = resolve))
+      return method === 'groups.capabilities' ? { methods } : { rooms: [] }
+    })
+    const hook = renderHook((host: string) => useRooms(true, host), 'https://a')
+    await settle()
+    const pending = hook.result().disband('r1')
+    hook.unmount()
+    calls.length = 0
+    finish()
+    await pending
+    await settle()
+    expect(calls).toEqual([])
+  })
+
   it('still reads the list after a disband when the host did not change', async () => {
     const calls: string[] = []
     let finish!: () => void
