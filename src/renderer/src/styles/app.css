@@ -323,7 +323,8 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 16px 8px;
+  /* Chats sits level with the chat's title pill (the pill's centre is 30px down), not 14px under it. */
+  padding: 2px 16px 8px;
 }
 
 .chatlist-head h1 {
@@ -14838,7 +14839,8 @@ button.ghost:disabled {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 16px 0 12px;
+  /* All is level with the Chats heading beside it, which is level with the title pill. */
+  padding: 0 0 12px;
   overflow-y: auto;
   scrollbar-width: none;
 }
