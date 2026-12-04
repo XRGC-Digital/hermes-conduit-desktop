@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { SVG_MAX_USE_INSTANCES, svgPicture, svgPictureUrl, svgUseInstances } from '../src/renderer/src/state/svgReply'
+import { SVG_MAX_USE_INSTANCES, localReferenceIds, svgPicture, svgPictureUrl, svgUseInstances } from '../src/renderer/src/state/svgReply'
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"'
 
@@ -40,6 +40,45 @@ describe('the nested <use> guard on a parsed copy (issue 1169)', () => {
       })
     }
   }
+
+  // Spellings Chromium resolves to the same id (each checked in Electron 44.10.1 with a <use>'s getBBox).
+  const spellings: [string, (id: string) => string][] = [
+    ['a line feed inside', id => `#${id.slice(0, 1)}&#10;${id.slice(1)}`],
+    ['a tab inside', id => `#${id.slice(0, 1)}&#9;${id.slice(1)}`],
+    ['a carriage return inside', id => `#${id.slice(0, 1)}&#13;${id.slice(1)}`],
+    ['a line feed before the #', id => `&#10;#${id}`],
+    ['a percent-encoded digit', id => `#${id.slice(0, 1)}%${id.charCodeAt(1).toString(16)}${id.slice(2)}`],
+    ['a percent-encoded first letter', id => `#%75${id.slice(1)}`]
+  ]
+  for (const [name, spell] of spellings) {
+    for (const xlink of [false, true]) {
+      it(`refuses the layered sample with ${name} in each ${xlink ? 'xlink:href' : 'href'}`, () => {
+        let svg = layered(6).replace(/href="#([^"]+)"/g, (_m, id: string) => `href="${spell(id)}"`)
+        if (xlink) svg = svg.replace(/ href="/g, ' xlink:href="').replace('<svg ', '<svg xmlns:xlink="http://www.w3.org/1999/xlink" ')
+        expect(svgPictureUrl(svg)).toBeNull()
+      })
+    }
+  }
+
+  it('reads a reference as Chromium does, and not past it', () => {
+    for (const ref of ['#u3', ' #u3', '#u3 ', '#u\n3', '#u\t3', '#u\r3', '\n#u3', '#u%33', '#%753']) expect(localReferenceIds(ref)[0]).toBe('u3')
+    for (const ref of ['#u 3', '\u00a0#u3', 'doc#u3', '/#u3', '?#u3', 'u3', '#U3']) expect(localReferenceIds(ref)).not.toContain('u3')
+    expect(localReferenceIds('#a%zz%33')).toEqual(['a%zz3', 'a%zz%33'])
+  })
+
+  it('counts the larger of the decoded and the written id, so a small decoy under one spelling hides nothing', () => {
+    // Every reference written encoded (#u%3N), with a one-rect decoy holding each id as written.
+    const decoys = Array.from({ length: 6 }, (_, n) => `<rect id="u%3${n}"/>`).join('')
+    const encoded = layered(6).replace(/href="#u(\d)"/g, 'href="#u%3$1"').replace('<defs>', `<defs>${decoys}`)
+    expect(svgPictureUrl(encoded)).toBeNull()
+    // And the other way round: the levels under the written ids, the decoys under the decoded ones.
+    const plainDecoys = Array.from({ length: 6 }, (_, n) => `<rect id="u${n}"/>`).join('')
+    const written = layered(6)
+      .replace(/href="#u(\d)"/g, 'href="#u%3$1"')
+      .replace(/id="u(\d)"/g, 'id="u%3$1"')
+      .replace('<defs>', `<defs>${plainDecoys}`)
+    expect(svgPictureUrl(written)).toBeNull()
+  })
 
   it('draws an ordinary diagram that reuses icons and markers', () => {
     const uses = Array.from({ length: 40 }, (_, i) => `<use href="#icon" x="${i * 12}"/>`).join('')

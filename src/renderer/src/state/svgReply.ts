@@ -113,6 +113,29 @@ function pictureRoot(source: string): { start: number; end: number } | null {
 const XLINK_NS = 'http://www.w3.org/1999/xlink'
 
 /**
+ * The ids a `<use>` reference may name in its own document, read as Chromium reads it; none when it
+ * names no local element. Chromium parses the reference as a URL: it drops leading and trailing C0
+ * controls and spaces, drops every tab, line feed and carriage return wherever it is, and looks the
+ * fragment up percent-decoded. Checked in Electron 44.10.1: `" #u3"`, `"#u&#10;3"`, `"#u%33"` and
+ * `"#%753"` all draw `id="u3"`, and `"#a%zz%33"` draws `id="a%zz3"`; `"#u 3"`, a no-break space before
+ * the `#`, `"#U3"` and any path or query before the `#` draw nothing. The fragment as written is
+ * returned too, so the guard counts whichever of the two is larger and never the smaller by mistake.
+ */
+export function localReferenceIds(reference: string): string[] {
+  const url = reference.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '').replace(/[\t\n\r]/g, '')
+  if (!url.startsWith('#')) return []
+  const fragment = url.slice(1)
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(fragment)
+  } catch {
+    // A malformed escape stays as it is, as in the browser; the well-formed single-byte ones still decode.
+    decoded = fragment.replace(/%([0-7][0-9a-fA-F])/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+  }
+  return decoded === fragment ? [fragment] : [decoded, fragment]
+}
+
+/**
  * The element instances Chromium would draw for the document, minus the document's own elements:
  * what its `<use>` elements add. A `<use>` draws a copy of the element its `#id` names, subtree
  * included, and that subtree may hold more `<use>` elements, so the count can grow exponentially
@@ -139,11 +162,14 @@ export function svgUseInstances(doc: Document): number {
     let total = 1
     for (const child of Array.from(el.children)) total += walk(child)
     if (el.localName === 'use' && el.namespaceURI === SVG_NS) {
-      // `href` wins over `xlink:href` where both are set, as in SVG 2; the target is drawn once. Trimmed like a URL,
-      // since Chromium draws `" #a"` as `#a`.
-      const href = (el.getAttribute('href') ?? el.getAttributeNS(XLINK_NS, 'href'))?.trim()
-      const target = href?.startsWith('#') ? byId.get(href.slice(1)) : undefined
-      if (target) total += walk(target)
+      // `href` wins over `xlink:href` where both are set, as in SVG 2; the target is drawn once.
+      const href = el.getAttribute('href') ?? el.getAttributeNS(XLINK_NS, 'href')
+      let added = 0
+      for (const id of href === null ? [] : localReferenceIds(href)) {
+        const target = byId.get(id)
+        if (target) added = Math.max(added, walk(target))
+      }
+      total += added
     }
     open.delete(el)
     weight.set(el, total)
