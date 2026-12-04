@@ -47,7 +47,7 @@ import { useDashboardProfiles } from './state/useDashboardProfiles'
 import { setDesktopCardsHost } from './state/desktopCards'
 import { setKanbanHost } from './state/useKanban'
 import { setPictureHost } from './state/gatewayPictures'
-import { LIST_COLUMN, PANEL_COLUMN, RAIL_WIDTH, besideChatFits, readListHidden, readWidth, shownListWidth, shownPanelWidth, writeListHidden, writeWidth } from './state/columnWidths'
+import { LIST_COLUMN, PANEL_COLUMN, RAIL_WIDTH, besideChatFits, clampWidth, readListHidden, readWidth, shownListWidth, shownPanelWidth, writeListHidden, writeWidth } from './state/columnWidths'
 import { BesideChatPane, type BesideChat } from './components/BesideChat'
 import { WorkspaceTabStrip, type TabLabel } from './components/WorkspaceTabStrip'
 import {
@@ -70,8 +70,9 @@ import { useLinkOpener } from './state/linkOpener'
 import { HeaderMenu, useHeaderMenu, type HeaderMenuItem } from './components/HeaderMenu'
 import { Workbench } from './components/Workbench'
 import { BENCH_COLUMN, benchHold, benchPlace, readBenchOpen, shownBenchWidth, writeBenchOpen } from './state/workbench'
-import { BROWSER_COLUMN, askedDraft, readBrowserOpen, shownBrowserWidth, useChatBrowser, writeBrowserOpen } from './state/sharedBrowser'
+import { BROWSER_COLUMN, askedDraft, browserBounds, readBrowserOpen, shownBrowserWidth, useChatBrowser, writeBrowserOpen } from './state/sharedBrowser'
 import { SharedBrowserPanel } from './components/SharedBrowser'
+import { browserHeaderButton, useBrowserOpens } from './state/browserButton'
 import { FileLinks } from './components/Markdown'
 import { WorkLinks, type WorkLinkActions } from './components/WorkLinkCard'
 import { readChatAhead } from './state/readAhead'
@@ -145,6 +146,7 @@ import { includedInAll, readLeftOut, soleBotInAll } from './state/profileGroups'
 import { CapabilitiesPage } from './components/CapabilitiesPage'
 import { onAppsDirectory, type AppsRequest } from './state/appsDirectory'
 import { onModelsSettings, type ModelsRequest } from './state/modelsLink'
+import { onUsageSettings, openUsageSettings, RING_FRESH_MS, usePlanLimits } from './state/planLimits'
 import { MemoryPage } from './components/MemoryPage'
 import { PlanDock } from './components/PlanDock'
 import { BackgroundWorkDock } from './components/BackgroundWorkDock'
@@ -627,6 +629,8 @@ function Shell({
   // What this window shows of the transcript; the transcript itself is drawn by LiveTranscript, so a streaming
   // reply runs that, not App, once a frame (desktop#212).
   const running = useTranscriptValue(transcriptStore, state => state.running)
+  // The ring's dot: the chat's provider's plan limits, read again as a reply starts and ends (hermes-conduit issue 3847).
+  const planLimits = usePlanLimits(selected.profile, chat.provider, running, RING_FRESH_MS, connected)
   const runningStatus = useTranscriptValue(transcriptStore, state => state.status)
   // The open reply's current step, for its bot's line in the Bots list.
   const liveDoingNow = useTranscriptValue(transcriptStore, state => (state.running ? liveDoing(state.items, state.status) : null))
@@ -674,6 +678,16 @@ function Shell({
   const [appsRequest, setAppsRequest] = useState<AppsRequest | null>(null)
   // The rail brand's Your Picture: Settings opens on Appearance, where it's chosen.
   const [appearanceRequest, setAppearanceRequest] = useState<number | null>(null)
+  // The Context panel's All usage: Settings opens on Usage.
+  const [usageRequest, setUsageRequest] = useState<number | null>(null)
+  useEffect(
+    () =>
+      onUsageSettings(() => {
+        setUsageRequest(n => (n ?? 0) + 1)
+        setSection('settings')
+      }),
+    []
+  )
   useEffect(
     () =>
       onAppsDirectory(request => {
@@ -1451,6 +1465,8 @@ function Shell({
   const openTabRef = useRef(openTab)
   openTabRef.current = openTab
   const browserShown = shownTab === 'browser' && !benchShown && !dockedChat && section === 'chats'
+  // The header's Browser button, beside the chat or in its own window (desktop issue 1155).
+  const browserOpens = useBrowserOpens()
   // The chat's side of its bot's browser: the bot's requests reach it, its opens show it, Ask lands in the draft, and the page on screen goes with a message.
   const sendRef = useRef<((text: string) => Promise<unknown>) | null>(null)
   const chatBrowser = useChatBrowser({
@@ -1525,10 +1541,12 @@ function Shell({
   const panelWidth = shownPanelWidth(panelLive ?? panelStored, windowWidth, listTaken)
   const [browserStored, setBrowserStored] = useState(() => readWidth(BROWSER_COLUMN))
   const [browserLive, setBrowserLive] = useState<number | null>(null)
-  const browserWidth = shownBrowserWidth(browserLive ?? browserStored, windowWidth - RAIL_WIDTH - listTaken)
+  const browserRoom = windowWidth - RAIL_WIDTH - listTaken
+  const browserWidth = shownBrowserWidth(browserLive ?? browserStored, browserRoom)
   const commitBrowser = (width: number | null) => {
     setBrowserLive(null)
-    setBrowserStored(width)
+    // Kept as it's written, so a width from a small room's lowered least doesn't stay under the least.
+    setBrowserStored(width === null ? null : clampWidth(width, BROWSER_COLUMN))
     writeWidth(BROWSER_COLUMN, width)
   }
   const [benchStored, setBenchStored] = useState(() => readWidth(BENCH_COLUMN))
@@ -3616,6 +3634,7 @@ function Shell({
                       }
                     : undefined
                 }
+                browser={browserBot && section === 'chats' ? browserHeaderButton(browserOpens, browserBot, { shown: browserShown, show: open => openTab(open ? 'browser' : null) }) : undefined}
                 screen={
                   screenHosts[screenProfile]
                     ? { label: t("Bot's Screen"), on: screenOpen, onClick: () => window.conduit.openScreenWindow({ profile: screenProfile, botName: botTitle, ...(status.url ? { host: status.url } : {}) }) }
@@ -3714,6 +3733,10 @@ function Shell({
                     running={running}
                     onClose={closeContext}
                     onCompress={() => void onSend('/compress')}
+                    onAllUsage={() => {
+                      closeContext()
+                      openUsageSettings()
+                    }}
                     compressing={compressing}
                   />
                 ) : null}
@@ -3813,6 +3836,7 @@ function Shell({
                 }
                 approval={approvalMark(chat)}
                 context={chat.context}
+                planAlert={planLimits.alert}
                 speed={replySpeeds.composer}
                 promptCache={chat.cacheWarmUntil}
                 onContext={() => {
@@ -3843,7 +3867,7 @@ function Shell({
             {benchShown && benchRoot ? (
               <ColumnDivider label={t('Workbench width')} bounds={BENCH_COLUMN} sign={-1} width={benchWidth} onLive={setBenchLive} onCommit={commitBench} />
             ) : dockedChat ? null : browserShown ? (
-              <ColumnDivider label={t('Browser width')} bounds={BROWSER_COLUMN} sign={-1} width={browserWidth} onLive={setBrowserLive} onCommit={commitBrowser} />
+              <ColumnDivider label={t('Browser width')} bounds={browserBounds(browserRoom)} sign={-1} width={browserWidth} onLive={setBrowserLive} onCommit={commitBrowser} />
             ) : (artifactsOpen && selected.id) || workPanelUp || (filesOpen && chat.cwd) || (beside && besideFits) ? (
               <ColumnDivider label={t('Side panel width')} bounds={PANEL_COLUMN} sign={-1} width={panelWidth} onLive={setPanelLive} onCommit={commitPanel} />
             ) : null}
@@ -4061,14 +4085,16 @@ function Shell({
           <PulsePage
             pulse={pulse}
             onOpenChat={(target, draft) => {
-              setSelected({ id: target.id, profile: target.profile, title: target.title })
+              setSelected({ id: target.id, profile: target.profile, title: target.title, ...(target.botChat ? { botChat: true } : {}) })
               setSection('chats')
               if (draft) setQuote(quoteRequest({ draft }))
             }}
             onOpenBoard={() => setSection('tasks')}
             chips={pulseHostChips}
             onPickHost={pickPulseHost}
-            bots={glowBots} connected={connected}
+            bots={roster.bots === null ? null : glowBots}
+            onReloadBots={() => void roster.refresh()}
+            connected={connected}
           />
         ) : section === 'room' && shownCopy && shownCopyRoom ? (
           <RoomView
@@ -4188,6 +4214,8 @@ function Shell({
             personPicture={personPicture}
             appearanceRequest={appearanceRequest}
             onAppearanceRequestTaken={() => setAppearanceRequest(null)}
+            usageRequest={usageRequest}
+            onUsageRequestTaken={() => setUsageRequest(null)}
             onNewChatWith={
               connected
                 ? draft => {
@@ -4346,6 +4374,8 @@ function Settings({
   personPicture,
   appearanceRequest,
   onAppearanceRequestTaken,
+  usageRequest,
+  onUsageRequestTaken,
   onNewChatWith,
   onOpensOn,
   opensHere
@@ -4383,6 +4413,9 @@ function Settings({
   /** The rail brand's Your Picture asked for Appearance. */
   appearanceRequest: number | null
   onAppearanceRequestTaken: () => void
+  /** The Context panel's All usage asked for Usage (hermes-conduit issue 3847). */
+  usageRequest: number | null
+  onUsageRequestTaken: () => void
   /** A new chat with `draft` in its composer, for the user to send (Try a test call, Have Hermes watch for this). */
   onNewChatWith?: (draft: string) => void
 }) {
@@ -4525,6 +4558,11 @@ function Settings({
     setPage('appearance')
     onAppearanceRequestTaken()
   }, [appearanceRequest, onAppearanceRequestTaken])
+  useEffect(() => {
+    if (usageRequest === null) return
+    setPage('usage')
+    onUsageRequestTaken()
+  }, [usageRequest, onUsageRequestTaken])
   // A link into Models, taken once: it opens on that profile.
   const [modelsProfile, setModelsProfile] = useState<{ profile: string; n: number } | null>(null)
   useEffect(() => {
