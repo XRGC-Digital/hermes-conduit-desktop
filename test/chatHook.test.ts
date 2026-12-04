@@ -1251,6 +1251,26 @@ describe("the profile's approval mode (issue 1061)", () => {
     expect(approvalMark(hook.result().chat)).toEqual({ mode: 'smart', held: false })
   })
 
+  it('reads the mode again after a typed /approvals sets it', async () => {
+    let mode = 'smart'
+    withConfig(() => mode)
+    const conduit = (window as unknown as { conduit: Record<string, unknown> }).conduit
+    const base = conduit.rpcOutcome as (method: string, params: Record<string, unknown>) => Promise<unknown>
+    conduit.rpcOutcome = (method: string, params: Record<string, unknown>) =>
+      method === 'slash.exec'
+        ? (calls.push(method), Promise.resolve({ ok: true, result: { type: 'output', output: 'Approval mode: manual' } }))
+        : base(method, params)
+    const hook = mount(chatInApp, { storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    mode = 'manual'
+    await act(async () => {
+      await hook.result().command('/approvals manual', [])
+    })
+    await settle()
+    expect(calls).toContain('slash.exec')
+    expect(approvalMark(hook.result().chat)).toEqual({ mode: 'manual', held: false })
+  })
+
   it("shows YOLO held on in a new chat when the profile's mode is off, and the chat's switch writes nothing", async () => {
     withConfig(() => 'off')
     const hook = mount(chatInApp, { storedId: null, connected: true, url: 'h1' })
@@ -1311,5 +1331,49 @@ describe("the profile's approval mode (issue 1061)", () => {
     emit({ type: 'session.info', session_id: 'live-a', payload: { approval_mode: 'manual' } } as unknown as Event)
     await settle()
     expect(yoloOn(hook.result().chat)).toBe(true)
+  })
+})
+
+describe('a compression Hermes runs (hermes-conduit 3846)', () => {
+  it('shows from compacting to compacted, then reads the history again; session.info moves the ring', async () => {
+    resumes.a = { messages: history('one') }
+    const hook = mount(chatInApp, { storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    emit({ type: 'session.info', session_id: 'live-a', payload: { usage: { context_used: 5000, context_max: 100000 } } })
+    expect(hook.result().chat.context).toMatchObject({ used: 5000, max: 100000, percent: 5 })
+    emit({ type: 'status.update', session_id: 'live-a', payload: { kind: 'compacting', text: '🗜️ Compressing…' } })
+    expect(hook.result().compressing).toBe(true)
+    const resumed = calls.filter(c => c === 'session.resume').length
+    emit({ type: 'status.update', session_id: 'live-a', payload: { kind: 'compacted', text: 'done' } })
+    await settle()
+    expect(hook.result().compressing).toBe(false)
+    expect(calls.filter(c => c === 'session.resume').length).toBe(resumed + 1)
+    expect(calls).toContain('session.context_breakdown')
+  })
+
+  it("ends one whose edge came while another chat was on screen", async () => {
+    resumes.a = { messages: history('one') }
+    resumes.b = { messages: history('two') }
+    const hook = mount(chatInApp, { storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    emit({ type: 'status.update', session_id: 'live-a', payload: { kind: 'compacting', text: '🗜️ Compressing…' } })
+    hook.rerender({ storedId: 'b', connected: true, url: 'h1' })
+    await settle()
+    expect(hook.result().compressing).toBe(false)
+    emit({ type: 'status.update', session_id: 'live-a', payload: { kind: 'compacted', text: 'done' } })
+    hook.rerender({ storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    expect(hook.result().compressing).toBe(false)
+  })
+
+  it("keeps a send on its way when the compacted edge lands", async () => {
+    resumes.a = { messages: history('one') }
+    mount(chatInApp, { storedId: 'a', connected: true, url: 'h1' })
+    await settle()
+    const resumed = calls.filter(c => c === 'session.resume').length
+    emit({ type: 'message.start', session_id: 'live-a' })
+    emit({ type: 'status.update', session_id: 'live-a', payload: { kind: 'compacted', text: 'done' } })
+    await settle()
+    expect(calls.filter(c => c === 'session.resume').length).toBe(resumed)
   })
 })
