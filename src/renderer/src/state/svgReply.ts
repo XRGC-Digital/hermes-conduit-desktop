@@ -110,11 +110,6 @@ function pictureRoot(source: string): { start: number; end: number } | null {
   return root && endsWithSvg(source) ? root : null
 }
 
-/** Whether an SVG's source has the shape of a picture (pictureRoot). */
-export function svgIsSafe(source: string): boolean {
-  return pictureRoot(source) !== null
-}
-
 const XLINK_NS = 'http://www.w3.org/1999/xlink'
 
 /**
@@ -144,10 +139,10 @@ export function svgUseInstances(doc: Document): number {
     let total = 1
     for (const child of Array.from(el.children)) total += walk(child)
     if (el.localName === 'use' && el.namespaceURI === SVG_NS) {
-      for (const href of [el.getAttribute('href'), el.getAttributeNS(XLINK_NS, 'href')]) {
-        const target = href?.startsWith('#') ? byId.get(href.slice(1)) : undefined
-        if (target) total += walk(target)
-      }
+      // `href` wins over `xlink:href` where both are set, as in SVG 2; the target is drawn once.
+      const href = el.getAttribute('href') ?? el.getAttributeNS(XLINK_NS, 'href')
+      const target = href?.startsWith('#') ? byId.get(href.slice(1)) : undefined
+      if (target) total += walk(target)
     }
     open.delete(el)
     weight.set(el, total)
@@ -167,7 +162,9 @@ export function svgUseInstances(doc: Document): number {
 function drawableDocument(source: string): Document | null {
   if (typeof DOMParser === 'undefined') return null
   const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
-  if (doc.getElementsByTagName('parsererror').length > 0 || doc.documentElement?.localName !== 'svg') return null
+  // A failed parse adds a `parsererror` outside the SVG namespace; one the SVG itself names is in its namespace and draws.
+  const failed = Array.from(doc.getElementsByTagName('parsererror')).some(el => el.namespaceURI !== SVG_NS)
+  if (failed || doc.documentElement?.localName !== 'svg') return null
   return svgUseInstances(doc) > SVG_MAX_USE_INSTANCES ? null : doc
 }
 

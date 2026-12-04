@@ -78,4 +78,15 @@ describe('the nested <use> guard on a parsed copy (issue 1169)', () => {
     expect(svgPicture(`<svg ${NS}><g><title>inner</title></g></svg>`)?.title).toBe('')
     expect(svgPicture(`<svg ${NS}><title><b>hi</b> there</title></svg>`)?.title).toBe('hi there')
   })
+  it('counts a <use> with both href and xlink:href once, by href', () => {
+    const XL = 'xmlns:xlink="http://www.w3.org/1999/xlink"'
+    const both = `<svg ${NS} ${XL}><defs><g id="a"><rect/><rect/><rect/></g></defs><use href="#a" xlink:href="#a"/></svg>`
+    const doc = new DOMParser().parseFromString(both, 'image/svg+xml')
+    expect(svgUseInstances(doc)).toBe(4)
+  })
+
+  it('draws an SVG that names a parsererror element of its own, and refuses malformed XML', () => {
+    expect(svgPictureUrl(`<svg ${NS} width="10" height="10"><parsererror/><rect width="10" height="10"/></svg>`)).not.toBeNull()
+    expect(svgPictureUrl(`<svg ${NS} width="10" height="10"><rect width="10"></svg>`)).toBeNull()
+  })
 })
