@@ -415,6 +415,48 @@ describe('Copy Session ID and Reference from the open chat’s header', () => {
     }
   })
 
+  it('keeps no report, nor its pending close, once the ⋯ button closes the menu', async () => {
+    vi.useFakeTimers()
+    try {
+      await popup()
+      click(more())
+      click(item('Copy Session ID'))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+      expect(item('Copied')).toBeDefined()
+      click(more())
+      expect(labels()).toEqual([])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clears the report when the 900 ms auto-close shuts the menu: an opening with the same id shows none', async () => {
+    vi.useFakeTimers()
+    try {
+      const { useHeaderMenu, HeaderMenu } = await load<{ useHeaderMenu: () => any; HeaderMenu: unknown }>('components/HeaderMenu.tsx')
+      let menu: ReturnType<typeof useHeaderMenu> | undefined
+      const Harness = () => {
+        menu = useHeaderMenu()
+        return createElement(HeaderMenu as never, { menu, items: [{ key: 'copy', label: 'Copy', feedback: () => Promise.resolve(true) }] } as never)
+      }
+      root = createRoot(host)
+      act(() => root!.render(createElement(Harness)))
+      act(() => menu!.setOpen({ id: 7, x: 10, y: 10 }))
+      click(item('Copy'))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+      expect(item('Copied')).toBeDefined()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1000)))
+      expect(labels()).toEqual([])
+      // Opened again under the very id the report was made for: a report left behind would show here.
+      act(() => menu!.setOpen({ id: 7, x: 10, y: 10 }))
+      expect(item('Copied')).toBeUndefined()
+      expect(item('Copy')).toBeDefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not say Copied on, or close, a menu opened after a slow copy was asked', async () => {
     vi.useFakeTimers()
     try {

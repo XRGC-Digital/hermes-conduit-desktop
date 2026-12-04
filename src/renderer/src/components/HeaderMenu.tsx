@@ -64,12 +64,13 @@ export function useHeaderMenu() {
   const report = useCallback((id: number | undefined, key: string, ok: boolean) => {
     if (id !== undefined && openRef.current?.id === id) setReported({ id, key, ok })
   }, [])
+  // Whichever way the menu closes (a window click, Escape, the ⋯ toggle, the report's own close), no report outlives it.
+  useEffect(() => {
+    if (!open) setReported(null)
+  }, [open === null])
   useEffect(() => {
     if (!open) return
-    const close = () => {
-      setOpen(null)
-      setReported(null)
-    }
+    const close = () => setOpen(null)
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
     window.addEventListener('click', close)
     window.addEventListener('keydown', onKey)
