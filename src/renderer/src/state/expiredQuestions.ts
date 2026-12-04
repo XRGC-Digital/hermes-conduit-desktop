@@ -103,11 +103,13 @@ export function takeCancel(payload: unknown): void {
   markExpired(request)
 }
 
-/** The person sent a message in this chat: its kept questions are answered. */
-export function clearExpired(sessionId: string | null | undefined): void {
-  if (!sessionId || !expired.some(e => e.request.sessionId === sessionId)) return
+/** The person sent a message in this chat: its kept questions are answered. Returns the cards that went. */
+export function clearExpired(sessionId: string | null | undefined): ExpiredQuestion[] {
+  const gone = sessionId ? expired.filter(e => e.request.sessionId === sessionId) : []
+  if (!gone.length) return []
   expired = expired.filter(e => e.request.sessionId !== sessionId)
   changed()
+  return gone
 }
 
 /** What a kept card asked: each of a batch's questions, or its one. */

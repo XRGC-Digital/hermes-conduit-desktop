@@ -23,7 +23,7 @@ import { SummaryHost } from '../state/useStepSummaries'
 import { chatDraft } from '../state/composerDrafts'
 import { openElsewhereMessage, owner } from '../state/chatTakeover'
 import { mentionCandidates, withMentionNote, withoutMentionNote } from '../state/botMentions'
-import { clearExpired } from '../state/expiredQuestions'
+import { sendAnswering } from '../state/answeredByMessage'
 import { botChatResetRefused, looksLikeSlashCommand, SEND_REFUSED } from '../state/slash'
 import { cleanTitle } from '../state/text'
 import { notificationsEnabled, placedNotification, requestNotification, turnNotification, TurnReplies, type NotificationSpec } from '../state/notifications'
@@ -664,14 +664,16 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
         if (outcome.kind === 'prefill') setQuote(prefillRequest(withoutMentionNote(outcome.text), botTitle))
         return true
       }
-      const sent = await send(withMentionNote(text, roster.bots, profile ?? 'default'), attachments, undefined, options)
+      // The message answers the questions Hermes stopped waiting for in the chat it began in.
+      const sent = await sendAnswering(
+        { liveId: chat.liveId, ids: [chat.liveId, chat.storedId, request.id], profile, rows: waiting.rows },
+        () => send(withMentionNote(text, roster.bots, profile ?? 'default'), attachments, undefined, options)
+      )
       if (sent === false) return false
-      // The message answers the questions Hermes stopped waiting for here.
-      clearExpired(chat.liveId)
       // A fresh docked chat the call's own send made names itself here (issue 550).
       return sent || true
     },
-    [botChat, docked, command, commands, notice, send, roster.bots, profile, botTitle, chat.liveId]
+    [botChat, docked, command, commands, notice, send, roster.bots, profile, botTitle, chat.liveId, chat.storedId, request.id, waiting.rows]
   )
   sendRef.current = onSend
 

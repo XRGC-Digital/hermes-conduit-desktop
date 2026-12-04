@@ -115,7 +115,8 @@ import { useChat } from './state/useChat'
 import { useChatList } from './state/useChatList'
 import { askedInChat, chatIdsOf, rowCards, unmatchedWaiting, type WaitingRow } from './state/needsYou'
 import { useRequests, useWaiting } from './state/useNeedsYou'
-import { clearExpired, useExpiredQuestions } from './state/expiredQuestions'
+import { sendAnswering } from './state/answeredByMessage'
+import { useExpiredQuestions } from './state/expiredQuestions'
 import {
   askNotification,
   inviteNotification,
@@ -1005,6 +1006,8 @@ function Shell({
     noteCorrection: () => undefined
   }
   const callData = callTarget ? (callTargetSelected ? mainCallData : bridgeCall ?? emptyCallData) : mainCallData
+  /** The plugin's waiting rows as the last render drew them, for a send to settle the ones its message answers. */
+  const waitingNow = useRef<WaitingRow[]>([])
   // The call's sends while its chat is off screen keep what the composer's add: a tagged bot's note, and a bot
   // chat's refusal to reset with attachments. A slash command is refused with a line saying where it works:
   // its new chat, model sheet and prefill are the chat on screen's, never the call's (desktop#804).
@@ -1017,10 +1020,11 @@ function Shell({
       return SEND_REFUSED
     }
     const liveId = callData.liveId
-    const sent = await callData.send(withMentionNote(text, roster.bots, callTarget?.profile ?? 'default'), attachments, options)
     // The message answers the questions Hermes stopped waiting for in the call's chat, as a send on screen does.
-    if (sent !== false) clearExpired(liveId)
-    return sent
+    return sendAnswering(
+      { liveId, ids: [liveId, callData.storedId, callTarget?.id], profile: callTarget?.profile, rows: waitingNow.current },
+      () => callData.send(withMentionNote(text, roster.bots, callTarget?.profile ?? 'default'), attachments, options)
+    )
   }
   // Which view holds the call's chat: a handoff between them isn't a turn ending.
   const callSource = callTarget ? (callTargetSelected ? 'main' : bridgeCall ? 'bridge' : 'empty') : 'none'
@@ -2082,10 +2086,12 @@ function Shell({
         if (outcome.kind === 'prefill') setQuote(prefillRequest(withoutMentionNote(outcome.text), botTitle))
         created = outcome.created
       } else {
-        created = await send(withMentionNote(text, roster.bots, selected.profile ?? 'default'), attachments, undefined, options)
+        // The message answers the questions Hermes stopped waiting for in the chat it began in, even if another is on screen when it lands.
+        created = await sendAnswering(
+          { liveId: chat.liveId, ids: [chat.liveId, chat.storedId, selected.id], profile: selected.profile, rows: waitingNow.current },
+          () => send(withMentionNote(text, roster.bots, selected.profile ?? 'default'), attachments, undefined, options)
+        )
         if (created === false) return false
-        // The message answers the questions Hermes stopped waiting for here.
-        clearExpired(chat.liveId)
       }
       if (created) {
         setCallTarget(current => (current && !current.id && current.draft === startedDraft ? { ...current, id: created } : current))
@@ -2097,7 +2103,7 @@ function Shell({
       // Hand the created id back to a call: it must not claim a chat that opened meanwhile.
       return created || true
     },
-    [send, command, notice, commands, newChat, list, botTitle, roster.bots, selected.profile, selected.botChat, selected.draft, openBotChat, chat.liveId]
+    [send, command, notice, commands, newChat, list, botTitle, roster.bots, selected.profile, selected.botChat, selected.draft, selected.id, openBotChat, chat.liveId, chat.storedId]
   )
   sendRef.current = onSend
   // The bots a chat can tag, in their order: every shown bot but the chat's own.
@@ -2460,6 +2466,7 @@ function Shell({
   const requests = useRequests()
   const profiles = useMemo(() => [...new Set((list.rows ?? []).map(r => r.profile ?? ''))].sort(), [list.rows])
   const waiting = useWaiting(connected, profiles)
+  waitingNow.current = waiting.rows
   const waitingRows = useMemo(() => unmatchedWaiting(waiting.rows, requests), [waiting.rows, requests])
   // The open chat's questions that wait past their turn, drawn over its transcript.
   const askedHere = useMemo(

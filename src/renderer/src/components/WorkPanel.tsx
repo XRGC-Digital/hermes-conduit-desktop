@@ -4,7 +4,6 @@ import { gateway } from '../gateway'
 import {
   WORK,
   actionTitle,
-  answerRequest,
   canDismiss,
   goingAheadText,
   questionButtons,
@@ -33,6 +32,7 @@ import { Markdown } from './Markdown'
 import { Icon } from './icons'
 import { timeLabel } from '../state/chats'
 import { askedInOf, dropExpiredAsking, type AskedIn, type OpenChat } from '../state/expiredQuestions'
+import { postQuestionAnswer } from '../state/answeredByMessage'
 import { useFittedMenu } from '../state/menuFit'
 import type { WaitingRow } from '../state/needsYou'
 import { Orb } from './Orb'
@@ -342,11 +342,10 @@ export function QuestionCard({
   const buttons = questionButtons(question)
 
   const answer = async (given: QuestionAnswer) => {
-    const { action, body } = answerRequest(given)
     setBusy(true)
     setProblem(null)
     try {
-      await gateway.http('POST', workPath(`${WORK}/${encodeURIComponent(question.id)}/${action}`, profile), body)
+      await postQuestionAnswer(question, given, profile)
       if (given.kind === 'dismiss') dropExpiredAsking(question.text, askedIn)
       onChanged()
     } catch (e) {
