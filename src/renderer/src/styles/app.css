@@ -4807,18 +4807,12 @@ html[data-window='quick'] body {
   color: var(--success);
 }
 
-/* Fast and the approval mode (or YOLO on an older Hermes): switches, the whole row a target; a chat's own YOLO note takes a row of its own. */
+/* Fast and the approval mode (or YOLO on an older Hermes): switches, the whole row a target. A card with chips (Fast's three speeds, the approval mode) and a chat's own YOLO note each take a full row, since chips cannot fit half of the 460px panel. */
 .model-switches {
   flex: none;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.model-switch-note {
-  flex-basis: 100%;
-  cursor: default;
-  color: var(--text-2);
 }
 
 .model-switch {
@@ -4835,6 +4829,38 @@ html[data-window='quick'] body {
   font-size: 13.5px;
   cursor: pointer;
   position: relative;
+}
+
+/* After .model-switch: its `flex: 1` shorthand would otherwise reset the basis and keep these on the shared row. */
+.model-switch-wide,
+.model-switch-note {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  padding-block: 8px;
+}
+
+.model-switch-wide > span {
+  flex: 1 1 auto;
+}
+
+.model-switch-wide .segmented {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.model-switch-note {
+  cursor: default;
+  color: var(--text-2);
+}
+
+.model-switch-note > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.model-switch-note .link-button {
+  flex: none;
+  align-self: center;
 }
 
 .model-switch input {
