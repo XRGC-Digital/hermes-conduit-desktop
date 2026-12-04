@@ -259,7 +259,7 @@ import { ROOM_CHATS_CAPABILITY, sameAsk, wrapUpPrompt, type PendingAsk, type Roo
 import { openRoomChatHere } from './state/roomChatOpen'
 import { DockedRoomFrame } from './components/DockedRoom'
 import type { DockedRoomRequest } from '@shared/chatWindows'
-import { parseProjects, type Project, type ProjectChat } from './state/projects'
+import { moveTargetsFor, parseProjects, type Project, type ProjectChat } from './state/projects'
 import { folderStart, newChatProjects, projectFor } from './state/projectFolders'
 import { ProjectForm } from './components/NewProjectForm'
 import { CHAT_MOVED_KEY, useChatFolder } from './components/ChatFolder'
@@ -1908,15 +1908,13 @@ function Shell({
     [filterProfile, filterTreeKey, filterTree]
   )
   // Move to Project: the chat's profile's projects with a folder, as the phone offers them.
-  const moveTargets = useCallback(async (row: ChatRow): Promise<MoveTarget[]> => {
-    const profile = row.profile && row.profile !== 'default' ? row.profile : undefined
-    const response = await gateway.rpc('projects.tree', profile ? { preview_limit: 0, profile } : { preview_limit: 0 })
-    return parseProjects(response).flatMap(p => (!p.isHome && p.path ? [{ id: p.id, title: p.title, path: p.path }] : []))
-  }, [])
+  const moveTargets = useCallback((row: ChatRow): Promise<MoveTarget[]> => moveTargetsFor(gateway.rpc, row.profile), [])
   const moveToProject = useCallback(
     async (row: ChatRow, target: MoveTarget) => {
       try {
-        await moveChat(gateway.rpc, gateway.http, row.id, row.profile, target.path, status.sessionAuthority === true)
+        // The open chat goes through its own setFolder, so its folder chip and cwd follow the move.
+        if (row.id === (chat.storedId ?? selected.id)) await setFolder(target.path)
+        else await moveChat(gateway.rpc, gateway.http, row.id, row.profile, target.path, status.sessionAuthority === true)
         setProjectsChanged(n => n + 1)
       } catch (e) {
         void tell(
@@ -1924,7 +1922,7 @@ function Shell({
         )
       }
     },
-    [status.sessionAuthority]
+    [status.sessionAuthority, chat.storedId, selected.id, setFolder]
   )
   // A new chat's Project chip (desktop#605): until the chat is made, it starts in no project, one of its
   // profile's projects, or one made here (New Project, Browse included). The profile's projects are read
@@ -2154,9 +2152,10 @@ function Shell({
     for (const key of more?.skip ?? []) delete steps[key]
     return chatMenuItems(row, steps)
   }
-  // The open chat's header menu has the chat list row's lines, in its order (desktop issue 1244). Open Beside drops
-  // out by itself (the chat is the one on screen) and Open in New Tab is skipped: its tab or the column already shows it.
-  const headerMenu = openRow && section === 'chats' && !dockedChat ? menuItemsFor(openRow, { skip: ['openInTab'] }) : undefined
+  // The open chat's header menu has the chat list row's lines, in its order (desktop issue 1244). Open Beside and Open in
+  // New Tab are skipped: the chat is the one on screen, and its tab or the column already shows it (`openRow` can have
+  // another id than `selected.id` when a resume took a different stored id, so this isn't left to an id comparison).
+  const headerMenu = openRow && section === 'chats' && !dockedChat ? menuItemsFor(openRow, { skip: ['openBeside', 'openInTab'] }) : undefined
   // A chat in the Projects view (issue 1172): the menu its row has in the chat list, built from that row when the list
   // holds it, else from what the project lists (a Pin or Archive line only where the project's data says which it is).
   const projectChatMenu = (item: ProjectChat, projectId: string) => {

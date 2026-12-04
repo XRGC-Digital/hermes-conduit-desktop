@@ -11,7 +11,7 @@
  * - Star and Mark as unread are marks the main window keeps on this computer and writes whole; a mark written here would be
  *   lost the next time it saves.
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { t } from '@shared/i18n'
 import type { HeaderMenuItem } from '../components/HeaderMenu'
 import { tellChatMoved } from '../components/ChatFolder'
@@ -21,10 +21,10 @@ import { forgetChatCategory, useChatCategories } from './chatCategories'
 import { isDone, useChatDone } from './chatDone'
 import { muteOf, useChatMute } from './chatMute'
 import { exportChat } from './chatExport'
-import { moveChat, mutateSession } from './chatActions'
+import { mutateSession } from './chatActions'
 import { ask, askText, tell } from './dialogs'
 import { loadPins, savePins, withoutChat } from './pinnedReplies'
-import { parseProjects } from './projects'
+import { moveTargetsFor } from './projects'
 import { copyToClipboard } from './sessionRef'
 import type { ChatRow } from './chats'
 
@@ -40,20 +40,30 @@ export interface WindowChatMenuChat {
   lineageRoot?: string
   host: string
   connected: boolean
-  sessionAuthority: boolean
+  /** Moves the chat to a folder and updates what the window draws (`useChat`'s setFolder); throws Hermes' refusal. */
+  setFolder: (cwd: string) => Promise<void>
   /** The chat is one a menu can act on: not docked, not a Bot Chat, not a workstream. */
   on: boolean
   /** Renamed from this menu: the window shows the new name. */
   onRenamed: (name: string) => void
 }
 
-export function useWindowChatMenu({ id, profile, title, lineageRoot, host, connected, sessionAuthority, on, onRenamed }: WindowChatMenuChat): HeaderMenuItem[] | undefined {
+export function useWindowChatMenu({ id, profile, title, lineageRoot, host, connected, setFolder, on, onRenamed }: WindowChatMenuChat): HeaderMenuItem[] | undefined {
   const active = on && !!id && connected
   const categoriesHttp = useMemo(() => shownHostHttp(host), [host])
-  const categories = useChatCategories(host, connected, categoriesHttp)
+  const categories = useChatCategories(host, active, categoriesHttp)
   const profiles = useMemo(() => [profile ?? 'default'], [profile])
-  const chatDone = useChatDone(doneHttp, active, profiles, '', host)
-  const chatMute = useChatMute(muteHttp, active, profiles, '', host, muteFailed)
+  // The marks are read once at open; another window or device may change them after. Each time this window gets focus
+  // (as before a click on its menu) they are read again, within the hooks' own read interval.
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const again = () => setVersion(n => n + 1)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [active])
+  const chatDone = useChatDone(doneHttp, active, profiles, String(version), host)
+  const chatMute = useChatMute(muteHttp, active, profiles, String(version), host, muteFailed)
   if (!active || !id) return undefined
   const row: ChatRow = { id, title, profile, lineageRoot, pinned: false }
   const failed = (e: unknown) => void tell(t('Couldn’t change “{title}”: {reason}', { title, reason: e instanceof Error ? e.message : String(e) }))
@@ -72,12 +82,10 @@ export function useWindowChatMenu({ id, profile, title, lineageRoot, host, conne
       }
     },
     move: {
-      targets: async () => {
-        const response = await gateway.rpc('projects.tree', profile && profile !== 'default' ? { preview_limit: 0, profile } : { preview_limit: 0 })
-        return parseProjects(response).flatMap(p => (!p.isHome && p.path ? [{ id: p.id, title: p.title, path: p.path }] : []))
-      },
+      targets: () => moveTargetsFor(gateway.rpc, profile),
+      // Through the window's own setFolder, so its folder chip and cwd follow the move.
       to: target =>
-        void moveChat(gateway.rpc, gateway.http, id, profile, target.path, sessionAuthority).then(tellChatMoved, e =>
+        void setFolder(target.path).then(tellChatMoved, e =>
           tell(t('Couldn’t move “{title}” to {project}: {reason}', { title, project: target.title, reason: e instanceof Error ? e.message : String(e) }))
         )
     },

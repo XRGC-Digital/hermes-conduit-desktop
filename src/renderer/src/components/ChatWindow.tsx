@@ -681,7 +681,7 @@ function WindowChat({ request, status }: { request: ChatWindowRequest; status: C
     lineageRoot: request.lineageRoot,
     host,
     connected,
-    sessionAuthority: status.sessionAuthority === true,
+    setFolder,
     on: !docked && !botChat && !workItem,
     onRenamed: setRenamed
   })
