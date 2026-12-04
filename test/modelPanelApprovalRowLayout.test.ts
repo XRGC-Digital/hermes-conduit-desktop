@@ -4,8 +4,37 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { cardOf, installConduitMock, panel } from './modelPanelHarness'
 
-// Comments stripped, so a commented-out rule doesn't count.
-const css = readFileSync(join(__dirname, '../src/renderer/src/styles/app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+/** The css with every at-rule block (@media, @container, @supports, @keyframes) cut out, nested braces counted by depth: a regex can't match them, and a rule inside one is conditional, so it isn't an unconditional top-level rule. */
+function withoutAtRules(source: string): string {
+  let out = ''
+  let depth = 0
+  let atDepth = -1 // depth at which the at-rule's block opened, or -1 outside one
+  let statement = 0 // where the current top-level statement starts in `out`
+  for (const ch of source) {
+    if (atDepth >= 0) {
+      if (ch === '{') depth++
+      else if (ch === '}' && --depth === atDepth) atDepth = -1
+      continue
+    }
+    if (ch === '{') {
+      if (depth === 0 && out.slice(statement).trimStart().startsWith('@')) {
+        out = out.slice(0, statement)
+        atDepth = 0
+      }
+      depth++
+      if (atDepth < 0) out += ch
+      continue
+    }
+    out += ch
+    if (ch === '}' || (ch === ';' && depth === 0)) {
+      if (ch === '}') depth--
+      if (depth === 0) statement = out.length
+    }
+  }
+  return out
+}
+// Comments stripped, so a commented-out rule doesn't count; at-rule blocks stripped, so only top-level rules are read.
+const css = withoutAtRules(readFileSync(join(__dirname, '../src/renderer/src/styles/app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''))
 const rules = [...css.matchAll(/([^{}@]+?)\s*\{([^}]*)\}/g)].map((m, order) => ({ selectors: m[1]!.trim().split(',').map(s => s.trim()), body: m[2]!, order }))
 const rule = (selector: string) => rules.filter(r => r.selectors.includes(selector))
 const declared = (selector: string, prop: string) => rule(selector).flatMap(r => [...r.body.matchAll(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, 'g'))].map(m => ({ value: m[1]!.trim(), order: r.order })))
@@ -17,6 +46,14 @@ const cascaded = (classes: string[], prop: string) =>
     .at(-1)?.value
 
 beforeEach(installConduitMock)
+
+describe('the css reader', () => {
+  it('skips at-rule blocks, nested ones included, and still finds the .model-switch rules', () => {
+    expect(withoutAtRules('.a{x:1}@media (a){.b{y:2}@supports (c){.d{z:3}}.e{w:4}}.f{v:5}@keyframes k{from{a:1}}.g{u:6}')).toBe('.a{x:1}.f{v:5}.g{u:6}')
+    expect(rule('.model-switch').length).toBeGreaterThan(0)
+    expect(rules.some(r => r.selectors.includes('.model-switches'))).toBe(true)
+  })
+})
 
 /** Rows a flex-wrap container packs its cards into, from each card's cascaded flex-basis (`flex: 1` means basis 0): a card starts a new row when it no longer fits beside the previous ones. */
 function rowsOf(host: HTMLElement, width: number, gap: number): HTMLElement[][] {

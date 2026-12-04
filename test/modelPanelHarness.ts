@@ -5,11 +5,14 @@
  * what the approval buttons and YOLO switch wrote, and `unmount`.
  */
 import { act, createElement } from 'react'
+import { vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { settle } from './hookHarness'
 
 export function installConduitMock(): void {
   localStorage.clear()
+  // Fresh module state: visibilityFor, picksFor and modelCatalog's `kept` keep caches that clearing localStorage doesn't reach, and panel() imports ModelPicker anew after this.
+  vi.resetModules()
   ;(window as unknown as { conduit: unknown }).conduit = {
     rpcOutcome: async () => ({ ok: true, result: { providers: [] } }),
     httpOutcome: async () => ({ ok: false, error: 'none', code: 404 })
