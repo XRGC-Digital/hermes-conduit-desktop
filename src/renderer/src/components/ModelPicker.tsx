@@ -300,7 +300,7 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
           </div>
           <div className="model-switches">
             {chat.speed === 'ultrafast' ? (
-              <div className="model-switch">
+              <div className="model-switch model-switch-wide">
                 <span>{t('Fast mode')}</span>
                 <div className="segmented" role="radiogroup" aria-label={t('Fast mode')}>
                   {(['normal', 'fast', 'ultrafast'] as const).map(speed => (
@@ -322,7 +322,7 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
             )}
             {profileMode ? (
               // Hermes' approval modes, as Hermes Desktop offers them: one pick for the profile (hermes-conduit#3831).
-              <div className="model-switch" title={approvalModeHelp(profileMode)}>
+              <div className="model-switch model-switch-wide" title={approvalModeHelp(profileMode)}>
                 <span>{t('Approval mode')}</span>
                 <div className="segmented" role="radiogroup" aria-label={t('Approval mode')}>
                   {APPROVAL_MODES.map(mode => (
