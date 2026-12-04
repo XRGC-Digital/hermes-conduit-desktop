@@ -300,10 +300,9 @@ export function ChatList({
   const [copied, setCopied] = useState<{ what: 'id' | 'reference'; ok: boolean } | null>(null)
   useEffect(() => setCopied(null), [menu])
   // The menu a slow copy was asked from: its result counts only while that same menu is open.
+  // Set while rendering, so a result that lands between a new menu's commit and any effect still sees the new menu.
   const openMenuRef = useRef(menu)
-  useEffect(() => {
-    openMenuRef.current = menu
-  }, [menu])
+  openMenuRef.current = menu
   useEffect(() => {
     if (!copied) return
     const timer = window.setTimeout(() => setMenu(null), 900)
