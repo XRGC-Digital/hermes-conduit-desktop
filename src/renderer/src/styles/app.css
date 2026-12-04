@@ -1823,7 +1823,8 @@ a:hover {
   background: var(--warning);
 }
 
-/* The pane beside the sidebar: the page's column starts at the sidebar, as wide as the page reads well. */
+/* The pane beside the sidebar: the page's column starts at the sidebar and grows with the window (the header row
+   and the cards share this width, so they stay aligned), up to where a line of settings stops reading well. */
 .settings-split > .settings {
   padding: 28px 40px 40px;
   container-type: inline-size;
@@ -1831,7 +1832,7 @@ a:hover {
 
 .settings-split > .settings > * {
   width: 100%;
-  max-width: 880px;
+  max-width: 1200px;
 }
 
 /* A narrow window: the sidebar and the pane's labels give up some width. */
