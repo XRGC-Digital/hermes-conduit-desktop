@@ -25,8 +25,8 @@ export interface ExpiredQuestion {
  * Which chat a dismissed or answered question was asked in: its live session, or (`notLive`, a question of
  * another chat, in the Work panel beside the one on screen) its saved id, which must map to a live session this
  * window has seen; or just its saved id (no live session known yet). Left out, no kept card is touched.
+ * `stored` is the saved id of the chat that asked, when the caller knows it.
  */
-/** `stored` is the saved id of the chat that asked, when the caller knows it. */
 export type AskedIn = { live: string; stored?: string } | { notLive: string; stored?: string } | { stored: string }
 
 /** The chat on screen beside the Work panel: its saved id, its live session, and whether it's the bot's Bot Chat. */
