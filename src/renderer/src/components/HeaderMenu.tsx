@@ -65,9 +65,10 @@ export function useHeaderMenu() {
     if (id !== undefined && openRef.current?.id === id) setReported({ id, key, ok })
   }, [])
   // Whichever way the menu closes (a window click, Escape, the ⋯ toggle, the report's own close), no report outlives it.
+  const isOpen = open !== null
   useEffect(() => {
-    if (!open) setReported(null)
-  }, [open === null])
+    if (!isOpen) setReported(null)
+  }, [isOpen])
   useEffect(() => {
     if (!open) return
     const close = () => setOpen(null)
