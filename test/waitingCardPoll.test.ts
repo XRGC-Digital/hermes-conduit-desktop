@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act } from 'react'
+import { act, useMemo } from 'react'
 import { renderHook, settle } from './hookHarness'
 
 const http = vi.fn()
 vi.mock('../src/renderer/src/gateway', () => ({ gateway: { http: (...args: unknown[]) => http(...args) } }))
 
 import { WAITING_CHANGED } from '../src/renderer/src/state/lockAnswer'
-import { WAITING_CARD_POLL_MS, WAITING_POLL_MS, waitingFromResponse, waitingPollDelay } from '../src/renderer/src/state/needsYou'
+import { WAITING_CARD_POLL_MS, WAITING_POLL_MS, noteRowSettled, rowCards, waitingFromResponse, waitingPollDelay } from '../src/renderer/src/state/needsYou'
 import { useWaiting } from '../src/renderer/src/state/useNeedsYou'
 
 const decision = { kind: 'clarify', request_id: 'conduit-push-p', question: 'Ship it?', questions: [{ qid: 'q0', question: 'Ship it?', choices: ['Yes', 'No'] }] }
@@ -186,6 +186,50 @@ describe('every trigger shares one paced reader (issue 1011)', () => {
     await advance(WAITING_CARD_POLL_MS)
     expect(http).toHaveBeenCalledTimes(2)
     expect(hook.result().rows).toBe(first)
+    hook.unmount()
+  })
+
+  it('drops a settled card when the next read returns the same row', async () => {
+    const settledCard = { card_answers: true, waiting: [{ ...withCard.waiting[0], decision: { ...decision, request_id: 'conduit-push-settled' } }] }
+    http.mockResolvedValue(settledCard)
+    // The memoized caller: cards are recomputed only when the published rows change.
+    const hook = renderHook(() => {
+      const waiting = useWaiting(true, ['furina'])
+      return useMemo(() => rowCards(waiting.rows, [], 'furina', ['live-1']), [waiting.rows])
+    }, undefined)
+    await settle()
+    expect(hook.result()).toHaveLength(1)
+    noteRowSettled('conduit-push-settled')
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(hook.result()).toEqual([])
+    // Ordinary unchanged polls afterwards stay quiet.
+    const after = hook.result()
+    await advance(WAITING_POLL_MS)
+    expect(hook.result()).toBe(after)
+    hook.unmount()
+  })
+
+  it("shows an older full read's profile when a newer partial poll finished first", async () => {
+    const other = { card_answers: true, waiting: [{ ...withCard.waiting[0], id: 'w2', decision: undefined }] }
+    let finishB!: (body: unknown) => void
+    let holdB = false
+    http.mockImplementation((_method: string, url: string) => {
+      if (named(url) === 'a') return Promise.resolve(withCard)
+      return holdB ? new Promise(resolve => (finishB = resolve)) : Promise.resolve(without)
+    })
+    const hook = renderHook(() => useWaiting(true, ['a', 'b']), undefined)
+    await settle()
+    holdB = true
+    // A full read: A answers at once, B is slow.
+    await act(async () => void window.dispatchEvent(new Event(WAITING_CHANGED)))
+    await settle()
+    // A's card pace is due, B's is not: the partial poll reads A only, and publishes first.
+    await advance(WAITING_CARD_POLL_MS)
+    finishB(other)
+    await settle()
+    expect(hook.result().rows.some(r => r.id === 'w2')).toBe(true)
     hook.unmount()
   })
 

@@ -127,7 +127,12 @@ const settledRows = new Set<string>()
 /** The questions remembered as answered here; their rows leave the list within a read. */
 const MOST_SETTLED = 100
 
+/** Counts settlements, so a list that read the same rows is still published once after one (its cards are drawn from `settledRows`). */
+let settledRevision = 0
+export const settlementRevision = (): number => settledRevision
+
 export function noteRowSettled(requestId: string): void {
+  settledRevision++
   settledRows.add(requestId)
   if (settledRows.size > MOST_SETTLED) settledRows.delete(settledRows.values().next().value!)
 }

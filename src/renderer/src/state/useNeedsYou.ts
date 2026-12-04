@@ -3,7 +3,7 @@ import { gateway } from '../gateway'
 import { isNeedsYouRequest, type PendingRequest } from '../../../shared/ipc'
 import { noteRequests, takeCancel } from './expiredQuestions'
 import { WAITING_CHANGED } from './lockAnswer'
-import { WAITING_POLL_MS, waitingFromResponse, waitingPath, waitingPollDelay, type WaitingRow } from './needsYou'
+import { WAITING_POLL_MS, settlementRevision, waitingFromResponse, waitingPath, waitingPollDelay, type WaitingRow } from './needsYou'
 
 /** The approvals and questions waiting on this window, as the main process holds them; `all` adds the screen install's sudo asks. */
 export function useRequests(all = false): PendingRequest[] {
@@ -44,6 +44,8 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
   const dueAt = useRef(new Map<string, number>())
   const landed = useRef(new Map<string, number>())
   const started = useRef(0)
+  /** The settlement revision the published rows were drawn at. */
+  const publishedRevision = useRef(0)
   /** The running effect's reader, so `refresh` re-times the poll as every other trigger does. */
   const paced = useRef<(() => Promise<void>) | null>(null)
   const profileKey = profiles.join('\n')
@@ -83,18 +85,23 @@ export function useWaiting(connected: boolean, profiles: readonly string[]) {
           dueAt.current.set(name, Date.now() + waitingPollDelay(byProfile.current.get(name) ?? [], failedReads.current.get(name) ?? 0))
         })
       )
-      // A newer read has started: it prunes with its own, newer profile list, and publishes.
-      if (seq !== started.current) return
-      for (const name of [...byProfile.current.keys()]) {
-        if (names.includes(name)) continue
-        byProfile.current.delete(name)
-        failedReads.current.delete(name)
-        dueAt.current.delete(name)
-        landed.current.delete(name)
+      // Only the newest read prunes, with its own profile list (an older read would drop a profile added since). Every read
+      // publishes what the cache holds now, so an older full read's accepted profiles show without waiting for another poll.
+      if (seq === started.current) {
+        for (const name of [...byProfile.current.keys()]) {
+          if (names.includes(name)) continue
+          byProfile.current.delete(name)
+          failedReads.current.delete(name)
+          dueAt.current.delete(name)
+          landed.current.delete(name)
+        }
       }
       const merged = [...byProfile.current.values()].flat().sort((a, b) => b.at - a.at)
-      // Same rows as before: keep the old array, so nothing downstream re-runs.
-      setRows(prev => (JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged))
+      // Same rows as before and nothing settled since: keep the old array, so nothing downstream re-runs.
+      const revision = settlementRevision()
+      const unchanged = revision === publishedRevision.current
+      publishedRevision.current = revision
+      setRows(prev => (unchanged && JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged))
     },
     [profileKey]
   )
