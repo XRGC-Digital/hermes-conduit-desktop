@@ -78,7 +78,7 @@ export interface SharedBrowserApp {
   chatBrowser(contentsId: number): string | null
   /**
    * A link the user opened from the chat `contentsId` shows, in that chat's
-   * browser, which comes up beside it. False when that page shows no chat or
+   * browser, which comes up beside it, or in its own window when popped out. False when that page shows no chat or
    * the address is one no tab loads: the link goes to the computer's browser.
    */
   openLink(contentsId: number, url: string): boolean
@@ -923,7 +923,7 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
       }
       const opened = browser.openForBot(found.key, payload.url, typeof payload.label === 'string' ? payload.label.slice(0, 120) : undefined)
       stepped()
-      // The panel shows in the window whose chat asked, so the page the bot opened is in front of the user.
+      // The page the bot opened is put in front of the user: the Browser's own window when it's popped out (raised without taking focus; on macOS a minimized one stays down), else the panel in the window whose chat asked.
       if (opened) reveal(found.contentsId, found.key)
     },
     chatBrowser: contentsId => chats.get(contentsId)?.key ?? null,
