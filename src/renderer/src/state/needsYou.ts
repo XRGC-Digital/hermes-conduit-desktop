@@ -134,6 +134,29 @@ export const settlementRevision = (): number => settledRevision
 /** Whether a relayed question was answered here: its row is a finished wait, whatever the host still lists. */
 export const rowSettled = (row: WaitingRow): boolean => !!row.decision && settledRows.has(row.decision.requestId)
 
+/**
+ * Chats whose open found no such chat (Hermes' `session not found`: a Kanban worker or other chat whose runtime
+ * ended), by id, with when. An approval row for such a chat can never be answered, so it leaves the list, though the
+ * plugin keeps it until Hermes' approval timeout; a wait that began after it is a new one and lists.
+ */
+const goneChats = new Map<string, number>()
+
+export function noteChatGone(ids: readonly (string | null | undefined)[], at = Date.now()): void {
+  for (const id of ids) {
+    if (!id) continue
+    goneChats.delete(id)
+    goneChats.set(id, at)
+    if (goneChats.size > MOST_SETTLED) goneChats.delete(goneChats.keys().next().value!)
+  }
+}
+
+/** An approval in a chat found gone, begun by then (the host's clock may run ahead by the answer slack). */
+export const rowGone = (row: WaitingRow): boolean =>
+  row.kind === 'approval' && row.sessionIds.some(id => {
+    const at = goneChats.get(id)
+    return at !== undefined && row.at <= at + ANSWER_CLOCK_SLACK_MS
+  })
+
 export function noteRowSettled(requestId: string): void {
   settledRevision++
   settledRows.add(requestId)
@@ -420,4 +443,5 @@ export function chatIdsOf(sessionId: string, storedId: string | null | undefined
 export function resetNeedsYou(): void {
   answeredHere.clear()
   settledRows.clear()
+  goneChats.clear()
 }
