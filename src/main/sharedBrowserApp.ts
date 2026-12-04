@@ -397,6 +397,18 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
     showWindow({ host: bot.host, profile: bot.profile, ...(typeof bot.botName === 'string' && bot.botName ? { botName: bot.botName } : {}) })
   })
   /**
+   * A bot opened or used the browser `key` for the chat the page `contentsId` shows. A browser popped out into
+   * its own window comes to the front there, without taking focus from what the user is doing, and the side
+   * panel stays as it was; with no window of its own, that chat's page is told to bring its panel up.
+   */
+  const reveal = (contentsId: number, key: string): void => {
+    const own = windows.get(key)
+    if (!own || own.isDestroyed()) return sendTo(contentsId, IPC.browserReveal, key)
+    if (own.isMinimized()) own.restore()
+    own.showInactive()
+    own.moveTop()
+  }
+  /**
    * Puts a browser in front of the user after they opened something in it
    * from the page `from`: its own window when it has one, the panel beside
    * the chat `from` shows when that chat is with this bot (a docked chat's
@@ -435,7 +447,7 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
     if (sessionId && key && host) {
       let opened = false
       for (const page of later.take(host, sessionId)) opened = browser.openForBot(key, page.url, page.label) !== null || opened
-      if (opened) sendTo(id, IPC.browserReveal, key)
+      if (opened) reveal(id, key)
     }
     // Mark shows in a browser's bar once a chat beside it can send the marks on.
     if (key && typeof chat?.marks === 'boolean') browser.setCanMark(key, chat.marks)
@@ -505,7 +517,7 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
       const page = browser.pinned(found.key)
       if (!page) return said({ success: false, error: VAULT_NO_PAGE })
       // The page the sign-in goes into is in front of the user, as with everything else the bot does in it.
-      if (!browser.hands(found.key)) sendTo(found.contentsId, IPC.browserReveal, found.key)
+      if (!browser.hands(found.key)) reveal(found.contentsId, found.key)
       return said({ success: true, target: pins.open(scope, found.key, page, BOT_PIN_MS) })
     }
     if (asked.operation === 'close') {
@@ -706,7 +718,7 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
   const handsFor = async (found: { key: string; contentsId: number }) => {
     let hands = browser.hands(found.key)
     if (hands) return hands
-    sendTo(found.contentsId, IPC.browserReveal, found.key)
+    reveal(found.contentsId, found.key)
     for (let waited = 0; waited < REVEAL_WAIT_MS && !hands; waited += 100) {
       await sleep(100)
       hands = browser.hands(found.key)
@@ -826,7 +838,7 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
       const opened = browser.openForBot(key, asked.url)
       if (!opened) return { success: false, error: 'That page couldn’t be opened.' }
       line.stepped(key, { host: bot.host, sessionId: '' })
-      sendTo(contentsId, IPC.browserReveal, key)
+      reveal(contentsId, key)
       return { success: true, did: 'opened the page', address: opened.url.slice(0, 300), note: 'It is loading in the browser beside the chat, in front of the user.' }
     }
     if (asked.kind === 'read') {
@@ -895,7 +907,7 @@ export function installSharedBrowser(deps: SharedBrowserAppDeps = {}): SharedBro
       const opened = browser.openForBot(found.key, payload.url, typeof payload.label === 'string' ? payload.label.slice(0, 120) : undefined)
       stepped()
       // The panel shows in the window whose chat asked, so the page the bot opened is in front of the user.
-      if (opened) sendTo(found.contentsId, IPC.browserReveal, found.key)
+      if (opened) reveal(found.contentsId, found.key)
     },
     chatBrowser: contentsId => chats.get(contentsId)?.key ?? null,
     openLink(contentsId, url) {
