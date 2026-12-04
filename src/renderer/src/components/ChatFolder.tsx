@@ -25,7 +25,7 @@ export interface FolderChip {
  */
 /** Written on each move: the other windows (the main one's Projects filter) hear `storage` and read their trees again. */
 export const CHAT_MOVED_KEY = 'conduit.chat-folder-moved'
-function tellChatMoved(): void {
+export function tellChatMoved(): void {
   try {
     localStorage.setItem(CHAT_MOVED_KEY, String(Date.now()))
   } catch {

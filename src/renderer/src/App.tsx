@@ -224,8 +224,8 @@ import {
   type OtherChatRow,
   KEPT_BOTS_CHANGED
 } from './state/keptHosts'
-import { categoryFiler, categoryPatch, cleanName, refilingRooms, useCategoryOrder, useRoomCategories } from './state/botCategories'
-import { chatCategoryNames, chatCategoryOf, forgetChatCategory, useChatCategories } from './state/chatCategories'
+import { categoryFiler, categoryPatch, refilingRooms, useCategoryOrder, useRoomCategories } from './state/botCategories'
+import { forgetChatCategory, useChatCategories } from './state/chatCategories'
 import { StepSummarySettings } from './components/StepSummarySettings'
 import { ReplySpeedSetting } from './components/ReplySpeedSetting'
 import { CronReportSetting } from './components/CronReportSetting'
@@ -236,7 +236,8 @@ import { canDelete, duplicateBot, writeMeta } from './state/botActions'
 import { AskedQuestionBar, WorkPanel } from './components/WorkPanel'
 import { PanelTabs, workCount, type PanelTab } from './components/PanelTabs'
 import { ChatHeader } from './components/ChatHeader'
-import { chatMenuItems, projectChatRow, type ChatMenuSteps } from './state/chatMenu'
+import { categoryStep, chatMenuItems, projectChatRow, type ChatMenuSteps } from './state/chatMenu'
+import { copyToClipboard } from './state/sessionRef'
 import { exportChat } from './state/chatExport'
 import { useChatCall } from './components/ChatCall'
 import { CallChatBridge, type CallChatData, type CallChatTarget } from './components/CallChatBridge'
@@ -2111,8 +2112,11 @@ function Shell({
       : cleanTitle(chat.title || selected.title || '') || (selected.id ? '' : t('New chat'))
 
   // The open chat's own menu (issue 448): its row's steps, where the Chats list has its row.
-  const menuItemsFor = (row: ChatRow, more?: { steps?: ChatMenuSteps; skip?: Array<keyof ChatMenuSteps>; excludingProject?: string }) => {
+  const menuItemsFor = (row: ChatRow, more?: { skip?: Array<keyof ChatMenuSteps>; excludingProject?: string }) => {
     const steps: ChatMenuSteps = {
+      openBeside: besideFits && row.id !== selected.id && row.id !== beside?.id && sameProfileAs(row.profile, selected.profile) ? () => openBeside(row) : undefined,
+      openInTab: chatWindowIds.includes(row.id) ? undefined : () => openRowInTab(row),
+      openInWindow: { shown: chatWindowIds.includes(row.id), open: () => void popOut({ id: row.id, profile: row.profile, title: row.title }) },
       // An unpinned or archived chat leaves the saved pinned order, as from its row's menu (desktop#503).
       archive: connected
         ? () =>
@@ -2138,40 +2142,26 @@ function Shell({
         targets: async () => (await moveTargets(row)).filter(target => target.id !== more?.excludingProject),
         to: target => void moveToProject(row, target)
       },
+      category: categoryStep(chatCategories, row, () => askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 })),
+      read: { unread: isRowUnread(marks, row), toggle: () => toggleRead(row) },
+      copy: copyToClipboard,
       exportChat: connected ? () => void exportChat(row.id, row.profile, row.title, tell) : undefined,
       remove: async () => {
         if (await ask(`${t('Delete conversation?')}\n\n${t('This permanently deletes the conversation and cannot be undone.')}`, { confirm: t('Delete'), destructive: true }))
           void chatAction(row, null)
-      },
-      ...more?.steps
+      }
     }
     for (const key of more?.skip ?? []) delete steps[key]
     return chatMenuItems(row, steps)
   }
-  const headerMenu = openRow && section === 'chats' && !dockedChat ? menuItemsFor(openRow) : undefined
+  // The open chat's header menu has the chat list row's lines, in its order (desktop issue 1244). Open Beside drops
+  // out by itself (the chat is the one on screen) and Open in New Tab is skipped: its tab or the column already shows it.
+  const headerMenu = openRow && section === 'chats' && !dockedChat ? menuItemsFor(openRow, { skip: ['openInTab'] }) : undefined
   // A chat in the Projects view (issue 1172): the menu its row has in the chat list, built from that row when the list
   // holds it, else from what the project lists (a Pin or Archive line only where the project's data says which it is).
   const projectChatMenu = (item: ProjectChat, projectId: string) => {
     const { row, skip } = projectChatRow(item, listedRows, chatProfile, list.rows)
-    return menuItemsFor(row, {
-      excludingProject: projectId,
-      skip,
-      steps: {
-        openBeside: besideFits && row.id !== selected.id && row.id !== beside?.id && sameProfileAs(row.profile, selected.profile) ? () => openBeside(row) : undefined,
-        openInTab: chatWindowIds.includes(row.id) ? undefined : () => openRowInTab(row),
-        openInWindow: { shown: chatWindowIds.includes(row.id), open: () => void popOut({ id: row.id, profile: row.profile, title: row.title }) },
-        category: {
-          names: chatCategoryNames(chatCategories.categories),
-          current: chatCategoryOf(chatCategories.categories, row),
-          file: name => chatCategories.file(row, name),
-          create: async () => {
-            const name = cleanName(await askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 }))
-            if (name) chatCategories.file(row, name)
-          }
-        },
-        read: { unread: isRowUnread(marks, row), toggle: () => toggleRead(row) }
-      }
-    })
+    return menuItemsFor(row, { excludingProject: projectId, skip })
   }
 
   /**
