@@ -14834,8 +14834,8 @@ button.ghost:disabled {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  /* All is level with the Chats heading beside it, which is level with the title pill. */
-  padding: 0 0 12px;
+  /* All keeps a 5px gap under the island's top edge and sits level with the Chats heading beside it. */
+  padding: 5px 0 12px;
   overflow-y: auto;
   scrollbar-width: none;
 }
