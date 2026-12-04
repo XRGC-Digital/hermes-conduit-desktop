@@ -24,10 +24,10 @@ export interface ExpiredQuestion {
 /**
  * Which chat a dismissed or answered question was asked in: its live session, or (`notLive`, a question of
  * another chat, in the Work panel beside the one on screen) its saved id, which must map to a live session this
- * window has seen. Left out, the wording alone decides.
+ * window has seen; or just its saved id (no live session known yet). Left out, no kept card is touched.
  */
 /** `stored` is the saved id of the chat that asked, when the caller knows it. */
-export type AskedIn = { live: string; stored?: string } | { notLive: string; stored?: string }
+export type AskedIn = { live: string; stored?: string } | { notLive: string; stored?: string } | { stored: string }
 
 /** The chat on screen beside the Work panel: its saved id, its live session, and whether it's the bot's Bot Chat. */
 export interface OpenChat {
@@ -124,7 +124,7 @@ function asked(request: PendingRequest): string[] {
  * The person dismissed a kept question in the Work panel or the asked-question bar (hermes-conduit issue 3105):
  * its card in the chat goes too, so it doesn't still offer to answer a question the bot was told was dismissed.
  * The Work panel's question carries its wording, not the request's id, so the wording matches it, within the
- * chat that asked when the caller knows it: the same words kept in another chat stay, and a batch's other
+ * chat that asked (with none known, nothing is dropped): the same words kept in another chat stay, and a batch's other
  * questions stay on their card. A card still waiting here is remembered, so the `request.cancel` that
  * follows doesn't keep what was just dismissed.
  */
@@ -132,7 +132,8 @@ export function dropExpiredAsking(text: string, askedIn?: AskedIn): void {
   const wanted = text.trim()
   if (!wanted) return
   const inChat = (request: PendingRequest) => {
-    if (!askedIn) return true
+    // Nothing says which chat asked: no kept card is touched, never "every chat's".
+    if (!askedIn) return false
     const mapped = askedIn.stored ? sessions.get(askedIn.stored) : undefined
     if ('live' in askedIn) return request.sessionId === (mapped ?? askedIn.live)
     // Without the asking chat's live session nothing says which kept card is its: none is touched, never "any other chat".
