@@ -37,8 +37,16 @@ describe('questions Hermes stopped waiting for (issue 2850)', () => {
   it('lets one go once the person dismisses it in the Work panel', () => {
     markExpired(ask('a'))
     markExpired({ ...ask('b', 's2'), params: { questions: [{ id: 'q1', question: 'Keep going?' }] } })
-    dropExpiredAsking('  Run the fix? ')
+    dropExpiredAsking('  Run the fix? ', { live: 's1' })
     expect(expiredFor('s1')).toEqual([])
+    expect(expiredFor('s2')).toHaveLength(1)
+  })
+
+  it('touches no kept card when nothing says which chat asked', () => {
+    markExpired(ask('a'))
+    markExpired(ask('b', 's2'))
+    dropExpiredAsking('Run the fix?')
+    expect(expiredFor('s1')).toHaveLength(1)
     expect(expiredFor('s2')).toHaveLength(1)
   })
 

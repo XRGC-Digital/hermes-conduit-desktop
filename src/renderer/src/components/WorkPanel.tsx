@@ -348,7 +348,8 @@ export function QuestionCard({
     setProblem(null)
     try {
       await gateway.http('POST', workPath(`${WORK}/${encodeURIComponent(question.id)}/${action}`, profile), body)
-      answeredAsking(question.text, [question.chat], askedIn)
+      // No live session known (a resume still pending or failed): the card's own saved id still names the asking chat.
+      answeredAsking(question.text, [question.chat], askedIn ?? (question.chat ? { stored: question.chat } : undefined))
       onChanged()
     } catch (e) {
       setProblem(workRefusal(e))
