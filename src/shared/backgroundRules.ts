@@ -89,7 +89,8 @@ export function fitWithin(width: number, height: number, longSide = WALLPAPER_LO
 }
 
 /** What the stored copy is called in the page: the version changes with each pick, so a new picture isn't served from the old one's cache. */
-export const wallpaperUrl = (version: number) => `${FILE_SCHEME}://${BACKGROUND_HOST}/${WALLPAPER_FILE}?v=${Math.max(0, Math.floor(version))}`
+export const wallpaperUrl = (version: number) =>
+  (globalThis as { __demoWallpapers?: Record<number, string> }).__demoWallpapers?.[version] ?? `${FILE_SCHEME}://${BACKGROUND_HOST}/${WALLPAPER_FILE}?v=${Math.max(0, Math.floor(version))}`
 
 /** Whether a conduit-file request is for the stored copy. */
 export const isWallpaperRequest = (url: URL) => url.hostname === BACKGROUND_HOST && url.pathname === `/${WALLPAPER_FILE}`

@@ -1,4 +1,5 @@
 import { ROOM_RULES_CAPABILITY } from './state/roomChoices'
+import { paintForBot } from './state/background'
 import { approvalMark } from './state/approvalMode'
 import { profileFollowingOpenChat } from './state/openChatProfile'
 import { ROOM_LEAVE_CAPABILITY } from './state/roomCopies'
@@ -2500,6 +2501,7 @@ function Shell({
   // the open chat's, matched case-insensitively, else the main profile when it's gone or hidden.
   const settingsBot = settingsProfileTile(profileTiles ?? [], selected.profile ?? 'default')?.bot ?? null
   const settingsProfile = settingsBot?.name ?? selected.profile ?? 'default'
+  useEffect(() => paintForBot(settingsProfile), [settingsProfile])
   const otherWaits = useCallback((tile: MixedTile) => otherWork.get(keptWorkKey(tile.host, tile.bot.name))?.needsYou ?? 0, [otherWork])
   // A room started by dragging across dashboards brings the other's bots over your own Link to it.
   const farFor = useCallback(
@@ -4752,7 +4754,7 @@ function Settings({
   if (view === 'appearance')
     return (
       frame(<>
-        <AppearancePage host={status.url ?? ''} onBack={() => setPage('main')} onOpensOn={onOpensOn} opensHere={opensHere} personPicture={personPicture}>
+        <AppearancePage host={status.url ?? ''} bot={profileTiles.find(tile => tile.own && tile.bot.name === profile)?.bot ?? { name: profile, title: profile }} bots={profileTiles.filter(tile => tile.own).map(tile => tile.bot)} onShowBot={name => { const tile = profileTiles.find(each => each.own && each.bot.name === name); if (tile) onPickProfile(tile) }} onBack={() => setPage('main')} onOpensOn={onOpensOn} opensHere={opensHere} personPicture={personPicture}>
           <section className="pset-section">
             <h2 data-setting="appearance.language">{t('Language')}</h2>
             <Select

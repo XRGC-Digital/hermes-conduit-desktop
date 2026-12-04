@@ -14,6 +14,9 @@ import {
   canvasValue,
   dropMissingPicture,
   readBackground,
+  readBotBackground,
+  readBotBackgrounds,
+  saveBotBackground,
   saferPick,
   saveBackground,
   setGradient,
@@ -139,8 +142,28 @@ const MARK: Record<Level, string> = { ok: '✓', amber: '!', red: '✕' }
  * a gradient, with a live readability check of the text on it
  * (state/backgroundContrast.ts).
  */
-export function BackgroundSetting({ dark }: { dark: boolean }) {
-  const [background, setBackground] = useState<Background>(readBackground)
+export function BackgroundSetting({
+  dark,
+  bot,
+  bots,
+  onShowBot
+}: {
+  dark: boolean
+  /** The bot Settings' profile picker has chosen. */
+  bot: { name: string; title: string }
+  /** Every bot, in the picker's order. */
+  bots: readonly { name: string; title: string }[]
+  /** Switch the profile picker to this bot. */
+  onShowBot: (name: string) => void
+}) {
+  const [everywhere, setEverywhere] = useState<Background>(readBackground)
+  const [own, setOwn] = useState<Background | null>(() => readBotBackground(bot.name))
+  const [scope, setScope] = useState<'bot' | 'everywhere'>('everywhere')
+  // The bot picked in the profile picker above has its own pick, or none.
+  useEffect(() => setOwn(readBotBackground(bot.name)), [bot.name])
+  const editingOwn = scope === 'bot' && own !== null
+  const background = editingOwn ? own : everywhere
+  const setBackground = (next: Background) => (editingOwn ? setOwn(next) : setEverywhere(next))
   const [editing, setEditing] = useState<Mode>(dark ? 'dark' : 'light')
   const [refused, setRefused] = useState<'type' | 'size' | 'decode' | 'write' | null>(null)
   const [removeFailed, setRemoveFailed] = useState(false)
@@ -152,7 +175,7 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
   useEffect(() => {
     let open = true
     void dropMissingPicture().then(dropped => {
-      if (dropped && open) setBackground(readBackground())
+      if (dropped && open) setEverywhere(readBackground())
     })
     return () => {
       open = false
@@ -161,7 +184,7 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
 
   useEffect(() => {
     const follow = (e: StorageEvent) => {
-      if (e.key === null || e.key === BACKGROUND_KEY) setBackground(readBackground())
+      if (e.key === null || e.key === BACKGROUND_KEY) setEverywhere(readBackground())
     }
     window.addEventListener('storage', follow)
     return () => window.removeEventListener('storage', follow)
@@ -169,7 +192,16 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
 
   const update = (next: Background) => {
     setBackground(next)
-    saveBackground(next)
+    if (editingOwn) saveBotBackground(bot.name, next)
+    else saveBackground(next)
+  }
+  const giveOwn = () => {
+    setOwn(everywhere)
+    saveBotBackground(bot.name, everywhere)
+  }
+  const useEverywhere = () => {
+    setOwn(null)
+    saveBotBackground(bot.name, null)
   }
 
   const { kind } = background
@@ -398,6 +430,49 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
     )
   }
 
+  const stored = readBotBackgrounds()
+  const others = bots.filter(each => stored[each.name.toLowerCase()])
+  const scopeRow = (
+    <div className="bg-scope">
+      <span className="bg-row-label">{t('Applies to')}</span>
+      <div className="segmented" role="group" aria-label={t('Applies to')}>
+        <button aria-pressed={scope === 'bot'} onClick={() => setScope('bot')}>
+          {bot.title}
+        </button>
+        <button aria-pressed={scope === 'everywhere'} onClick={() => setScope('everywhere')}>
+          {t('Everywhere')}
+        </button>
+      </div>
+    </div>
+  )
+
+  // This bot, with no background of its own: it shows the Everywhere one.
+  if (scope === 'bot' && !own) {
+    return (
+      <section className="pset-section bg-setting">
+        <div className="bg-head">
+          <div>
+            <h2 data-setting="appearance.background">{t('Window background')}</h2>
+            <p className="meta">{t('This computer only')}</p>
+          </div>
+        </div>
+        {scopeRow}
+        <div className="bg-body bg-inherit">
+          <div className="bg-controls">
+            <p className="bg-inherit-note">{t('{bot} uses the Everywhere background.', { bot: bot.title })}</p>
+            <p className="meta">{t('Pick a different one for {bot} and only its chats and window change. Everyone else stays as they are.', { bot: bot.title })}</p>
+            <div className="bg-read-actions">
+              <button className="ask-btn primary" onClick={giveOwn}>
+                {t('Give {bot} Its Own Background', { bot: bot.title })}
+              </button>
+            </div>
+          </div>
+          <Preview background={everywhere} mode={everywhere.kind === 'solid' || everywhere.kind === 'gradient' ? editing : windowMode} />
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="pset-section bg-setting">
       <div className="bg-head">
@@ -413,6 +488,33 @@ export function BackgroundSetting({ dark }: { dark: boolean }) {
           ))}
         </div>
       </div>
+      {scopeRow}
+      {editingOwn ? (
+        <div className="bg-scope-note">
+          <span className="meta">{t('{bot}’s own background. Everywhere stays as it is.', { bot: bot.title })}</span>
+          <button className="ask-btn" onClick={useEverywhere}>
+            {t('Use Everywhere Instead')}
+          </button>
+        </div>
+      ) : others.length > 0 ? (
+        <p className="meta bg-scope-note">
+          {others.map((each, i) => (
+            <span key={each.name}>
+              {i > 0 ? (i === others.length - 1 ? t(' and ') : ', ') : ''}
+              <button
+                className="bg-text-button bg-bot-link"
+                onClick={() => {
+                  setScope('bot')
+                  onShowBot(each.name)
+                }}
+              >
+                {each.title}
+              </button>
+            </span>
+          ))}{' '}
+          {others.length === 1 ? t('uses its own background.') : t('use their own background.')}
+        </p>
+      ) : null}
       <div className="bg-body">
         {controls}
         <Preview background={background} mode={kind === 'solid' || kind === 'gradient' ? editing : windowMode} />

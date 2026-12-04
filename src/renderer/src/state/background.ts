@@ -29,6 +29,8 @@ import {
 } from './backgroundContrast'
 
 export const BACKGROUND_KEY = 'conduit.background'
+/** Prototype: a bot's own background, by profile name. A bot with no entry uses the Everywhere one above. */
+export const BOT_BACKGROUNDS_KEY = 'conduit.background.bots'
 const STYLE_ID = 'conduit-background'
 
 export type BackgroundKind = 'glow' | 'picture' | 'solid' | 'gradient'
@@ -152,6 +154,45 @@ export function readBackground(): Background {
     return DEFAULT_BACKGROUND
   }
 }
+
+export function readBotBackgrounds(): Record<string, Background> {
+  try {
+    const text = localStorage.getItem(BOT_BACKGROUNDS_KEY)
+    const raw = record(text ? JSON.parse(text) : null)
+    return Object.fromEntries(Object.entries(raw).map(([name, value]) => [name, normalizeBackground(value)]))
+  } catch {
+    return {}
+  }
+}
+
+function writeBotBackgrounds(all: Record<string, Background>): void {
+  try {
+    if (Object.keys(all).length === 0) localStorage.removeItem(BOT_BACKGROUNDS_KEY)
+    else localStorage.setItem(BOT_BACKGROUNDS_KEY, JSON.stringify(all))
+  } catch {
+    // Everywhere next time.
+  }
+}
+
+/** The bot's own background, or null when it uses the Everywhere one. */
+export const readBotBackground = (bot: string): Background | null => readBotBackgrounds()[bot.toLowerCase()] ?? null
+
+export function saveBotBackground(bot: string, background: Background | null): void {
+  const all = readBotBackgrounds()
+  if (background) all[bot.toLowerCase()] = background
+  else delete all[bot.toLowerCase()]
+  writeBotBackgrounds(all)
+  applyStoredBackground()
+}
+
+/** The bot whose chat is open: the window is painted with its own background when it has one. */
+let paintingBot: string | null = null
+export function paintForBot(bot: string | null): void {
+  if (bot === paintingBot) return
+  paintingBot = bot
+  applyStoredBackground()
+}
+const effectiveBackground = (): Background => (paintingBot && readBotBackground(paintingBot)) || readBackground()
 
 /** Glow with nothing else changed is the default: nothing is kept. */
 function writeBackground(background: Background): void {
@@ -388,10 +429,10 @@ export async function dropMissingPicture(): Promise<boolean> {
 /** Keeps and draws a change made on this page. */
 export function saveBackground(background: Background): void {
   writeBackground(background)
-  applyBackground(background)
+  applyStoredBackground()
 }
 
 /** At startup, before the first paint, and again when another window changes it. */
 export function applyStoredBackground(): void {
-  applyBackground(readBackground())
+  applyBackground(effectiveBackground())
 }

@@ -73,9 +73,15 @@ export function AppearancePage({
   onOpensOn,
   opensHere,
   personPicture,
+  bot,
+  bots,
+  onShowBot,
   children
 }: {
   host: string
+  bot: { name: string; title: string }
+  bots: readonly { name: string; title: string }[]
+  onShowBot: (name: string) => void
   /** Rows Settings draws here itself: Language, which reloads the window. */
   children?: ReactNode
   /** Your picture on this Hermes, drawn at the top of the rail (and in rooms); none where Hermes doesn't keep one. */
@@ -156,7 +162,7 @@ export function AppearancePage({
         </div>
       </section>
 
-      <BackgroundSetting dark={dark} />
+      <BackgroundSetting dark={dark} bot={bot} bots={bots} onShowBot={onShowBot} />
 
       <section className="pset-section">
         <h2 data-setting="appearance.icon">{t('App icon')}</h2>

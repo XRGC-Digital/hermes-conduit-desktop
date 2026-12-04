@@ -18140,3 +18140,9 @@ button.rail-brand-button:hover {
 .mermaid-failed {
   margin: -4px 0 8px;
 }
+
+.bg-scope { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.bg-scope .bg-row-label { margin: 0; }
+.bg-scope-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0; }
+.bg-bot-link { padding: 0 2px; font-size: inherit; color: var(--accent); }
+.bg-inherit-note { margin: 0 0 4px; font-weight: 600; }

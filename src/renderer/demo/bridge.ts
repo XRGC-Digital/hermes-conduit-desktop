@@ -66,6 +66,9 @@ export function createDemoBridge(): ConduitApi {
     appIcon: prefersDark() ? 'dark' : 'light',
     status: async () => status,
     onStatus: nothing,
+    // Prototype: the demo can "choose" a generated picture, so the Picture kind shows.
+    pickBackground: async () => ({ ok: true, version: 1, name: 'dunes.png', width: 2560, height: 1440, bright: '#D9C7F0', dark: '#1B1F3A' }) as never,
+    removeBackground: async () => {},
     onEvent: listener => events.add(listener),
     keptHosts: async () => [],
     onKeptHosts: nothing,
