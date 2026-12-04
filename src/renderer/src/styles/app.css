@@ -18146,3 +18146,4 @@ button.rail-brand-button:hover {
 .bg-scope-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0; }
 .bg-bot-link { padding: 0 2px; font-size: inherit; color: var(--accent); }
 .bg-inherit-note { margin: 0 0 4px; font-weight: 600; }
+.bg-scope-note .bg-inherit-note { margin: 0; }

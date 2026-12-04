@@ -490,12 +490,12 @@ export function BackgroundSetting({
       </div>
       {scopeRow}
       {editingOwn ? (
-        <div className="bg-scope-note">
-          <span className="meta">{t('{bot}’s own background. Everywhere stays as it is.', { bot: bot.title })}</span>
-          <button className="ask-btn" onClick={useEverywhere}>
-            {t('Use Everywhere Instead')}
+        <p className="bg-scope-note">
+          <span className="bg-inherit-note">{t('{bot} has its own background.', { bot: bot.title })}</span>
+          <button className="bg-text-button" onClick={useEverywhere}>
+            {t('Remove')}
           </button>
-        </div>
+        </p>
       ) : others.length > 0 ? (
         <p className="meta bg-scope-note">
           {others.map((each, i) => (
