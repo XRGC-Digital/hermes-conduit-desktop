@@ -493,7 +493,7 @@ export function BackgroundSetting({
         <p className="bg-scope-note">
           <span className="bg-inherit-note">{t('{bot} has its own background.', { bot: bot.title })}</span>
           <button className="bg-text-button" onClick={useEverywhere}>
-            {t('Remove')}
+            {t('Reset')}
           </button>
         </p>
       ) : others.length > 0 ? (
