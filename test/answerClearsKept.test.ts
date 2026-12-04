@@ -8,8 +8,8 @@ import { settle } from './hookHarness'
 vi.mock('../src/renderer/src/gateway', () => ({ gateway: { http: vi.fn(), rpc: vi.fn() } }))
 const { gateway } = await import('../src/renderer/src/gateway')
 const { parseQuestion } = await import('../src/renderer/src/state/work')
-const { expiredFor, markExpired, resetExpiredQuestions } = await import('../src/renderer/src/state/expiredQuestions')
-const { rowCards, waitingFromResponse } = await import('../src/renderer/src/state/needsYou')
+const { expiredFor, markExpired, noteChatSession, resetExpiredQuestions } = await import('../src/renderer/src/state/expiredQuestions')
+const { rowCards, waitingFromResponse, resetNeedsYou } = await import('../src/renderer/src/state/needsYou')
 type AskedIn = import('../src/renderer/src/state/expiredQuestions').AskedIn
 type WorkQuestion = import('../src/renderer/src/state/work').WorkQuestion
 
@@ -56,10 +56,10 @@ const relayed = (texts: string[]) =>
   )
 const drawn = (rows: ReturnType<typeof relayed>) => rowCards(rows, [], 'furina', ['live-1', 'stored-1']).map(c => c.id)
 
-function mount(question: WorkQuestion, inChat = false) {
+function mount(question: WorkQuestion, inChat = false, askedIn: AskedIn = { live: 'live-1' }) {
   const host = document.createElement('div')
   const root = createRoot(host)
-  act(() => root.render(createElement(QuestionCard, { question, profile: 'furina', onChanged: () => undefined, askedIn: { live: 'live-1' }, inChat })))
+  act(() => root.render(createElement(QuestionCard, { question, profile: 'furina', onChanged: () => undefined, askedIn, inChat })))
   return { host, root }
 }
 const click = async (el: Element | undefined) => {
@@ -72,6 +72,7 @@ describe('answering in the asked-question bar clears the chat\'s kept card', () 
   beforeEach(() => {
     http.mockReset()
     resetExpiredQuestions()
+    resetNeedsYou()
   })
 
   it('a choice drops the kept card and settles the relayed card for that question', async () => {
@@ -101,12 +102,11 @@ describe('answering in the asked-question bar clears the chat\'s kept card', () 
     act(() => root.unmount())
   })
 
-  // Its own wording: answers noted here live for the module, so another test's words would hide the card.
   it('a refused answer keeps the kept card and the relayed card', async () => {
-    markExpired(batch('a', 'live-1', ['Ship it?']))
-    const rows = relayed(['Ship it?'])
+    markExpired(batch('a', 'live-1', ['Run the fix?']))
+    const rows = relayed(['Run the fix?'])
     http.mockRejectedValue(new Error('not now'))
-    const { host, root } = mount(parseQuestion({ ...choiceRow, text: 'Ship it?' })!)
+    const { host, root } = mount(parseQuestion({ ...choiceRow, text: 'Run the fix?' })!)
     await click(button(host, 'Yes'))
     expect(expiredFor('live-1')).toHaveLength(1)
     expect(expiredFor('live-1')[0]!.dismissed).toBeUndefined()
@@ -137,6 +137,32 @@ describe('answering in the asked-question bar clears the chat\'s kept card', () 
     await click(button(host, 'Yes'))
     expect(expiredFor('live-1')).toEqual([])
     expect(drawn(rows)).toEqual([])
+    act(() => root.unmount())
+  })
+
+  it('from the Work panel beside another chat, only the asking chat\'s card loses the question', async () => {
+    markExpired(batch('a', 'live-1', ['Run the fix?']))
+    markExpired(batch('b', 'live-2', ['Run the fix?']))
+    markExpired(batch('c', 'live-3', ['Run the fix?']))
+    noteChatSession('stored-1', 'live-1')
+    http.mockResolvedValue({ ok: true })
+    // live-3 is on screen; the question was asked in stored-1 (live-1).
+    const { host, root } = mount(parseQuestion(choiceRow)!, false, { notLive: 'live-3', stored: 'stored-1' })
+    await click(button(host, 'Yes'))
+    expect(expiredFor('live-1')).toEqual([])
+    expect(expiredFor('live-2')).toHaveLength(1)
+    expect(expiredFor('live-3')).toHaveLength(1)
+    act(() => root.unmount())
+  })
+
+  it('an asking chat this window never resumed clears no other chat\'s card', async () => {
+    markExpired(batch('b', 'live-2', ['Run the fix?']))
+    markExpired(batch('c', 'live-3', ['Run the fix?']))
+    http.mockResolvedValue({ ok: true })
+    const { host, root } = mount(parseQuestion(choiceRow)!, false, { notLive: 'live-3', stored: 'stored-1' })
+    await click(button(host, 'Yes'))
+    expect(expiredFor('live-2')).toHaveLength(1)
+    expect(expiredFor('live-3')).toHaveLength(1)
     act(() => root.unmount())
   })
 
