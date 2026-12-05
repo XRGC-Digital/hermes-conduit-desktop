@@ -79,6 +79,7 @@ export function ChatTaskPanel({
       board={task.board}
       pinned
       touched={touched}
+      closeOnOutsidePress
       onClose={onClose}
       onPatch={async fields => {
         await gateway.http('PATCH', path(''), fields)

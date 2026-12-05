@@ -77,6 +77,114 @@ describe('A chat’s Kanban task in the chat', () => {
     act(() => root.unmount())
   })
 
+  it('closes on a press outside it, and stays on one inside', async () => {
+    const { box, root } = await draw()
+    click(box.querySelector('.plan-toggle'))
+    click(box.querySelector('.chat-task-open'))
+    await settle()
+    const press = (el: Element | null | undefined, button = 0) =>
+      act(() => (el as Element).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button })))
+    // Its own body keeps it open, and so does a right press outside.
+    press(box.querySelector('.task-panel-scroll'))
+    await settle()
+    expect(box.querySelector('.task-panel')).not.toBeNull()
+    press(box.querySelector('.plan-toggle'), 2)
+    await settle()
+    expect(box.querySelector('.task-panel')).not.toBeNull()
+    // The chat behind it closes it.
+    press(box.querySelector('.plan-toggle'))
+    await settle()
+    expect(box.querySelector('.task-panel')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('Escape closes it', async () => {
+    const { box, root } = await draw()
+    click(box.querySelector('.plan-toggle'))
+    click(box.querySelector('.chat-task-open'))
+    await settle()
+    expect(box.querySelector('.task-panel')).not.toBeNull()
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(box.querySelector('.task-panel')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('a press on the row that opened it keeps the panel, not a fresh one', async () => {
+    const { box, root } = await draw()
+    click(box.querySelector('.plan-toggle'))
+    click(box.querySelector('.chat-task-open'))
+    await settle()
+    const reads = () => calls.filter(call => call.method === 'GET' && call.path.startsWith('/api/plugins/kanban/tasks/t2')).length
+    const first = reads()
+    // The row's click keeps the same task: a press there must not close and reopen the panel (its tab and drafts reset).
+    act(() => box.querySelector('.chat-task-open')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+    await settle()
+    expect(box.querySelector('.task-panel')).not.toBeNull()
+    expect(reads()).toBe(first)
+    act(() => root.unmount())
+  })
+
+  it('a press outside keeps it open while its edit form holds a draft', async () => {
+    const { box, root } = await draw()
+    click(box.querySelector('.plan-toggle'))
+    click(box.querySelector('.chat-task-open'))
+    await settle()
+    click(box.querySelector('.task-panel .task-more [aria-label="More"]'))
+    const edit = [...box.querySelectorAll('.task-panel .task-more-menu button')].find(button => button.textContent === 'Edit')
+    click(edit)
+    await settle()
+    const form = box.querySelector('.task-edit')
+    expect(form).not.toBeNull()
+    act(() => box.querySelector('.plan-toggle')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+    await settle()
+    // The draft stays: neither the panel nor the form goes.
+    expect(box.querySelector('.task-panel')).not.toBeNull()
+    expect(box.querySelector('.task-edit')).toBe(form)
+    act(() => root.unmount())
+  })
+
+  it('a press outside keeps it open while its reply box holds a draft, and while the comment is being sent', async () => {
+    let sent: (outcome: unknown) => void = () => undefined
+    const conduit = (window as unknown as { conduit: Record<string, unknown> }).conduit
+    const answer = conduit.httpOutcome as (method: string, path: string) => Promise<Outcome>
+    conduit.httpOutcome = async (method: string, path: string) => {
+      if (method === 'POST' && path.includes('/comments')) return new Promise(resolve => (sent = resolve))
+      return answer(method, path)
+    }
+    const { box, root } = await draw()
+    click(box.querySelector('.plan-toggle'))
+    click(box.querySelector('.chat-task-open'))
+    await settle()
+    const draft = box.querySelector('.task-reply textarea') as HTMLTextAreaElement
+    expect(draft).not.toBeNull()
+    act(() => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(draft, 'A note worth keeping')
+      draft.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await settle()
+    act(() => box.querySelector('.plan-toggle')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+    await settle()
+    // The typed reply stays: neither the panel nor the text goes.
+    expect(box.querySelector('.task-panel')).not.toBeNull()
+    expect((box.querySelector('.task-reply textarea') as HTMLTextAreaElement).value).toBe('A note worth keeping')
+
+    // Send it: its text is the only copy until the send lands, so the same guard keeps the panel through it.
+    const add = [...box.querySelectorAll('.task-reply button')].find(button => button.textContent === 'Add comment')
+    click(add)
+    await settle()
+    act(() => box.querySelector('.plan-toggle')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+    await settle()
+    expect(box.querySelector('.task-panel')).not.toBeNull()
+    sent({ ok: true, result: {} })
+    await settle()
+    // Once it landed, the box is empty and a press outside closes the panel as usual.
+    expect((box.querySelector('.task-reply textarea') as HTMLTextAreaElement).value).toBe('')
+    act(() => box.querySelector('.plan-toggle')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+    await settle()
+    expect(box.querySelector('.task-panel')).toBeNull()
+    act(() => root.unmount())
+  })
+
   it('reads the open task again when the line sees it move on, not on an unchanged read', async () => {
     const { box, root, render } = await draw()
     click(box.querySelector('.plan-toggle'))
