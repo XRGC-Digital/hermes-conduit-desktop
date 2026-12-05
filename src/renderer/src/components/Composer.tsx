@@ -107,6 +107,8 @@ interface Props {
   /** The chat's provider under a fifth left or limited: a dot on the ring, its line in the tooltip (planLimits.ts, hermes-conduit issue 3847). */
   planAlert?: PlanAlert | null
   onContext?: () => void
+  /** The ring shown only, where no Context panel opens (the Beside pane): from the start, at 0% until Hermes says, as with `onContext`. */
+  contextShown?: boolean
   /** The newest reply's speed while Show reply speed in the composer is on (desktop#718); informational only. */
   speed?: ComposerReplySpeed
   /** The prompt cache's deadline (epoch seconds) while Hermes knows it; shown while Show prompt cache in the composer is on. */
@@ -171,6 +173,7 @@ export function Composer({
   context,
   planAlert,
   onContext,
+  contextShown,
   promptCache,
   speed,
   voice,
@@ -529,7 +532,7 @@ export function Composer({
     approval?.mode,
     contextPercent,
     !!onContext,
-    !!context,
+    !!contextShown,
     promptCache,
     promptCacheShown,
     cacheShown.live,
@@ -1224,8 +1227,8 @@ export function Composer({
           {onContext ? (
             <button
               className="chip chip-button context-chip"
-              title={[t('Context: {percent}% full', { percent: Math.round(context?.percent ?? 0) }), planAlert?.text].filter(Boolean).join('\n')}
-              aria-label={[t('Context: {percent}% full', { percent: Math.round(context?.percent ?? 0) }), planAlert?.text].filter(Boolean).join('. ')}
+              title={[t('Context: {percent}% full', { percent: contextPercent }), planAlert?.text].filter(Boolean).join('\n')}
+              aria-label={[t('Context: {percent}% full', { percent: contextPercent }), planAlert?.text].filter(Boolean).join('. ')}
               aria-haspopup="dialog"
               disabled={disabled}
               onClick={onContext}
@@ -1236,15 +1239,16 @@ export function Composer({
               </span>
               {contextPercent}%
             </button>
-          ) : context ? (
+          ) : contextShown ? (
             // Shown only, where no Context panel opens (the Beside pane): the ring and its percent, as the model chip shows the model.
             <span
               className="chip context-chip"
-              title={t('Context: {percent}% full', { percent: Math.round(context.percent ?? 0) })}
-              aria-label={t('Context: {percent}% full', { percent: Math.round(context.percent ?? 0) })}
+              title={[t('Context: {percent}% full', { percent: contextPercent }), planAlert?.text].filter(Boolean).join('\n')}
+              aria-label={[t('Context: {percent}% full', { percent: contextPercent }), planAlert?.text].filter(Boolean).join('. ')}
             >
               <span className="context-ring-wrap">
-                <ContextRing percent={context.percent ?? 0} />
+                <ContextRing percent={context?.percent ?? 0} />
+                {planAlert ? <span className={`plan-dot ${planAlert.tone}`} /> : null}
               </span>
               {contextPercent}%
             </span>
@@ -1283,7 +1287,7 @@ export function Composer({
               <span className="chip-words">{folderName(cwd)}</span>
             </span>
           ) : null}
-          {(model || onModel) || onContext || context || (promptCacheShown && promptCache !== undefined) || speed || project || cwd ? (
+          {(model || onModel) || onContext || contextShown || (promptCacheShown && promptCache !== undefined) || speed || project || cwd ? (
             <span className="composer-more">
               <button
                 className="chip chip-button composer-more-chip"
@@ -1298,7 +1302,7 @@ export function Composer({
               >
                 …
                 {/* The ring folds into this chip at the last fold, so its dot does too (hermes-conduit issue 3847). */}
-                {planAlert && onContext ? <span className={`plan-dot ${planAlert.tone}`} /> : null}
+                {planAlert && (onContext || contextShown) ? <span className={`plan-dot ${planAlert.tone}`} /> : null}
               </button>
               {moreMenu && allFolded ? (
                 <div className="host-menu message-menu composer-more-menu" role="menu" aria-label={t('More')}>
@@ -1315,7 +1319,7 @@ export function Composer({
                       <span className="composer-more-value">{[model || t('Model'), model ? effort : ''].filter(Boolean).join(' · ')}</span>
                     </button>
                   ) : null}
-                  {onContext || context ? (
+                  {onContext || contextShown ? (
                     <button
                       role="menuitem"
                       disabled={disabled || !onContext}
