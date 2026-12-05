@@ -746,7 +746,13 @@ export function ChatList({
     // setHiddenSources reads sourcesProfile and searchScope.
   }, [sourcesProfile, otherProfile, shownSources, hiddenSources, searchScope])
   const waitingShown = useMemo(() => inShown.filter(r => waitingIds.has(r.id)).length, [inShown, waitingIds])
+  // The phone's row picture: in All, mixing profiles (not grouped by profile, whose section says whose chat it is).
+  const rowBot = (row: ChatRow): Bot | null => {
+    if (profile || otherProfile || grouped || !bots || bots.length < 2) return null
+    return bots.find(b => b.name === (row.profile || 'default')) ?? null
+  }
   const botName = (row: ChatRow) => {
+    if (rowBot(row)) return null
     if (!row.profile || row.profile === 'default' || profile) return null
     return bots?.find(b => b.name === row.profile)?.title ?? row.profile
   }
@@ -1194,6 +1200,7 @@ export function ChatList({
                   muted={!!muteOf?.(row)}
                   windowed={!!windowIds?.includes(row.id)}
                   botName={botName(row)}
+                  bot={rowBot(row)}
                   renameTitle={renaming?.id === row.id ? renaming.title : null}
                   hasActions={hasActions}
                   on={rowHandlers}
@@ -1720,6 +1727,7 @@ const ChatRowItem = memo(function ChatRowItem({
   muted,
   windowed,
   botName,
+  bot,
   drag,
   renameTitle,
   hasActions,
@@ -1740,6 +1748,8 @@ const ChatRowItem = memo(function ChatRowItem({
   /** The chat is open in a window of its own (desktop#479): its row says so, and a click brings that window forward. */
   windowed: boolean
   botName: string | null
+  /** In All, the bot whose chat this is: its small face leads the row. */
+  bot: Bot | null
   /** A pinned row the list can reorder: dnd kit's ref, slide and pointer listener (SortableChatRow). */
   drag?: ReturnType<typeof useSortableItem>
   renameTitle: string | null
@@ -1777,12 +1787,17 @@ const ChatRowItem = memo(function ChatRowItem({
         />
       ) : (
         <button
-          className={done ? 'row done' : 'row'}
+          className={`${done ? 'row done' : 'row'}${bot ? ' has-face' : ''}`}
           aria-current={selected ? 'true' : undefined}
           onClick={e => on.select(row, e)}
           onAuxClick={e => (e.button === 1 ? on.select(row, e) : undefined)}
           onMouseDown={e => (e.button === 1 ? e.preventDefault() : undefined)}
         >
+          {bot ? (
+            <span className="row-face" title={bot.title}>
+              <BotAvatar bot={bot} size={30} />
+            </span>
+          ) : null}
           <span className="row-top">
             <span className="row-title">
               {unread ? <span className="unread-dot" role="img" aria-label={t('Unread')} /> : null}

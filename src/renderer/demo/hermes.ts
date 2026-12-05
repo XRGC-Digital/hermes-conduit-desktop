@@ -7,6 +7,7 @@
  * A call the demo doesn't know answers as a dashboard without that route
  * (404), which the app already handles: the feature just doesn't show.
  */
+import { DEMO_PICTURES } from './pictures'
 import type { GatewayEventMessage } from '../../shared/ipc'
 import { BOTS_META_KEY } from '../../shared/botsMeta'
 import { BOTS, CHATS, JOBS, LINKS, PULSE_CARDS, TASKS, type DemoChat, type DemoRow, now } from './data'
@@ -65,6 +66,10 @@ export class DemoHermes {
     switch (method) {
       case 'profiles.list':
         return this.profiles()
+      case 'profiles.get_asset': {
+        const data = DEMO_PICTURES[str(params.name) ?? '']
+        return data ? { found: true, mime: 'image/png', data } : { found: false }
+      }
       case 'session.list':
         return { sessions: this.sessionRows() }
       case 'session.resume':
@@ -190,7 +195,7 @@ export class DemoHermes {
           display_name: bot.title,
           description: bot.description,
           model: bot.model,
-          has_avatar: false,
+          has_avatar: bot.name in DEMO_PICTURES,
           ui_meta: { [BOTS_META_KEY]: { title: bot.title, pinned: bot.pinned === true } },
           canonical_session: botChat ? { id: botChat.id, preview: lastText(botChat), last_active: secs(botChat.activeAt) } : null,
           last_session: last ? { id: last.id, last_active: secs(last.activeAt) } : null
