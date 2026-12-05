@@ -36,6 +36,7 @@ import { useListMotion } from '../state/listMotion'
 import { chatCategoryNames, chatCategoryOf, hiddenCategoryMarks, withCategoryHeadings, type ChatCategoriesControl } from '../state/chatCategories'
 import { cleanName } from '../state/botCategories'
 import { askText } from '../state/dialogs'
+import { fileChat } from '../state/chatMenu'
 import { CHAT_CATEGORY_RENAMED, CHAT_CATEGORY_RENAMED_STORAGE, ManageCategoriesSheet, promptDeleteChatCategory, promptRenameChatCategory } from './ManageCategoriesSheet'
 import { sessionReference } from '../state/sessionRef'
 
@@ -383,10 +384,17 @@ export function ChatList({
     }
   }, [menu, headingMenu])
 
+  // A pinned chat put in a category leaves Pinned, as its Unpin line does it (issue 1238).
+  async function unpinForCategory(row: ChatRow): Promise<boolean> {
+    const scope = searchScope
+    const ok = await onPin?.(row)
+    if (ok && latest.current.searchScope === scope) latest.current.dropPin(row)
+    return !!ok
+  }
   async function newChatCategory(row: ChatRow) {
     setMenu(null)
     const name = cleanName(await askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 }))
-    if (name) categories?.file(row, name)
+    if (name && categories) fileChat(categories.file, row, name, () => unpinForCategory(row))
   }
   async function renameChatCategory(old: string) {
     setHeadingMenu(null)
@@ -1351,7 +1359,7 @@ export function ChatList({
                 const current = chatCategoryOf(categories.categories, menu.row)
                 const checked = !!current && current.toLowerCase() === name.toLowerCase()
                 return (
-                  <button key={name} role="menuitemradio" aria-checked={checked} onClick={() => categories.file(menu.row, name)}>
+                  <button key={name} role="menuitemradio" aria-checked={checked} onClick={() => fileChat(categories.file, menu.row, name, () => unpinForCategory(menu.row))}>
                     {checked ? '✓ ' : ''}
                     {name}
                   </button>
