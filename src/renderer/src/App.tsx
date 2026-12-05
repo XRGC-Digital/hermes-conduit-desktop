@@ -39,7 +39,7 @@ import { FilesPanel } from './components/FilesPanel'
 import { ColumnDivider } from './components/ColumnDivider'
 import { LastCallTrace } from './components/LastCallTrace'
 import { CrashReportBanner, DeviceReportsSetting } from './components/DeviceReports'
-import { UpdatesSetting } from './components/UpdatesSetting'
+import { UpdatesNotice, UpdatesSetting, useAppUpdate } from './components/UpdatesSetting'
 import { GlowContext, useGlowColors } from './components/GlowColors'
 import { useVoiceList, withVoice } from './state/voiceList'
 import { setCatalogHost } from './state/modelCatalog'
@@ -3273,6 +3273,8 @@ function Shell({
   }
   // While an update started here has Hermes away, the banner follows it instead of a bare "reconnecting".
   const hostUpdate = useHostActions(status.url ?? '').update
+  // A downloaded Conduit update waits for a restart: Settings' rail button says so with a dot.
+  const [appUpdate] = useAppUpdate()
   const updateAway = updateBanner(hostUpdate)
   useEffect(() => {
     if (connected && status.url) hostReachable(status.url)
@@ -3555,6 +3557,7 @@ function Shell({
           needsCount={needsCount}
           onSelect={selectRailSection}
           onSettings={() => setSection('settings')}
+          settingsDot={appUpdate?.phase === 'ready'}
           onChangeLayout={changeRailLayout}
           brand={
             <Brand
@@ -5111,7 +5114,7 @@ function Settings({
                 {(status.hosts?.length ?? 0) > 1 ? t('Sign out of {host}', { host: status.hostLabel ?? '' }) : t('Sign out')}
               </button>
             </dd>
-            {status.url ? <HostActions host={status.url} connected={status.phase === 'open'} /> : null}
+            {status.url ? <HostActions host={status.url} connected={status.phase === 'open'} part="gateway" /> : null}
             <AskDashboardSetting hosts={status.hosts?.length ?? 0} />
             <CombineDashboardsSetting hosts={status.hosts ?? []} />
           </dl>
@@ -5178,7 +5181,18 @@ function Settings({
             <HideDockSetting />
             <AppLockSetting />
             <GraphicsSetting />
+            <UpdatesNotice onOpen={() => setPage('updates')} />
+          </dl>
+        </SettingsSubpage>
+      </>)
+    )
+  if (view === 'updates')
+    return (
+      frame(<>
+        <SettingsSubpage title={t('Updates')} onBack={() => setPage('main')}>
+          <dl className="settings-card">
             <UpdatesSetting />
+            {status.url ? <HostActions host={status.url} connected={status.phase === 'open'} part="update" /> : null}
           </dl>
         </SettingsSubpage>
       </>)

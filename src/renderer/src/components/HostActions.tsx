@@ -160,7 +160,7 @@ function restartRow(state: RestartState): Row | null {
  * Connection: the host's version, whether it's behind and what's new, Update
  * Hermes, Check for Updates, and Restart Gateway with each step as it lands.
  */
-export function HostActions({ host, connected }: { host: string; connected: boolean }) {
+export function HostActions({ host, connected, part = 'all' }: { host: string; connected: boolean; part?: 'all' | 'update' | 'gateway' }) {
   const { update, restart, version } = useHostActions(host)
   const busy = updateInProgress(update) || restartInProgress(restart) || !connected
 
@@ -199,9 +199,17 @@ export function HostActions({ host, connected }: { host: string; connected: bool
 
   return (
     <>
-      <dt data-setting="connection.version">{t('Version')}</dt>
+      {part === 'gateway' ? null : (<>
+      <dt data-setting="updates.hermes">{part === 'update' ? 'Hermes' : t('Version')}</dt>
       <dd className="host-actions">
-        {(check?.currentVersion ?? version) ? <div>{check?.currentVersion ?? version}</div> : null}
+        {part === 'update' ? (
+          <dl className="updates-versions">
+            <dt>{t('Installed')}</dt>
+            <dd>{check?.currentVersion ?? version ?? '—'}</dd>
+            <dt>{t('Available')}</dt>
+            <dd>{check ? (canUpdateHere(check) || check.updateAvailable ? check.sourceVersion || '—' : check.behind === 0 ? t('Up to date') : '—') : '—'}</dd>
+          </dl>
+        ) : (check?.currentVersion ?? version) ? <div>{check?.currentVersion ?? version}</div> : null}
         {row ? <Status row={row} onDismiss={update.kind === 'checked' || update.kind === 'checking' ? undefined : () => dismissUpdate(host)} /> : null}
         {check && canUpdateHere(check) && check.commits.length ? (
           <div className="host-news">
@@ -234,6 +242,8 @@ export function HostActions({ host, connected }: { host: string; connected: bool
           </p>
         )}
       </dd>
+      </>)}
+      {part === 'update' ? null : (<>
       <dt data-setting="connection.gateway">{t('Gateway')}</dt>
       <dd className="host-actions">
         {restartShown ? <Status row={restartShown} onDismiss={() => dismissRestart(host)} /> : null}
@@ -244,6 +254,7 @@ export function HostActions({ host, connected }: { host: string; connected: bool
           </button>
         </div>
       </dd>
+      </>)}
     </>
   )
 }

@@ -64,6 +64,22 @@ export function createDemoBridge(): ConduitApi {
     language: { choice: 'system', resolved: 'en' },
     theme: prefersDark() ? 'dark' : 'light',
     appIcon: prefersDark() ? 'dark' : 'light',
+    // Proto for #1236: ?update=available (default), current or ready picks Conduit's update state.
+    updates: {
+      state: async () => {
+        const which = new URLSearchParams(location.search).get('update') ?? 'available'
+        return which === 'current'
+          ? { current: '1.1.10', off: null, auto: true, phase: 'none', checkedAt: Date.now() }
+          : which === 'ready'
+            ? { current: '1.1.10', off: null, auto: true, phase: 'ready', version: '1.1.11' }
+            : { current: '1.1.10', off: null, auto: false, phase: 'available', version: '1.1.11' }
+      },
+      onState: nothing,
+      check: async () => null,
+      download: async () => null,
+      install: async () => null,
+      setAuto: async () => null
+    } as unknown as ConduitApi['updates'],
     status: async () => status,
     onStatus: nothing,
     onEvent: listener => events.add(listener),

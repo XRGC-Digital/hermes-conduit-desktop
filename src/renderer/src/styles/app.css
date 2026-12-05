@@ -2248,6 +2248,34 @@ body.resizing-columns {
   position: relative;
 }
 
+/* Settings' button: a Conduit update is downloaded. */
+.rail-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 2px var(--rail-bg, var(--surface));
+}
+
+.updates-versions {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 14px;
+  margin: 0 0 8px;
+}
+
+.updates-versions dt {
+  color: var(--text-dim, inherit);
+  font-weight: 400;
+}
+
+.updates-versions dd {
+  margin: 0;
+}
+
 .badge {
   position: absolute;
   top: 4px;

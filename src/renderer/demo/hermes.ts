@@ -102,7 +102,9 @@ export class DemoHermes {
       const chat = this.chats.get(decodeURIComponent(m[1]!))
       return { messages: chat?.rows ?? [], total: chat?.rows.length ?? 0 }
     }
-    if (route === '/api/hermes/update/check') return { install_method: 'git', current_version: '0.23.0', behind: 0, update_available: false, can_apply: true }
+    if (route === '/api/hermes/update/check') return new URLSearchParams(location.search).get('update') === 'available'
+        ? { install_method: 'git', current_version: '0.23.0', source_version: '0.24.0', behind: 12, update_available: true, can_apply: true, commits: [{ sha: 'a1b2c3d', summary: 'Faster session search' }, { sha: 'e4f5a6b', summary: 'Fix gateway restart on slow disks' }] }
+        : { install_method: 'git', current_version: '0.23.0', behind: 0, update_available: false, can_apply: true }
     // A demo call: what the made-up caller said (microphone.ts). Replies are read aloud by the browser.
     if (route === '/api/audio/transcribe') {
       return { transcript: CALL_LINES[this.callLine++] ?? '' }

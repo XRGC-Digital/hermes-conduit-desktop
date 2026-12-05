@@ -8,12 +8,34 @@ import { releaseUrl, type UpdateState } from '@shared/updates'
  * updates automatically. The Store's copy and a Linux package only say who
  * updates them.
  */
-export function UpdatesSetting() {
+export function useAppUpdate() {
   const [state, setState] = useState<UpdateState | null>(null)
   useEffect(() => {
     void window.conduit.updates.state().then(setState, () => undefined)
     return window.conduit.updates.onState(setState)
   }, [])
+  return [state, setState] as const
+}
+
+/** Windows & startup's one line: the update block moved to Settings > Updates. */
+export function UpdatesNotice({ onOpen }: { onOpen: () => void }) {
+  return (
+    <>
+      <dt data-setting="windows.updates">{t('Updates')}</dt>
+      <dd>
+        <p className="meta">
+          {t('Conduit and Hermes updates are in one place now.')}{' '}
+          <button className="link" onClick={onOpen}>
+            {t('Open Updates')}
+          </button>
+        </p>
+      </dd>
+    </>
+  )
+}
+
+export function UpdatesSetting() {
+  const [state, setState] = useAppUpdate()
   if (!state) return null
   const version = state.version ?? ''
   const status =
@@ -34,12 +56,17 @@ export function UpdatesSetting() {
                   : null
   return (
     <>
-      <dt data-setting="windows.updates">{t('Updates')}</dt>
+      <dt data-setting="updates.app">{t('Conduit for desktop')}</dt>
       <dd className="updates-setting">
-        <p>
-          {t('Version {version}', { version: state.current })}
-          {status && !state.off ? <span className="meta"> · {status}</span> : null}
-        </p>
+        <dl className="updates-versions">
+          <dt>{t('Installed')}</dt>
+          <dd>{state.current}</dd>
+          <dt>{t('Available')}</dt>
+          <dd>
+            {version && ['available', 'downloading', 'ready', 'download-failed'].includes(state.phase) ? version : state.phase === 'none' ? t('Up to date') : '—'}
+          </dd>
+        </dl>
+        {status && !state.off ? <p className="meta">{status}</p> : null}
         {state.off === 'store' ? (
           <p className="meta">{t('The Microsoft Store keeps this copy up to date.')}</p>
         ) : state.off === 'linux-package' ? (
