@@ -57509,6 +57509,21 @@
     "zh-Hans": "打开聊天以更改它的模型。",
     "zh-Hant": "打開聊天以更改它的模型。"
   },
+  "Sort Projects": {
+    "de": "Projekte sortieren",
+    "es": "Ordenar proyectos",
+    "fr": "Trier les projets",
+    "id": "Urutkan Proyek",
+    "it": "Ordina progetti",
+    "ja": "プロジェクトを並べ替え",
+    "ko": "프로젝트 정렬",
+    "pl": "Sortuj projekty",
+    "pt-BR": "Ordenar projetos",
+    "ru": "Сортировать проекты",
+    "tr": "Projeleri Sırala",
+    "zh-Hans": "项目排序",
+    "zh-Hant": "專案排序"
+  },
   "“{title}” moved from Pinned to {category}.": {
     "de": "„{title}“ wurde von „Angeheftet“ nach {category} verschoben.",
     "es": "«{title}» pasó de Fijados a {category}.",
