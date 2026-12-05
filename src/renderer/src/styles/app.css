@@ -7643,6 +7643,24 @@ code.file-link:hover {
   gap: 12px;
 }
 
+/* A card's detail text wraps inside it (desktop#1326): `.meta` is one ellipsized line in the app's rows, but a card's
+   row is a flex line of a fixed width, where the nowrap text set the row's min-content width and ran past the card's
+   border. The text columns below may shrink and break a long word of their own (a title that is one long token too),
+   so the row's text wraps there instead of widening the row. */
+.shown-card .meta {
+  white-space: normal;
+  /* The timeline's day title sits in the head, not in one of the columns below, so it needs its own break chance. */
+  overflow-wrap: anywhere;
+}
+
+.shown-list li > div,
+.shown-day li > span:not(.shown-time),
+.shown-person-head > div {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
 .shown-value {
   font-weight: 600;
   white-space: nowrap;
