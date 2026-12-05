@@ -57,6 +57,22 @@ export function identityFields(snapshot: unknown, requestId: string): Record<str
   return fields
 }
 
+/**
+ * Whether Hermes holds this chat pinned right now, from its detail read (the row itself, or wrapped as `session`).
+ * False when it says unpinned; null when the read fails or carries no flag (a menu that can't tell leaves the pin alone).
+ */
+export async function readPinned(http: Http, id: string, profile: string | undefined): Promise<boolean | null> {
+  try {
+    const body = (await http('GET', sessionPath(id, profile))) as { pinned?: unknown; session?: { pinned?: unknown } } | null
+    const flag = body?.session && typeof body.session === 'object' ? body.session.pinned : body?.pinned
+    if (flag === true || flag === 1) return true
+    if (flag === false || flag === 0) return false
+  } catch {
+    // A failed read: unknown.
+  }
+  return null
+}
+
 /** A DELETE carries the identity in its query. */
 export function withQuery(path: string, fields: Record<string, string | number>): string {
   const query = Object.keys(fields)
