@@ -57478,5 +57478,20 @@
     "tr": "Bunlarla akşam ilgileniyorsun",
     "zh-Hans": "你会在傍晚处理",
     "zh-Hant": "你會在傍晚處理"
+  },
+  "Couldn't check some live voice modes.": {
+    "de": "Einige Live-Sprachmodi konnten nicht geprüft werden.",
+    "es": "No se pudieron comprobar algunos modos de voz en directo.",
+    "fr": "Impossible de vérifier certains modes vocaux en direct.",
+    "id": "Beberapa mode suara live tidak dapat diperiksa.",
+    "it": "Impossibile verificare alcune modalità vocali dal vivo.",
+    "ja": "一部のライブ音声モードを確認できませんでした。",
+    "ko": "일부 실시간 음성 모드를 확인할 수 없습니다.",
+    "pl": "Nie udało się sprawdzić niektórych trybów głosowych na żywo.",
+    "pt-BR": "Não foi possível verificar alguns modos de voz ao vivo.",
+    "ru": "Не удалось проверить некоторые голосовые режимы реального времени.",
+    "tr": "Bazı canlı ses modları kontrol edilemedi.",
+    "zh-Hans": "无法检查部分实时语音模式。",
+    "zh-Hant": "無法檢查部分即時語音模式。"
   }
 }
