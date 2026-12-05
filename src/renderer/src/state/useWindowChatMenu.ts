@@ -7,7 +7,7 @@
  * - Open Beside, Open in New Tab and Open in New Window put a chat in the main window's column, its tab strip or a window
  *   of its own; this chat is in a window of its own, and Open in Main Window is its header's button.
  * - Archive and Pin: the window has no list row, so it can't tell a pinned chat from an unpinned one (Pin switches), and
- *   Archive's busy checks and saved pin order are the list's.
+ *   Archive's busy checks are the list's. Filing a chat reads its pin from Hermes when it is filed, to unpin it (issue 1238).
  * - Star and Mark as unread are marks the main window keeps on this computer and writes whole; a mark written here would be
  *   lost the next time it saves.
  */
@@ -15,14 +15,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { t } from '@shared/i18n'
 import type { HeaderMenuItem } from '../components/HeaderMenu'
 import { gateway, shownHostHttp } from '../gateway'
-import { categoryStep, chatMenuItems } from './chatMenu'
+import { categoryStep, chatMenuItems, filingUnpin } from './chatMenu'
 import { forgetChatCategory, useChatCategories, type ChatCategoriesControl } from './chatCategories'
 import { isDone, useChatDone } from './chatDone'
 import { muteOf, useChatMute } from './chatMute'
 import { exportChat } from './chatExport'
-import { mutateSession } from './chatActions'
+import { mutateSession, readPinned } from './chatActions'
 import { ask, askText, tell } from './dialogs'
 import { loadPins, savePins, withoutChat } from './pinnedReplies'
+import { dropFromSavedOrder } from './pinnedOrder'
 import { moveTargetsFor, tellChatMoved } from './projects'
 import { copyToClipboard } from './sessionRef'
 import type { ChatRow } from './chats'
@@ -73,10 +74,26 @@ export function useWindowChatMenu({ id, profile, title, lineageRoot, host, conne
   if (!active || !id) return undefined
   const row: ChatRow = { id, title, profile, lineageRoot, pinned: false }
   const failed = (e: unknown) => void tell(t('Couldn’t change “{title}”: {reason}', { title, reason: e instanceof Error ? e.message : String(e) }))
+  // The list is the main window's, so this row's pin isn't known: a filing reads Hermes' and unpins a pinned chat (issue 1238).
+  const filing = filingUnpin(
+    { id, title, profile, lineageRoot } as Pick<ChatRow, 'id' | 'title' | 'profile' | 'lineageRoot'> & { pinned?: boolean },
+    false,
+    () => readPinned(gateway.http, id, profile),
+    async () => {
+      try {
+        await mutateSession(gateway.http, id, profile, { pinned: false })
+      } catch (e) {
+        failed(e)
+        return false
+      }
+      dropFromSavedOrder(host, row, gateway.http)
+      return true
+    }
+  )
   return chatMenuItems(row, {
     done: chatDone.available ? { on: isDone(chatDone.marks, row), toggle: () => chatDone.toggle(row) } : undefined,
     mute: chatMute.available ? { now: muteOf(chatMute.mutes, row), set: seconds => chatMute.setMute(row, seconds) } : undefined,
-    category: categoryStep(categories, row, () => askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 }), onManageCategories),
+    category: categoryStep(categories, filing.row, () => askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 }), onManageCategories, filing.unpin),
     rename: async () => {
       const name = (await askText(t('Rename'), title))?.trim()
       if (!name || name === title) return
