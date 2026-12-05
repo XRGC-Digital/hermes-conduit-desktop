@@ -5,7 +5,7 @@
  * draft, turned into the schedule string Hermes' parse_schedule reads.
  */
 import { locale, t } from '../../../shared/i18n'
-import { reasoningTitle } from './models'
+import { reasoningLabel } from './models'
 
 /** Hermes' parsed schedule: `cron` carries `expr`, `interval` its `minutes`, `once` its `run_at`. */
 export interface CronSchedule {
@@ -113,7 +113,7 @@ export function parseJob(raw: unknown): CronJob | null {
     script: text(row.script),
     model: text(row.model),
     provider: text(row.provider),
-    reasoningEffort: text(row.reasoning_effort)?.toLowerCase(),
+    reasoningEffort: row.reasoning_effort === false ? 'none' : text(row.reasoning_effort)?.toLowerCase(),
     profile: text(row.profile)
   }
 }
@@ -532,7 +532,7 @@ export const pinsModel = (job: CronJob): boolean => !!(job.model || job.provider
 export function modelSummary(job: CronJob): string | null {
   if (job.noAgent === true) return null
   const model = job.model || (job.provider ? t('Default') : t('Profile default'))
-  return job.reasoningEffort ? `${model} · ${reasoningTitle(job.reasoningEffort)}` : model
+  return job.reasoningEffort ? `${model} · ${reasoningLabel(job.reasoningEffort)}` : model
 }
 
 /**
