@@ -40,7 +40,7 @@ import { keptPictures, keptStoredPicture, readRoomPicture, readStoredPicture } f
 import { isStoredRoomFile, linkedRoomFilesProblem } from "../state/roomFiles";
 import { t } from "@shared/i18n";
 import { JumpToLatest } from "./JumpToLatest"
-import { atEnd } from "../state/scrollEnd";
+import { atEnd, keepEndInView } from "../state/scrollEnd";
 import { keepPlaceOnScale } from "../state/chatScale";
 import { Spinner } from "./Spinner";
 
@@ -290,6 +290,8 @@ export function RoomView({ room: givenRoom, storesFiles = false, readsStoredFile
   useEffect(() => (scroller.current ? keepPlaceOnScale(scroller.current) : undefined), []);
   const pane = useRef<HTMLElement>(null);
   const pinned = useRef(true);
+  // A reader at the end stays on the newest messages when the scroller shrinks under them (desktop#1341).
+  useEffect(() => (scroller.current ? keepEndInView(scroller.current, () => pinned.current) : undefined), []);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;

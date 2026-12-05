@@ -15,7 +15,7 @@ import { ExpiredClarifyCard, RequestCard } from './RequestCard'
 import type { ExpiredQuestion } from '../state/expiredQuestions'
 import { Icon, type IconName } from './icons'
 import { JumpToLatest } from './JumpToLatest'
-import { atEnd } from '../state/scrollEnd'
+import { atEnd, keepEndInView } from '../state/scrollEnd'
 import { chatPlaces, type ChatPlace } from '../state/chatPlaces'
 import { heldStart, nearTop, olderStart, registerRowOpener, rowElement, rowIndex, rowKey, rowWindow, scrollStep, showLatest, startAt } from '../state/rowWindow'
 import { WorkLinkCard, WorkLinks } from './WorkLinkCard'
@@ -1444,6 +1444,9 @@ export function Transcript({
 
   // A text size change keeps the reader on the reply they were reading (chatScale.ts).
   useEffect(() => (scroller.current ? keepPlaceOnScale(scroller.current) : undefined), [])
+
+  // A reader at the end stays on the newest rows when the scroller shrinks under them: the message box grows, a dock opens, the window gets shorter (desktop#1341).
+  useEffect(() => (scroller.current ? keepEndInView(scroller.current, () => pinned.current) : undefined), [])
 
   // A jump to a row the window left out — a pin, a quote, Show in Chat — draws that row's
   // part of the window before the jump looks for it (rowWindow.ts).
