@@ -18,7 +18,7 @@ import { gateway, GatewayError } from '../gateway'
 import { approvalsOff, noteApprovalModeSaved, onApprovalModeSaved, readApprovalMode, readAuthorityApprovalMode, type ApprovalMode } from './approvalMode'
 import { updateConfig, withValue } from './profileConfig'
 import { forgetTranscripts, keepTranscript, keptOlderAt, keptTranscript, keyOf } from './transcriptCache'
-import { addChatNote, chatNotes, forgetChatNote, rememberChatNotes, withChatNotes, withoutResetReceipts } from './chatNotes'
+import { addChatNote, chatNotes, forgetChatNote, rememberChatNotes, withChatNotes, withoutChatNote, withoutResetReceipts } from './chatNotes'
 import { TranscriptStore } from './transcriptStore'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { contextBaselinePath, contextFromUsage, parseBreakdown, type ContextWindow } from './context'
@@ -740,7 +740,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
         olderNow.current = olderAt
         setOlder(olderAt)
         // The chat's own notes, which Hermes' rows never hold (issue 3394).
-        for (const id of new Set([storedId, result.stored_session_id ?? storedId])) state = withChatNotes(state, chatNotes(keyOf(id, profile, host)), olderAt?.more === true)
+        for (const id of new Set([storedId, result.stored_session_id ?? storedId])) state = withChatNotes(state, chatNotes(keyOf(id, profile, host)))
         state = withInflight(state, result)
         state = withPendingConnection(state, result)
         dispatch({ type: 'reset', state })
@@ -1066,7 +1066,7 @@ export function useChat(storedId: string | null, profile: string | undefined, se
       setOlder(olderAt)
       // The notes drawn now, and any kept for the chat, stay: Hermes' rows never hold them (issue 3394).
       rememberChatNotes(keyOf(stored, profile, host), transcriptRef.current)
-      for (const id of new Set([stored, result.stored_session_id ?? stored])) state = withChatNotes(state, chatNotes(keyOf(id, profile, host)), olderAt?.more === true)
+      for (const id of new Set([stored, result.stored_session_id ?? stored])) state = withChatNotes(state, chatNotes(keyOf(id, profile, host)))
       state = withInflight(state, result)
       state = withPendingConnection(state, result)
       dispatch({ type: 'reset', state })
@@ -2150,8 +2150,8 @@ export function useChat(storedId: string | null, profile: string | undefined, se
     (key: string) => {
       forgetChatNote(key)
       const state = transcriptStore.get()
-      const items = state.items.filter(item => item.kind !== 'output' || item.key !== key)
-      if (items.length !== state.items.length) transcriptStore.set({ ...state, items })
+      const next = withoutChatNote(state, key)
+      if (next !== state) transcriptStore.set(next)
     },
     [transcriptStore]
   )

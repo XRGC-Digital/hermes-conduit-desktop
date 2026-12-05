@@ -6,7 +6,7 @@ import { useChat } from '../src/renderer/src/state/useChat'
 import { forgetTranscripts } from '../src/renderer/src/state/transcriptCache'
 import { forgetChatLengths } from '../src/renderer/src/state/chatLength'
 import { useTranscript } from '../src/renderer/src/state/transcriptStore'
-import { addChatNote, chatNotes, forgetChatNote, forgetChatNotes, MAX_CHAT_NOTES, rememberChatNotes, withChatNotes, type ChatNote } from '../src/renderer/src/state/chatNotes'
+import { addChatNote, chatNotes, forgetChatNote, forgetChatNotes, MAX_CHAT_NOTES, rememberChatNotes, withChatNotes, withoutChatNote, type ChatNote } from '../src/renderer/src/state/chatNotes'
 import type { TranscriptItem, TranscriptState } from '../src/renderer/src/state/transcript'
 
 type Event = { type: string; session_id?: string; payload?: unknown }
@@ -255,12 +255,71 @@ describe('withChatNotes', () => {
     expect(withChatNotes(state(row('row-10')), [note('note-4', 'live-7')]).items.map(i => i.key)).toEqual(['row-10', 'note-4'])
   })
 
-  it('keeps the end placement when older pages may still hold the anchor', () => {
-    expect(withChatNotes(state(row('row-10'), row('row-12')), [note('note-5', 'row-4')], true).items.map(i => i.key)).toEqual([
+  it('puts a note above the drawn window when its anchor is older than it (desktop#1325)', () => {
+    // A long chat's newest page, older pages still unread: the anchor row is not drawn.
+    expect(withChatNotes(state(row('row-10'), row('row-12')), [note('note-5', 'row-4')]).items.map(i => i.key)).toEqual([
+      'note-5',
+      'row-10',
+      'row-12'
+    ])
+    // A gap between two drawn rows: after the last older one, never at the end.
+    expect(withChatNotes(state(row('row-10'), row('row-12'), row('row-14')), [note('note-8', 'row-11')]).items.map(i => i.key)).toEqual([
+      'row-10',
+      'note-8',
+      'row-12',
+      'row-14'
+    ])
+  })
+
+  it('keeps old notes above a compaction summary, in order, never at the end (desktop#1325)', () => {
+    const said = (id: number, kind: 'user' | 'assistant', text: string) => ({ kind, key: `row-${id}`, text }) as TranscriptItem
+    // Two notes followed rows 4 and 6, which the summary folded in; the kept tail is re-stored under 10 and up.
+    const drawn = withChatNotes(state(said(10, 'user', '[summary #1]'), said(11, 'user', 'Q2'), said(12, 'assistant', 'A2')), [
+      note('note-a', 'row-4'),
+      note('note-b', 'row-6')
+    ])
+    expect(drawn.items.map(i => i.key)).toEqual(['note-a', 'note-b', 'row-10', 'row-11', 'row-12'])
+    // Read again with two more turns: they stay above the summary, not at the bottom beside the newest row.
+    const reread = withChatNotes(state(said(10, 'user', '[summary #1]'), said(13, 'user', 'Q3'), said(14, 'assistant', 'A3')), [
+      note('note-a', 'row-4'),
+      note('note-b', 'row-6')
+    ])
+    expect(reread.items.map(i => i.key)).toEqual(['note-a', 'note-b', 'row-10', 'row-13', 'row-14'])
+  })
+
+  it('still puts a note at the end when its anchor is newer than every drawn row', () => {
+    expect(withChatNotes(state(row('row-10'), row('row-12')), [note('note-9', 'row-20')]).items.map(i => i.key)).toEqual([
       'row-10',
       'row-12',
-      'note-5'
+      'note-9'
     ])
+  })
+
+  it('moves a running turn\'s boundary down by the notes it puts above it (desktop#1325 review)', () => {
+    const running = (turnFrom: number): TranscriptState => ({ ...state(row('row-10'), row('row-12')), running: true, turnFrom })
+    // A note above the window, as the resume sets the boundary past its rows: each row moves down by one.
+    const top = withChatNotes(running(2), [note('note-5', 'row-4')])
+    expect(top.items.map(i => i.key)).toEqual(['note-5', 'row-10', 'row-12'])
+    expect(top.turnFrom).toBe(3)
+    // A note placed before the turn's first row moves it down too; one after that row leaves it be.
+    expect(withChatNotes(running(1), [note('note-8', 'row-11')]).turnFrom).toBe(2)
+    expect(withChatNotes(running(1), [note('note-9', 'row-12')]).turnFrom).toBe(1)
+    // With no turn running there is no boundary to move.
+    expect(withChatNotes(state(row('row-10')), [note('note-5', 'row-4')]).turnFrom).toBeUndefined()
+  })
+
+  it('moves a running turn\'s boundary up when a note above it is removed (desktop#1325 review)', () => {
+    const output = (key: string): TranscriptItem => ({ kind: 'output', key, text: key, format: 'plain' }) as TranscriptItem
+    const running = { items: [output('note-a'), row('row-1'), row('row-2')], running: true, turnFrom: 2 } as TranscriptState
+    const gone = withoutChatNote(running, 'note-a')
+    expect(gone.items.map(i => i.key)).toEqual(['row-1', 'row-2'])
+    expect(gone.turnFrom).toBe(1)
+    // A note below the boundary leaves it be.
+    const below = withoutChatNote({ items: [row('row-1'), output('note-b')], running: true, turnFrom: 1 } as TranscriptState, 'note-b')
+    expect(below.items.map(i => i.key)).toEqual(['row-1'])
+    expect(below.turnFrom).toBe(1)
+    // A key that isn't drawn hands the state back as it was.
+    expect(withoutChatNote(running, 'note-z')).toBe(running)
   })
 
   it('keeps a long-chat notice above a note that goes to the top', () => {
