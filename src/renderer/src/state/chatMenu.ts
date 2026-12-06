@@ -41,7 +41,7 @@ export interface ChatMenuSteps {
 /**
  * Files a chat from any menu (list row, open chat's ⋯). The list draws a pinned chat under Pinned only, so a pinned
  * chat put in a category is unpinned with it (`unpin` answers whether Hermes took it) and the person is told; taking
- * it out of a category leaves its pin alone (issue 1238).
+ * it out of a category leaves its pin alone (issue 1238). A row with no `pinned` asks `unpin` to find out.
  */
 export function fileChat(
   file: (row: FileableRow, name: string | null) => void,
@@ -51,11 +51,28 @@ export function fileChat(
 ): void {
   file(row, name)
   const category = cleanName(name)
-  if (!category || !row.pinned || !unpin) return
+  // `pinned` left off is a row whose pin isn't known (a chat in a pop-out window or a project the list lacks): `unpin`
+  // reads the real state and answers false for a chat that isn't pinned.
+  if (!category || row.pinned === false || !unpin) return
   void unpin().then(
-    ok => (ok ? tell(t('“{title}” moved from Pinned to {category}.', { title: row.title || row.id, category })) : undefined),
+    ok => (ok ? tell(t('“{title}” moved from Pinned to {category}.', { title: row.title || t('Untitled chat'), category })) : undefined),
     () => undefined
   )
+}
+
+/**
+ * The unpin a filing runs for `row`. A row whose pin is `known` (the list's own) is unpinned as it is; one that isn't
+ * (a made row, a pop-out window) is read from Hermes first, and a chat it doesn't say is pinned is left alone.
+ * `row` for `categoryStep` loses `pinned` in that case, so `fileChat` asks.
+ */
+export function filingUnpin<R extends { pinned?: boolean }>(
+  row: R,
+  known: boolean,
+  readPinned: () => Promise<boolean | null>,
+  unpin: () => Promise<boolean>
+): { row: R; unpin: () => Promise<boolean> } {
+  if (known) return { row, unpin }
+  return { row: { ...row, pinned: undefined }, unpin: async () => ((await readPinned()) === true ? unpin() : false) }
 }
 
 /** The Category step (issue 3658, desktop#1287) for a row, from the host's filings; New Category asks for a name with `askName`. */

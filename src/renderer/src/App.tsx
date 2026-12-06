@@ -240,7 +240,7 @@ import { canDelete, duplicateBot, writeMeta } from './state/botActions'
 import { AskedQuestionBar, WorkPanel } from './components/WorkPanel'
 import { PanelTabs, workCount, type PanelTab } from './components/PanelTabs'
 import { ChatHeader } from './components/ChatHeader'
-import { categoryStep, chatMenuItems, projectChatRow, type ChatMenuSteps } from './state/chatMenu'
+import { categoryStep, chatMenuItems, filingUnpin, projectChatRow, type ChatMenuSteps } from './state/chatMenu'
 import { copyToClipboard } from './state/sessionRef'
 import { exportChat } from './state/chatExport'
 import { useChatCall } from './components/ChatCall'
@@ -257,7 +257,7 @@ import { VoiceLink, VoiceModeSettings } from './components/VoiceModeSettings'
 import { readAloud, readsRepliesAloud, setReadsRepliesAloud } from './state/readAloud'
 import { READ_ALOUD_SPEEDS, readAloudSpeed, setReadAloudSpeed, speedLabel } from './state/classicVoice'
 import { useCommands } from './state/useCommands'
-import { authorityMutation, busyOnGateway, moveChat, mutateSession } from './state/chatActions'
+import { authorityMutation, busyOnGateway, moveChat, mutateSession, readPinned } from './state/chatActions'
 import { branchPlan } from './state/branch'
 import { ROOM_CHATS_CAPABILITY, sameAsk, wrapUpPrompt, type PendingAsk, type RoomChatAgent } from './state/roomChats'
 import { openRoomChatHere } from './state/roomChatOpen'
@@ -2171,6 +2171,18 @@ function Shell({
 
   // The open chat's own menu (issue 448): its row's steps, where the Chats list has its row.
   const menuItemsFor = (row: ChatRow, more?: { skip?: Array<keyof ChatMenuSteps>; excludingProject?: string; folder?: string }) => {
+    // A pinned chat put in a category leaves Pinned, as the list does it (issue 1238). A made row (`skip` has pin) doesn't
+    // know its pin, so the filing reads Hermes' before unpinning.
+    const filing = filingUnpin(
+      row,
+      !more?.skip?.includes('pin'),
+      () => readPinned(gateway.http, row.id, row.profile),
+      async () => {
+        const ok = await chatAction(row, { pinned: false })
+        if (ok) dropFromSavedOrder(markHost, row, prefsHttp)
+        return ok
+      }
+    )
     const steps: ChatMenuSteps = {
       openBeside: besideFits && row.id !== selected.id && row.id !== beside?.id && sameProfileAs(row.profile, selected.profile) ? () => openBeside(row) : undefined,
       openInTab: chatWindowIds.includes(row.id) ? undefined : () => openRowInTab(row),
@@ -2201,12 +2213,7 @@ function Shell({
         to: target => moveToProject(row, target),
         folder: more?.folder
       },
-      category: categoryStep(chatCategories, row, () => askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 }), () => setManagingChatCategories(true), async () => {
-        // A pinned chat put in a category leaves Pinned, as the list does it (issue 1238).
-        const ok = await chatAction(row, { pinned: false })
-        if (ok) dropFromSavedOrder(markHost, row, prefsHttp)
-        return ok
-      }),
+      category: categoryStep(chatCategories, filing.row, () => askText(t('New Category'), '', { confirm: t('Create'), maxLength: 40 }), () => setManagingChatCategories(true), filing.unpin),
       read: { unread: isRowUnread(marks, row), toggle: () => toggleRead(row) },
       copy: copyToClipboard,
       exportChat: connected ? () => void exportChat(row.id, row.profile, row.title, tell) : undefined,
@@ -3658,6 +3665,7 @@ function Shell({
                   otherWaits={otherWaits}
                   onOtherProfile={showOtherProfile}
                   onPin={row => chatAction(row, { pinned: !row.pinned })}
+                  onUnpin={row => chatAction(row, { pinned: false })}
                   onRename={(row, title) => void chatAction(row, { title })}
                   onArchive={connected ? row => changeArchived(row, true) : undefined}
                   onArchived={connected ? () => setArchivedOpen(true) : undefined}

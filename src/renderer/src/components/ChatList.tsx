@@ -150,6 +150,8 @@ interface Props {
   /** A row's menu (right-click or ⋯): Pin or Unpin, Rename, Archive, Delete. */
   /** Returns whether Hermes accepted the change; a refused unpin keeps its saved place. */
   onPin?: (row: ChatRow) => Promise<boolean>
+  /** Takes a chat out of Pinned whatever its pin is now (a chat put in a category, issue 1238); `onPin` switches. */
+  onUnpin?: (row: ChatRow) => Promise<boolean>
   onRename?: (row: ChatRow, title: string) => void
   onArchive?: (row: ChatRow) => Promise<boolean>
   onDelete?: (row: ChatRow) => void
@@ -257,6 +259,7 @@ export function ChatList({
   onOtherProfile,
   otherProfile = null,
   onPin,
+  onUnpin,
   onRename,
   onArchive,
   onDelete,
@@ -396,7 +399,7 @@ export function ChatList({
   // A pinned chat put in a category leaves Pinned, as its Unpin line does it (issue 1238).
   async function unpinForCategory(row: ChatRow): Promise<boolean> {
     const scope = searchScope
-    const ok = await onPin?.(row)
+    const ok = await onUnpin?.(row)
     if (ok && latest.current.searchScope === scope) latest.current.dropPin(row)
     return !!ok
   }
