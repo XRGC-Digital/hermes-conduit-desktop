@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@shared/i18n'
 import type { ModelSwitch, OpenChat } from '../state/useChat'
-import { REASONING_LEVELS, groupModels, reasoningWord, typedModelId, typedModelProviders } from '../state/models'
+import { REASONING_LEVELS, groupModels, listedProviderRow, providersIncludingCurrent, reasoningWord, typedModelId, typedModelProviders } from '../state/models'
 import { Icon } from './icons'
 import { isPinned, pinnedRows, recentRows, type ModelPick } from '../state/modelQuickPicks'
 import { useModelQuickPicks, useModelVisibility } from './ModelOptions'
 import { modelHidden, visibleProviders } from '../state/modelVisibility'
 import { EditModelsButton, ModelVisibilityEditor } from './ModelVisibilityEditor'
-import { useModelCatalog } from '../state/modelCatalog'
+import { useModelCatalog, type ModelCatalog } from '../state/modelCatalog'
 import { ModelCatalogNote, RefreshModelsButton } from './ModelCatalogNote'
 import { ask } from '../state/dialogs'
 import { ModelCard, PickRow, ProviderHeader, QuickPickTiles, ReasoningSteps, SwitchRow, TypedIdRow } from './ModelSheet'
@@ -61,9 +61,24 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
   const catalog = useModelCatalog(params)
   // The profile's approval mode, when Hermes or the profile's config says one.
   const profileMode = approvalModeOf(chat.approvalMode)
-  const providers = catalog.providers
+  const listed = catalog.providers
   const { visibility } = useModelVisibility()
+  // Hermes lists a provider only when it can detect its credentials, so a chat can run on one with
+  // no row (an external-process plugin). The chat's model is folded in under its provider, so it has
+  // a row to check from the first frame, in All providers and the search too; what Edit hid stays
+  // hidden (desktop#1392, as the phone's #4078). It leaves once the chat is switched off it.
+  // The chat's provider as the catalog names it: a row is keyed by its slug, so one the session
+  // names by its display name, an alias or in another case is found first.
+  const chatModel = chat.model?.trim() ?? ''
+  const chatProvider = listedProviderRow(listed ?? [], chat.provider)?.slug || chat.provider?.trim() || ''
+  const providers = useMemo(
+    () => (chatModel && chatProvider ? providersIncludingCurrent(listed ?? [], chatModel, chatProvider) : listed),
+    [listed, chatModel, chatProvider]
+  )
   const shownProviders = useMemo(() => (providers ? visibleProviders(visibility, providers) : null), [providers, visibility])
+  // The notes under the models read the folded rows, so the chat's row never sits under "Loading…" or
+  // "No models are available from this gateway."; a failed read still says so.
+  const shownCatalog: ModelCatalog = { ...catalog, providers }
   useEffect(() => {
     search.current?.focus()
   }, [allProviders, editing])
@@ -106,12 +121,12 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
   // Checked against every listed row and what Edit hid, so a hidden model stays hidden once its row is gone.
   const typedId = typedModelId(query)
   const typedProviders =
-    typedId && catalog.answered ? typedModelProviders(providers ?? [], typedId, chat.provider).filter(provider => !modelHidden(visibility, provider.slug, typedId)) : []
+    typedId && catalog.answered ? typedModelProviders(listed ?? [], typedId, chatProvider).filter(provider => !modelHidden(visibility, provider.slug, typedId)) : []
   const quick = useModelQuickPicks()
-  const inUse: ModelPick | null = chat.model ? { model: chat.model, provider: chat.provider ?? '' } : null
+  const inUse: ModelPick | null = chatModel ? { model: chatModel, provider: chatProvider } : null
   const pinned = pinnedRows(quick.picks, shownProviders ?? [])
   const recent = recentRows(quick.picks, shownProviders ?? [], inUse)
-  const current = (model: string, provider: string) => model === chat.model && (!chat.provider || provider === chat.provider)
+  const current = (model: string, provider: string) => model === chatModel && (!chatProvider || provider === chatProvider)
 
   async function pick(model: string, provider: string) {
     // Kept models wait for Hermes' answer before one is picked.
@@ -175,7 +190,7 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
     <ModelCard
       title={t('Model')}
       model={chat.model || defaultModel || t('Model')}
-      provider={chat.provider}
+      provider={chatProvider}
       providers={providers}
       busy={!!busy && busy.includes('/')}
       actions={
@@ -221,7 +236,7 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
   return (
     <div className={`model-picker model-sheet${allProviders || searching ? ' tall' : ''}`} role="dialog" aria-label={t('Model')} ref={panel}>
       {editing ? (
-        <ModelVisibilityEditor providers={providers} openProvider={chat.provider} onDone={() => setEditing(false)} />
+        <ModelVisibilityEditor providers={listed} openProvider={chatProvider} onDone={() => setEditing(false)} />
       ) : allProviders ? (
         <>
           <div className="model-sheet-bar">
@@ -243,11 +258,11 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
           </div>
           {note ? <div className={`model-note${note.tone === 'error' ? ' error' : ''}`}>{note.text}</div> : null}
           <div className="model-list">
-            <ModelCatalogNote catalog={catalog} />
-            {!!providers?.length && !all.length ? <div className="model-note">{t('All providers are hidden. Click Edit to restore one.')}</div> : null}
+            <ModelCatalogNote catalog={shownCatalog} />
+            {!!listed?.length && !all.length ? <div className="model-note">{t('All providers are hidden. Click Edit to restore one.')}</div> : null}
             {all.map(group => {
               // The provider holding the model in use opens first.
-              const opened = toggled[group.slug] ?? group.slug === chat.provider
+              const opened = toggled[group.slug] ?? group.slug === chatProvider
               return (
                 <section key={group.slug} className="provider-section">
                   <ProviderHeader
@@ -256,7 +271,7 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
                     row={providers?.find(p => p.slug === group.slug)}
                     count={group.models.length}
                     open={opened}
-                    holdsPick={group.slug === chat.provider}
+                    holdsPick={group.slug === chatProvider}
                     onToggle={() => setToggled(s => ({ ...s, [group.slug]: !opened }))}
                   />
                   {opened ? group.models.map(model => row(model, group.slug, false)) : null}
@@ -275,7 +290,7 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
               <>
                 {providers && !matches.length ? <div className="model-note">{t('Nothing matches “{query}”.', { query: query.trim() })}</div> : null}
                 {matches.length ? <section className="model-group-card">{matches.map((m, i) => row(m.model, m.provider, true, i))}</section> : null}
-                <ModelCatalogNote catalog={catalog} />
+                <ModelCatalogNote catalog={shownCatalog} />
                 {typedId && typedProviders.length ? (
                   <TypedIdRow key={typedId} id={typedId}>{typedProviders.map(provider => row(typedId, provider.slug, true))}</TypedIdRow>
                 ) : null}
@@ -288,7 +303,7 @@ export function ModelPicker({ chat, profile, defaultModel, onClose, setModel, se
                     {recent.map(p => row(p.model, p.provider, true, undefined, true))}
                   </QuickPickTiles>
                 ) : null}
-                <ModelCatalogNote catalog={catalog} />
+                <ModelCatalogNote catalog={shownCatalog} />
                 <button className="model-all-providers" onClick={() => setAllProviders(true)}>
                   <Icon name="server" />
                   <span>{t('All providers')}</span>
