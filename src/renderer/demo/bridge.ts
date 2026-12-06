@@ -37,6 +37,16 @@ function listeners<T>() {
 
 const prefersDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
 
+/** The pretend update state ?update= picks (see demoUpdate). */
+function demoUpdateState() {
+  const which = demoUpdate()
+  return which === 'current'
+    ? { current: '1.1.10', off: null, auto: true, phase: 'none', checkedAt: Date.now() }
+    : which === 'ready'
+      ? { current: '1.1.10', off: null, auto: true, phase: 'ready', version: '1.1.11' }
+      : { current: '1.1.10', off: null, auto: false, phase: 'available', version: '1.1.11' }
+}
+
 export function createDemoBridge(): ConduitApi {
   const events = listeners<GatewayEventMessage>()
   const hermes = new DemoHermes(event => events.emit(event))
@@ -67,19 +77,13 @@ export function createDemoBridge(): ConduitApi {
     appIcon: prefersDark() ? 'dark' : 'light',
     // Settings > Updates and the dot on Settings' rail button: ?update= picks what Conduit has to show (see demoUpdate).
     updates: {
-      state: async () => {
-        const which = demoUpdate()
-        return which === 'current'
-          ? { current: '1.1.10', off: null, auto: true, phase: 'none', checkedAt: Date.now() }
-          : which === 'ready'
-            ? { current: '1.1.10', off: null, auto: true, phase: 'ready', version: '1.1.11' }
-            : { current: '1.1.10', off: null, auto: false, phase: 'available', version: '1.1.11' }
-      },
+      state: async () => demoUpdateState(),
       onState: nothing,
-      check: async () => null,
-      download: async () => null,
-      install: async () => null,
-      setAuto: async () => null
+      // Each button answers with the same pretend state, so the section never empties under a click.
+      check: async () => demoUpdateState(),
+      download: async () => demoUpdateState(),
+      install: async () => demoUpdateState(),
+      setAuto: async () => demoUpdateState()
     } as unknown as ConduitApi['updates'],
     status: async () => status,
     onStatus: nothing,
