@@ -144,18 +144,34 @@ describe('the line that points at Updates', () => {
   })
 
   // Settings is drawn inside App, which a mounted test can't reach; the demo smoke (scripts/demo-smoke.mjs) clicks these links in a browser.
-  const app = readFileSync(join(__dirname, '../src/renderer/src/App.tsx'), 'utf8').replace(/\s+/g, ' ')
+  // Read with every space taken out, and only the pieces that matter, so a reformat of the JSX around them breaks nothing.
+  const app = readFileSync(join(__dirname, '../src/renderer/src/App.tsx'), 'utf8').replace(/\s+/g, '')
+  const at = (needle: string, from = 0) => app.indexOf(needle.replace(/\s+/g, ''), from)
+  const viewAt = (name: string) => at(`view === '${name}'`)
+  const notice = (text: string) => `<UpdatesNoticetext={t('${text}')}onOpen={()=>setPage('updates')}/>`
   it('reads App (positive control)', () => {
-    expect(app).toContain("if (view === 'updates')")
+    expect(viewAt('updates')).toBeGreaterThan(-1)
+    expect(viewAt('windows')).toBeGreaterThan(-1)
+    expect(at('part="gateway"')).toBeGreaterThan(-1)
   })
   it('is on Windows & startup and, while a host is shown, on Connection, each opening the Updates page', () => {
-    const windows = app.slice(app.indexOf("if (view === 'windows')"), app.indexOf("if (view === 'updates')"))
-    expect(windows).toContain("<UpdatesNotice text={t('Conduit and Hermes updates are in one place now.')} onOpen={() => setPage('updates')} />")
-    expect(app).toContain("{status.url ? ( <> <UpdatesNotice text={t('Hermes updates are on the Updates page.')} onOpen={() => setPage('updates')} /> <HostActions host={status.url} connected={status.phase === 'open'} part=\"gateway\" />")
+    const windows = at(notice('Conduit and Hermes updates are in one place now.'))
+    expect(windows).toBeGreaterThan(viewAt('windows'))
+    expect(windows).toBeLessThan(viewAt('updates'))
+    const connection = at(notice('Hermes updates are on the Updates page.'))
+    expect(connection).toBeGreaterThan(-1)
+    // Under the `status.url ?` that shows a host, and before the gateway line it sits above.
+    expect(at('status.url?', connection - 80)).toBeGreaterThan(-1)
+    expect(at('part="gateway"', connection)).toBeGreaterThan(connection)
+    expect(at('part="gateway"', connection) - connection).toBeLessThan(200)
   })
   it('draws Conduit’s update and Hermes’ on the Updates page, Hermes only with a host', () => {
-    const page = app.slice(app.indexOf("if (view === 'updates')"))
-    expect(page.slice(0, 600)).toContain("<UpdatesSetting /> {status.url ? <HostActions host={status.url} connected={status.phase === 'open'} part=\"update\" /> : null}")
+    const page = app.slice(viewAt('updates'), viewAt('updates') + 600)
+    const conduit = page.indexOf('<UpdatesSetting/>')
+    const hermes = page.indexOf('part="update"')
+    expect(conduit).toBeGreaterThan(-1)
+    expect(hermes).toBeGreaterThan(conduit)
+    expect(page.slice(conduit, hermes)).toContain('status.url?')
   })
 })
 

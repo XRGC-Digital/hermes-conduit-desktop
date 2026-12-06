@@ -110,6 +110,8 @@ describe('the demo’s world, read by the app', () => {
     expect(ids.size).toBe(LINKS.length)
   })
 
+  afterEach(() => void vi.unstubAllGlobals())
+
   it('says Hermes is up to date', async () => {
     const { hermes } = demo()
     expect(parseUpdateCheck(await hermes.http('GET', '/api/hermes/update/check'))?.updateAvailable).toBe(false)
@@ -125,7 +127,10 @@ describe('the demo’s world, read by the app', () => {
     expect(await ask('?update=ready')).toMatchObject({ which: 'ready', hermes: { updateAvailable: false } })
     expect(await ask('?update=available')).toMatchObject({ which: 'available', hermes: { updateAvailable: true, sourceVersion: '0.24.0' } })
     expect(await ask('?update=nonsense')).toMatchObject({ which: 'current' })
-    vi.unstubAllGlobals()
+  })
+
+  it('leaves the page’s own location in place once that test is over, even when it failed', () => {
+    expect((globalThis as { location?: { search?: string } }).location?.search).not.toBe('?update=nonsense')
   })
 
   it('answers a call it doesn’t know as a dashboard without that route', async () => {

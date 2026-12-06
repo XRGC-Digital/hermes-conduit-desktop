@@ -11,6 +11,7 @@
  * (updates is the exception: Settings > Updates has a pretend state to show).
  */
 import type { ConduitApi, ConnectionStatus, GatewayEventMessage, RpcOutcome } from '../../shared/ipc'
+import type { UpdateState } from '../../shared/updates'
 import { DemoHermes, demoUpdate } from './hermes'
 import { installPretendMicrophone } from './microphone'
 
@@ -38,7 +39,7 @@ function listeners<T>() {
 const prefersDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
 
 /** The pretend update state ?update= picks (see demoUpdate). */
-function demoUpdateState() {
+function demoUpdateState(): UpdateState {
   const which = demoUpdate()
   return which === 'current'
     ? { current: '1.1.10', off: null, auto: true, phase: 'none', checkedAt: Date.now() }
@@ -79,12 +80,12 @@ export function createDemoBridge(): ConduitApi {
     updates: {
       state: async () => demoUpdateState(),
       onState: nothing,
-      // Each button answers with the same pretend state, so the section never empties under a click.
+      // Check and the switch answer with the same pretend state, so the section never empties under a click; Download and Restart change nothing.
       check: async () => demoUpdateState(),
-      download: async () => demoUpdateState(),
-      install: async () => demoUpdateState(),
+      download: async () => {},
+      install: () => {},
       setAuto: async () => demoUpdateState()
-    } as unknown as ConduitApi['updates'],
+    },
     status: async () => status,
     onStatus: nothing,
     onEvent: listener => events.add(listener),

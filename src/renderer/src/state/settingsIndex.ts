@@ -224,8 +224,8 @@ function drawnSettings(): IndexedSetting[] {
     { id: 'windows.lock', label: t('Lock'), page: 'windows' },
     { id: 'windows.graphics', label: t('Graphics'), page: 'windows', terms: [t('Use graphics acceleration')] },
     // Updates.
-    { id: 'updates.app', label: t('Conduit for desktop'), page: 'updates', terms: [t('Updates'), t('Installed'), t('Available'), t('Install updates automatically'), t('Restart to Update')] },
-    { id: 'updates.hermes', label: 'Hermes', page: 'updates', terms: [t('Update Hermes'), t('Version'), t('Installed'), t('Available')], needs: 'host' },
+    { id: 'updates.app', label: t('Conduit for desktop'), page: 'updates', terms: [t('Updates'), t('Installed'), t('Available'), t('Check for Updates'), t('Download'), t('Install updates automatically'), t('Restart to Update')] },
+    { id: 'updates.hermes', label: 'Hermes', page: 'updates', terms: [t('Update Hermes'), t('Version'), t('Installed'), t('Available'), t('Check for Updates'), t("What's new")], needs: 'host' },
     // Connection.
     { id: 'connection.status', label: t('Connection'), page: 'connection', terms: [t('Connected'), t('Not connected')] },
     {
