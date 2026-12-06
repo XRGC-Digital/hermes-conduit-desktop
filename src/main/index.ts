@@ -142,7 +142,7 @@ import { flushStorageBackup, saveStorageBackup, storageBackup } from './storageB
 import { checkForUpdates, downloadUpdate, installUpdate, setAutoUpdate, startUpdates, updateState } from './updates'
 import { applyOverlay, cleanCount, cleanImage, setAppBadge } from './appBadge'
 import { createDashboardWindow, readOpenDashboardWindows, writeOpenDashboardWindows } from './dashboardWindows'
-import { dashboardWindowFor, dashboardWindowsDue, dashboardWindowsForNextLaunch, windowsWaiting, type DashboardReopen } from '../shared/dashboardWindows'
+import { dashboardWindowFor, dashboardWindowsDue, keptWaitsCounted, dashboardWindowsForNextLaunch, windowsWaiting, type DashboardReopen } from '../shared/dashboardWindows'
 
 const isMac = process.platform === 'darwin'
 /** No input for this long and Conduit isn't in use here (state/computerInUse). */
@@ -198,6 +198,64 @@ function sendCommand(action: MenuAction): void {
   if (target && !target.isDestroyed()) target.webContents.send(IPC.menu, action)
 }
 
+/**
+ * The Hermes window used last, the main window or a dashboard window (a window per Hermes, stage 2c): the Live Call
+ * shortcuts and Quick Ask go to its Hermes, as the person was just there.
+ */
+let frontWindow: BrowserWindow | null = null
+function noteFront(window: BrowserWindow): void {
+  window.on('focus', () => (frontWindow = window))
+  window.on('closed', () => {
+    if (frontWindow === window) frontWindow = null
+  })
+}
+
+/** The dashboard window used last, when it's the Hermes window used last; null for the main window. */
+function frontDashboardWindow(): BrowserWindow | null {
+  const front = frontWindow
+  return front && !front.isDestroyed() && dashboardPages.has(front.webContents.id) ? front : null
+}
+
+/** The pages with a call running in them (the main window's or a dashboard window's, a docked chat's included), by webContents id. */
+const callingPages = new Set<number>()
+/** The Live call window has a call (told to the main window, which brings it forward rather than start another). */
+let windowCallRunning = false
+
+/**
+ * A Live Call shortcut's command: to the window with a call running, which brings it forward rather than start a
+ * second one; else to the dashboard window used last, else the main window.
+ */
+function sendToFront(action: MenuAction): void {
+  for (const id of callingPages) {
+    const page = webContents.fromId(id)
+    if (!page || page.isDestroyed()) continue
+    if (dashboardPages.has(id)) page.send(IPC.menu, action)
+    else sendCommand(action)
+    return
+  }
+  const front = windowCallRunning ? null : frontDashboardWindow()
+  if (front) front.webContents.send(IPC.menu, action)
+  else sendCommand(action)
+}
+
+/** Quick Ask asks the Hermes of the window used last: shown, it follows it, and hears that Hermes' status. */
+function toggleQuickAsk(): void {
+  quickAsk.toggle(contents => {
+    const front = frontDashboardWindow()
+    aimQuickAsk(contents, front ? (windowHosts.get(front.webContents.id) ?? null) : null)
+  })
+}
+
+/** Quick Ask on `host` (a dashboard window's Hermes), or on the main window's for null. */
+function aimQuickAsk(contents: Electron.WebContents, host: string | null): void {
+  const was = windowHosts.get(contents.id) ?? null
+  if (host === was) return
+  if (host) windowHosts.set(contents.id, host)
+  else windowHosts.delete(contents.id)
+  eventRouter.forget(contents.id)
+  contents.send(IPC.statusChanged, host ? (keptHosts.connection(host)?.current() ?? ({ phase: 'connecting', url: host } satisfies ConnectionStatus)) : connection.current())
+}
+
 const quickAsk = new QuickAsk()
 /**
  * The global shortcuts picked in Settings: Quick Ask's; the Live call's,
@@ -207,9 +265,9 @@ const quickAsk = new QuickAsk()
  * the small window when no chat is open (Eric, 2026-11-29).
  */
 const hotkeys: Record<HotkeyName, GlobalHotkey> = {
-  quickAsk: new GlobalHotkey(() => quickAsk.toggle()),
-  liveCall: new GlobalHotkey(() => sendCommand('live-call')),
-  liveCallHere: new GlobalHotkey(() => sendCommand('live-call-here'))
+  quickAsk: new GlobalHotkey(() => toggleQuickAsk()),
+  liveCall: new GlobalHotkey(() => sendToFront('live-call')),
+  liveCallHere: new GlobalHotkey(() => sendToFront('live-call-here'))
 }
 const HOTKEY_NAMES = Object.keys(hotkeys) as HotkeyName[]
 const showHotkeys = () => tray.setHotkeys(hotkeys.quickAsk.held, hotkeys.liveCall.held)
@@ -225,8 +283,8 @@ const dockPresence = isMac && app.dock
   : null
 
 const tray = new ConduitTray({
-  quickAsk: () => quickAsk.toggle(),
-  liveCall: () => sendCommand('live-call'),
+  quickAsk: () => toggleQuickAsk(),
+  liveCall: () => sendToFront('live-call'),
   window: () => mainWindow,
   showWindow,
   command: sendCommand,
@@ -678,12 +736,16 @@ function openDashboardWindow(url: string, reopen?: WindowPlace): boolean {
     dashboardPages.delete(id)
     dashboardCounts.delete(id)
     showWindowsWaiting()
+    // Quick Ask on this Hermes goes back to the main window's.
+    const asking = quickAsk.contents()
+    if (asking && windowHosts.get(asking.id) === url) aimQuickAsk(asking, null)
     keptHosts.sync(connection.current())
     rememberChatWindowsSoon()
   })
   dashboardBrowsers.set(url, window)
   dashboardPages.add(id)
   windowHosts.set(id, url)
+  noteFront(window)
   watchDockedChats(window)
   keptHosts.sync(connection.current())
   rememberChatWindowsSoon()
@@ -701,7 +763,7 @@ function savedUrls(): string[] {
  */
 function showWindowsWaiting(): void {
   // The main window's Needs you counts a combined Hermes only while its kept connection is live.
-  const live = new Set(keptHosts.list().filter(h => h.state === 'live').map(h => h.url))
+  const live = new Set(keptHosts.list().filter(h => keptWaitsCounted(h.state)).map(h => h.url))
   const combined = (hostStore.list?.() ?? []).filter(h => h.combined && live.has(h.url)).map(h => h.url)
   const counts = [...dashboardCounts].flatMap(([id, count]) => {
     const host = windowHosts.get(id)
@@ -761,6 +823,7 @@ const keptHosts: KeptHosts = new KeptHosts({
     }
     closeStrandedChatWindows()
     // A combined Hermes' waits move between the main window's count and its own window's as its connection comes and goes.
+    // Until the main window has read its own again, the sum can be off by that Hermes' waits for a moment.
     showWindowsWaiting()
   },
   onHermesName: (url, name) => noteHermesName(url, name),
@@ -889,6 +952,7 @@ function createWindow(): void {
     }
   })
   mainWindow = window
+  noteFront(window)
   keepWindowPlace(window, 'main', place)
   watchWindowFreezes(window)
   watchDockedChats(window)
@@ -967,13 +1031,34 @@ function registerIpc(): void {
     dashboardCounts.set(id, { waiting: dashboardCounts.get(id)?.waiting ?? 0, badge: cleanCount(count) })
     showWindowsWaiting()
   })
+  // A call running in the main window's page or a dashboard window's: the Live Call shortcuts go there (sendToFront).
+  ipcMain.on(IPC.pageCalling, (event, calling: unknown) => {
+    const id = event.sender.id
+    if (calling !== true) {
+      callingPages.delete(id)
+      return
+    }
+    if (callingPages.has(id)) return
+    callingPages.add(id)
+    event.sender.once('destroyed', () => callingPages.delete(id))
+  })
   // New Window and Settings from a dashboard window are the main window's: it comes forward and does them there.
   ipcMain.on(IPC.toMainWindow, (_event, action: unknown) => {
     if (action !== 'new-window' && action !== 'settings') return
     showWindow()
     sendCommand(action)
   })
-  ipcMain.on(IPC.windowShow, () => showWindow())
+  // A dashboard window shows itself (its Live Call in This Chat); any other page, the main window.
+  ipcMain.on(IPC.windowShow, event => {
+    const own = dashboardPages.has(event.sender.id) ? BrowserWindow.fromWebContents(event.sender) : null
+    if (!own || own.isDestroyed()) {
+      showWindow()
+      return
+    }
+    if (own.isMinimized()) own.restore()
+    own.show()
+    own.focus()
+  })
   ipcMain.on(IPC.language, event => {
     const choice = languageChoice()
     event.returnValue = { choice, resolved: resolvedLanguage(choice) }
@@ -1069,8 +1154,20 @@ function registerIpc(): void {
   ipcMain.handle(IPC.graphics, () => currentGraphics())
   ipcMain.handle(IPC.setGraphics, (_event, on: unknown) => (typeof on === 'boolean' ? setGraphics(on) : currentGraphics()))
   ipcMain.on(IPC.restartApp, () => restartApp())
-  ipcMain.on(IPC.openChat, (_event, chat: OpenChatRequest) => {
+  ipcMain.on(IPC.openChat, (event, chat: OpenChatRequest) => {
+    if (!chat || typeof chat !== 'object') return
     quickAsk.hide()
+    // A chat on a Hermes with a window of its own opens there (Quick Ask's Open in Conduit on it, a chat window's Open in Main Window).
+    const host = (typeof chat?.host === 'string' && chat.host) || farHost(event.sender.id)
+    const own = host ? dashboardBrowsers.get(host) : undefined
+    if (own && !own.isDestroyed()) {
+      if (own.isMinimized()) own.restore()
+      own.show()
+      own.focus()
+      const { host: _host, ...here } = chat
+      own.webContents.send(IPC.openChat, here)
+      return
+    }
     showWindow()
     mainWindow?.webContents.send(IPC.openChat, chat)
   })
@@ -1302,6 +1399,7 @@ function registerIpc(): void {
   /** A call window closed mid-call waits on its call ending (see openChatWindow). */
   let afterWindowCall: (() => void) | null = null
   const tellWindowCall = (calling: boolean) => {
+    windowCallRunning = calling
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.windowCall, calling)
   }
   const windowCallGone = () => {

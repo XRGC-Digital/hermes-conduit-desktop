@@ -1197,6 +1197,10 @@ function Shell({
   useEffect(() => {
     if ((calling || dockedCalling) && windowCallingRef.current) window.conduit.endWindowCall()
   }, [calling, dockedCalling])
+  // The Live Call shortcuts come to the window with a call running, from whichever Hermes window is in front.
+  useEffect(() => {
+    window.conduit.setCalling?.(calling || dockedCalling)
+  }, [calling, dockedCalling])
   const mainCalls = useRef({ calling, dockedCalling })
   mainCalls.current = { calling, dockedCalling }
   useEffect(() => {
