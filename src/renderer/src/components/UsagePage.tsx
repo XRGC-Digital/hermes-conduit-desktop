@@ -9,6 +9,7 @@ import {
   isEmptyReport,
   moneyLabel,
   parseQuotas,
+  quotaSummary,
   parseUsage,
   periodDays,
   periodLabel,
@@ -24,7 +25,7 @@ import {
   type UsageReport
 } from '../state/usage'
 import { Quota } from './QuotaView'
-import { notePlanLimitsRead, quotasKey, quotasParams } from '../state/planLimits'
+import { notePlanLimitsRead, quotasKey, quotasParams, useRefreshAtQuotaReset } from '../state/planLimits'
 import { useMouseBack } from '../state/mouseBack'
 import { Select } from './Select'
 import { PageLoading } from './PageLoading'
@@ -100,6 +101,7 @@ export function UsagePage({ bots, profile: initialProfile, onBack }: Props) {
   const [profile, setProfile] = useState(initialProfile)
   const [report, setReport] = useState<UsageReport | null>(null)
   const [quotas, setQuotas] = useState<ProviderQuota[] | null>(null)
+  const quotaNow = useRefreshAtQuotaReset(quotas)
   const [failure, setFailure] = useState<UsageFailure | null>(null)
   const [loading, setLoading] = useState(false)
   const generation = useRef(0)
@@ -267,11 +269,11 @@ export function UsagePage({ bots, profile: initialProfile, onBack }: Props) {
         <PageLoading />
       )}
 
-      {quotas ? (
+      {quotas && quotas.some(quota => quotaSummary(quota, quotaNow)) ? (
         <section className="pset-section">
           <h2>{t('Provider quota')}</h2>
-          {quotas.map(quota => (
-            <Quota key={quota.slug} quota={quota} language={language} />
+          {quotas.filter(quota => quotaSummary(quota, quotaNow)).map(quota => (
+            <Quota key={quota.slug} quota={quota} language={language} now={quotaNow} />
           ))}
           <p className="meta">
             {t('Shown for providers that report a quota, such as subscription sign-ins. Hermes checks it in the background, so refresh if one is missing.')}
