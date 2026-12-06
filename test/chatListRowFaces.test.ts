@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { botTitle, keptRosters, type Bot } from '../src/renderer/src/state/bots'
 import { markKey } from '../src/renderer/src/state/chatMarks'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,7 +10,7 @@ vi.mock('../src/renderer/src/gateway', () => ({
   GatewayError: class extends Error {}
 }))
 
-const bot = (name: string, isDefault = false) => ({ name, title: name[0].toUpperCase() + name.slice(1), isDefault, pinned: false, hidden: false, hasAvatar: false, face: 0 })
+const bot = (name: string, isDefault = false): Bot => ({ name, title: botTitle(undefined, name, isDefault), isDefault, pinned: false, hidden: false, hasAvatar: false, face: 0, meta: {} })
 const bots = [bot('default', true), bot('atlas'), bot('orion')]
 const now = Date.now()
 const rows = [
@@ -19,6 +20,7 @@ const rows = [
 ]
 
 beforeEach(() => {
+  keptRosters.clear()
   localStorage.clear()
   document.body.innerHTML = ''
   ;(window as unknown as { conduit: unknown }).conduit = new Proxy(
@@ -61,7 +63,7 @@ describe('the bot’s face on each row in All (desktop#1260, the phone’s badge
     for (const [title, name, preview] of [
       ['Alpha chat', 'Atlas', 'first words'],
       ['Beta chat', 'Orion', 'second words'],
-      ['Gamma chat', 'Default', 'third words']
+      ['Gamma chat', 'Hermes', 'third words']
     ]) {
       const row = rowOf(host, title)
       const face = faceOf(row)
@@ -128,6 +130,34 @@ describe('the bot’s face on each row in All (desktop#1260, the phone’s badge
     expect(row).toBeDefined()
     expect(host.querySelector('.row-face')).toBeNull()
     expect(metaOf(row)).toBe('Atlas · first words')
+    act(() => root.unmount())
+  })
+
+  it('finds the bot of a row whose profile differs in case from the roster, as All lists it', async () => {
+    const { host, root } = await renderList({ rows: [{ ...rows[0], profile: 'ATLAS' }, rows[1]] })
+    const row = rowOf(host, 'Alpha chat')
+    expect(faceOf(row)?.getAttribute('aria-label')).toBe('Atlas')
+    expect(metaOf(row)).toBe('first words')
+    expect(row.classList.contains('has-face')).toBe(true)
+    act(() => root.unmount())
+  })
+
+  it('leads another dashboard’s row with the face of its bot from that host’s roster, not the \"Name · \" text', async () => {
+    const url = 'https://other.example'
+    keptRosters.set(url, { bots: [bot('default', true), bot('zed')], hidden: [], protocol: false, at: now })
+    const otherRows = [
+      { id: 'o1', title: 'Remote chat', preview: 'remote words', activeAt: now - 500, pinned: false, profile: 'Zed', host: url },
+      { id: 'o2', title: 'Unknown chat', preview: 'lost words', activeAt: now - 600, pinned: false, profile: 'ghost', host: url }
+    ]
+    const { host, root } = await renderList({ otherRows })
+    const row = rowOf(host, 'Remote chat')
+    expect(faceOf(row)?.getAttribute('aria-label')).toBe('Zed')
+    expect(row.classList.contains('has-face')).toBe(true)
+    expect(metaOf(row)).toBe('remote words')
+    // A profile its host's roster doesn't name keeps the text.
+    const lost = rowOf(host, 'Unknown chat')
+    expect(faceOf(lost)).toBeNull()
+    expect(metaOf(lost)).toBe('ghost · lost words')
     act(() => root.unmount())
   })
 })

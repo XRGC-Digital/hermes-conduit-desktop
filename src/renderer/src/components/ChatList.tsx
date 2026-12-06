@@ -9,7 +9,7 @@ import { underSource } from '../state/voiceList'
 import { includedInAll, newChatProfiles, profileGroups, readClosedSections, readGroupByProfile, readLeftOut, shownInAll, writeClosedSections, writeGroupByProfile, writeLeftOut } from '../state/profileGroups'
 import { matchesBot } from '../state/botSearch'
 import { foldedKeyForSelection, sectionFolded, sectionRows, startOfDay, timeLabel, type ChatRow, type UnreadProfile } from '../state/chats'
-import type { Bot } from '../state/bots'
+import { keptRosters, type Bot } from '../state/bots'
 import { BotAvatar } from './BotsHome'
 import { t } from '@shared/i18n'
 import { HideListButton } from './HideListButton'
@@ -778,9 +778,16 @@ export function ChatList({
   }
   // The phone's row picture (V2ChatsView badgesRows: All, not grouped by profile, whose section says whose chat it
   // is): each row's bot leads it as a face in place of the "Name · " text. A search lists matches, so its rows keep the text.
-  const botsByName = useMemo(() => new Map((bots ?? []).map(b => [b.name, b])), [bots])
+  // Looked up the way shownInAll names a row's profile (lower-cased), so a row All lists always finds its bot.
+  const botsByName = useMemo(() => new Map((bots ?? []).map(b => [b.name.toLowerCase(), b])), [bots])
   const rowFaces = canGroup && !grouped && !query.trim()
-  const rowBot = (row: ChatRow): Bot | null => (rowFaces ? (botsByName.get(row.profile || 'default') ?? null) : null)
+  // Another dashboard's row takes its face from that host's own roster (kept while it is connected), its picture read from that host.
+  const rowBot = (row: ChatRow): Bot | null => {
+    if (!rowFaces) return null
+    const name = (row.profile || 'default').toLowerCase()
+    if (!isOther(row)) return botsByName.get(name) ?? null
+    return keptRosters.get(row.host)?.bots.find(b => b.name.toLowerCase() === name) ?? null
+  }
 
   // Bring the open chat into view once its row is there: a chat just made
   // from the composer shows up a moment after its first send.
@@ -1167,6 +1174,7 @@ export function ChatList({
                 !!marks && nesting.children.has(row.id) && !(expandedNests.has(row.id) || openAncestors.has(row.id)) && descendants(nesting, row).some(r => showsUnread(marks, r, r.id === selectedId))
               if (isOther(row)) {
                 const badge = badgeFor?.(row.host) ?? null
+                const otherFace = rowBot(row)
                 return (
                   <div
                     key={`${row.host}\n${row.id}`}
@@ -1182,7 +1190,12 @@ export function ChatList({
                     }
                   >
                     {/* Open in place (docked in the chat pane), it's marked as this dashboard's open chat is. */}
-                    <button className="row" aria-current={row.id === selectedId ? 'true' : undefined} onClick={() => onOpenOther?.(row)}>
+                    <button className={otherFace ? 'row has-face' : 'row'} aria-current={row.id === selectedId ? 'true' : undefined} onClick={() => onOpenOther?.(row)}>
+                      {otherFace ? (
+                        <span className="row-face" role="img" aria-label={otherFace.title}>
+                          <BotAvatar bot={otherFace} size={30} host={row.host} />
+                        </span>
+                      ) : null}
                       <span className="row-top">
                         <span className="row-title">
                           {badge ? <HostBadgeMark badge={badge} /> : null}
@@ -1195,9 +1208,9 @@ export function ChatList({
                         </span>
                         <span className="meta row-time">{timeLabel(row.activeAt, today)}</span>
                       </span>
-                      {row.preview || (row.profile && row.profile !== 'default') ? (
+                      {row.preview || (!otherFace && row.profile && row.profile !== 'default') ? (
                         <span className="meta">
-                          {row.profile && row.profile !== 'default' ? `${row.profile} · ` : ''}
+                          {!otherFace && row.profile && row.profile !== 'default' ? `${row.profile} · ` : ''}
                           {row.preview ?? ''}
                         </span>
                       ) : null}
