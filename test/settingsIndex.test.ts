@@ -174,6 +174,22 @@ describe('the update rows, moved to the Updates page (#1236)', () => {
     expect(land('check for updates').filter(r => r.startsWith('connection/') || r.startsWith('windows/'))).toEqual([])
   })
 
+  it('answers every word the old Windows & startup and Connection rows, and the update buttons, said', () => {
+    for (const [query, id] of [
+      ['updates', 'updates.app'],
+      ['install updates automatically', 'updates.app'],
+      ['update hermes', 'updates.hermes'],
+      ['version', 'updates.hermes'],
+      ['check for updates', 'updates.app'],
+      ['check for updates', 'updates.hermes'],
+      ['download', 'updates.app'],
+      ['what\'s new', 'updates.hermes']
+    ]) {
+      expect(land(query), query).toContain(`updates/${id}`)
+    }
+    expect(land('check for updates').filter(r => !r.startsWith('updates/'))).toEqual([])
+  })
+
   it('offers Hermes’ rows only with a host, and names the page in This app after Windows & startup', () => {
     expect(index.find(e => e.id === 'updates.hermes')?.needs).toBe('host')
     expect(index.find(e => e.id === 'updates.app')?.needs).toBeUndefined()
