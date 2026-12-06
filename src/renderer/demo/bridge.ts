@@ -7,10 +7,11 @@
  * The members the demo answers are typed against ConduitApi, so a change to
  * the bridge that the demo misses fails the typecheck. Everything else (the
  * computer's own features: updates, hotkeys, windows, sign-in) answers as an
- * app with nothing set: a listener that never fires, a call that does nothing.
+ * app with nothing set: a listener that never fires, a call that does nothing
+ * (updates is the exception: Settings > Updates has a pretend state to show).
  */
 import type { ConduitApi, ConnectionStatus, GatewayEventMessage, RpcOutcome } from '../../shared/ipc'
-import { DemoHermes } from './hermes'
+import { DemoHermes, demoUpdate } from './hermes'
 import { installPretendMicrophone } from './microphone'
 
 const HOST = 'https://demo.hermesconduit.app'
@@ -64,6 +65,22 @@ export function createDemoBridge(): ConduitApi {
     language: { choice: 'system', resolved: 'en' },
     theme: prefersDark() ? 'dark' : 'light',
     appIcon: prefersDark() ? 'dark' : 'light',
+    // Settings > Updates and the dot on Settings' rail button: ?update= picks what Conduit has to show (see demoUpdate).
+    updates: {
+      state: async () => {
+        const which = demoUpdate()
+        return which === 'current'
+          ? { current: '1.1.10', off: null, auto: true, phase: 'none', checkedAt: Date.now() }
+          : which === 'ready'
+            ? { current: '1.1.10', off: null, auto: true, phase: 'ready', version: '1.1.11' }
+            : { current: '1.1.10', off: null, auto: false, phase: 'available', version: '1.1.11' }
+      },
+      onState: nothing,
+      check: async () => null,
+      download: async () => null,
+      install: async () => null,
+      setAuto: async () => null
+    } as unknown as ConduitApi['updates'],
     status: async () => status,
     onStatus: nothing,
     onEvent: listener => events.add(listener),
