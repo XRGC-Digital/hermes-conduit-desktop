@@ -41,9 +41,11 @@ describe('the Artifacts page across combined dashboards', () => {
   it("pages this host past a page with none of the chip's before another host's older rows, and hides gone files", async () => {
     // This host's newest page of a long history holds no images; its next one does.
     http.mockImplementation(async (_method: string, path: string) =>
-      path.includes('before=30')
-        ? { ok: true, items: [row('/here/new.png', 5_000)], next_before: null }
-        : { ok: true, items: [], next_before: 30 }
+      path.includes('/capabilities')
+        ? { ok: true, version: '0.241.2', capabilities: ['artifacts'] }
+        : path.includes('before=30')
+          ? { ok: true, items: [row('/here/new.png', 5_000)], next_before: null }
+          : { ok: true, items: [], next_before: 30 }
     )
     const path = '../src/renderer/src/components/ArtifactsPanel.tsx'
     const { ArtifactsPanel } = (await import(/* @vite-ignore */ path)) as { ArtifactsPanel: unknown }
@@ -64,7 +66,7 @@ describe('the Artifacts page across combined dashboards', () => {
     )
     await settle()
     // Gone files are left out by default, on both hosts.
-    expect(http.mock.calls[0]![1]).toContain('missing=hide')
+    expect(http.mock.calls.some(c => String(c[1]).includes('/artifacts') && String(c[1]).includes('missing=hide'))).toBe(true)
     expect(farPaths.some(p => p.includes('missing=hide'))).toBe(true)
     // The far host's old row waits: this host may hold newer ones.
     expect(host.textContent).not.toContain('old.png')
@@ -1071,6 +1073,84 @@ describe('a chat’s own list gives each row the time it was created (desktop is
     expect(shown).toHaveLength(1)
     expect(shown[0]).toContain(clock(SAVED))
     expect(shown[0]).not.toContain(clock(MADE))
+    act(() => root.unmount())
+  })
+})
+
+describe('the Artifacts page: Videos and Audios wait for the host groups', () => {
+  const PANEL = '../src/renderer/src/components/ArtifactsPanel.tsx'
+  const KIND_NAMES = ['All', 'Images', 'Videos', 'Audios', 'Pages', 'Files', 'Links']
+  const chips = (host: HTMLElement) =>
+    [...host.querySelectorAll('.artifact-chips button')]
+      .map(button => button.textContent?.trim() ?? '')
+      .filter(label => KIND_NAMES.includes(label))
+  const draw = async (props: Record<string, unknown> = {}) => {
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ PANEL)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [], ...props } as never)))
+    await settle()
+    return { host, root }
+  }
+  const caps = (capabilities: string[]) => ({ ok: true, version: '0.241.3', capabilities })
+
+  it('offers Videos and Audios where this host reports them, and keeps the five where it does not', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities') ? caps(['artifacts', 'artifact-video-audio']) : { ok: true, items: [], next_before: null }
+    )
+    const serving = await draw()
+    expect(chips(serving.host)).toEqual(['All', 'Images', 'Videos', 'Audios', 'Pages', 'Files', 'Links'])
+    act(() => serving.root.unmount())
+
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities') ? caps(['artifacts']) : { ok: true, items: [], next_before: null }
+    )
+    const older = await draw()
+    expect(chips(older.host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
+    act(() => older.root.unmount())
+  })
+
+  it('keeps them hidden while a live host in the group has an older plugin', async () => {
+    const far = 'https://far-without-kinds.example'
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities') ? caps(['artifacts', 'artifact-video-audio']) : { ok: true, items: [], next_before: null }
+    )
+    ;(window as unknown as { conduit: unknown }).conduit = {
+      keptHttp: async (_url: string, path: string) =>
+        path === '/api/profiles'
+          ? { ok: true, result: { profiles: [{ name: 'default' }] } }
+          : path.includes('/capabilities')
+            ? { ok: true, result: caps(['artifacts']) }
+            : { ok: true, result: { ok: true, items: [], next_before: null } }
+    }
+    const { host, root } = await draw({
+      kept: [{ url: far, state: 'live' }],
+      dashboards: [
+        { url: 'https://here.example', name: 'Here', badge: null },
+        { url: far, name: 'Far', badge: null }
+      ]
+    })
+    expect(chips(host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
+    act(() => root.unmount())
+  })
+
+  it('goes back to All when Refresh finds the host no longer serves them', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities') ? caps(['artifacts', 'artifact-video-audio']) : { ok: true, items: [], next_before: null }
+    )
+    const { host, root } = await draw()
+    const videos = [...host.querySelectorAll<HTMLButtonElement>('.artifact-chips button')].find(button => button.textContent === 'Videos')!
+    act(() => videos.click())
+    expect(videos.getAttribute('aria-pressed')).toBe('true')
+
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities') ? caps(['artifacts']) : { ok: true, items: [], next_before: null }
+    )
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!.click())
+    await settle()
+    expect(chips(host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
+    const all = [...host.querySelectorAll('.artifact-chips button')].find(button => button.textContent === 'All')!
+    expect(all.getAttribute('aria-pressed')).toBe('true')
     act(() => root.unmount())
   })
 })

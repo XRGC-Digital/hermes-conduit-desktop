@@ -14,8 +14,13 @@ export const MAX_NOTE = 200
 
 export type ArtifactKind = 'image' | 'video' | 'audio' | 'page' | 'document' | 'file' | 'link'
 export type ArtifactSource = 'delivered' | 'preview' | 'written' | 'attached' | 'link'
-export type ArtifactFilter = 'all' | 'images' | 'pages' | 'files' | 'links'
-export const FILTERS: ArtifactFilter[] = ['all', 'images', 'pages', 'files', 'links']
+export type ArtifactFilter = 'all' | 'images' | 'videos' | 'audios' | 'pages' | 'files' | 'links'
+/** The filters a host serves; Videos and Audios wait for its own groups (artifact-video-audio). */
+export const FILTERS: ArtifactFilter[] = ['all', 'images', 'videos', 'audios', 'pages', 'files', 'links']
+export const LEGACY_FILTERS: ArtifactFilter[] = ['all', 'images', 'pages', 'files', 'links']
+export const VIDEO_AUDIO_CAPABILITY = 'artifact-video-audio'
+/** The filters a host serves: the five it had before it listed videos and audio on their own. */
+export const filtersFor = (splits: boolean): ArtifactFilter[] => (splits ? FILTERS : LEGACY_FILTERS)
 
 const KINDS: ArtifactKind[] = ['image', 'video', 'audio', 'page', 'document', 'file', 'link']
 const SOURCES: ArtifactSource[] = ['delivered', 'preview', 'written', 'attached', 'link']
@@ -202,10 +207,19 @@ export function pinBody(item: ArtifactItem, note?: string): Row {
   return cleaned ? { item: row, note: cleaned } : { item: row }
 }
 
+/**
+ * The feed's and Saved's kind chips. Images and Files keep the host's own
+ * groups (its `images` lists videos and its `files` audio) on every plugin,
+ * as the older Conduits see them; Videos and Audios narrow those groups.
+ */
 export function includes(filter: ArtifactFilter, kind: ArtifactKind): boolean {
   switch (filter) {
     case 'images':
       return kind === 'image' || kind === 'video'
+    case 'videos':
+      return kind === 'video'
+    case 'audios':
+      return kind === 'audio'
     case 'pages':
       return kind === 'page'
     case 'files':
@@ -228,6 +242,10 @@ export function filterTitle(filter: ArtifactFilter): string {
   switch (filter) {
     case 'images':
       return t('Images')
+    case 'videos':
+      return t('Videos')
+    case 'audios':
+      return t('Audios')
     case 'pages':
       return t('Pages')
     case 'files':

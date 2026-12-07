@@ -3,9 +3,10 @@ import { formatDate, t } from '@shared/i18n'
 import { GatewayError, gateway } from '../gateway'
 import { answerKeeper, keptAnswer } from '../state/keptAnswers'
 import {
-  FILTERS,
+  VIDEO_AUDIO_CAPABILITY,
   days,
   filterTitle,
+  filtersFor,
   includes,
   kindTitle,
   feedItems,
@@ -24,6 +25,7 @@ import {
   type ArtifactItem,
   type FeedStore
 } from '../state/artifacts'
+import { STATUS_PATH, askAgainMs, askPluginStatus, pluginStatus, serves } from '../state/plugin'
 import { dayLabel } from '../state/groups'
 import { dataUrlPath, parsePreview, readTextPath, sizeText } from '../state/workspace'
 import { Markdown } from './Markdown'
@@ -139,6 +141,19 @@ async function farProfiles(url: string): Promise<{ names: string[]; error: strin
   return { names: read ?? last?.names ?? ['default'], error: listed.ok ? null : listed.error }
 }
 
+/** Whether another combined host lists videos and audio on their own, asked again after KEPT_PROFILES_MAX_AGE_MS as farProfiles does (artifact-video-audio). */
+const farVideoAudio = new Map<string, { read: Promise<boolean>; at: number }>()
+function hostListsVideoAndAudio(url: string): Promise<boolean> {
+  const last = farVideoAudio.get(url)
+  if (last && Date.now() - last.at <= KEPT_PROFILES_MAX_AGE_MS) return last.read
+  const read = window.conduit
+    .keptHttp(url, STATUS_PATH)
+    .then(outcome => outcome.ok && serves(pluginStatus(outcome.result), [VIDEO_AUDIO_CAPABILITY]))
+    .catch(() => false)
+  farVideoAudio.set(url, { read, at: Date.now() })
+  return read
+}
+
 /** `stores` with `store` in its key's place, else after them. */
 const put = (stores: Store[], store: Store) =>
   stores.some(s => s.key === store.key) ? stores.map(s => (s.key === store.key ? store : s)) : [...stores, store]
@@ -160,6 +175,10 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
   const [pageFailed, setPageFailed] = useState(false)
   const [onlyHost, setOnlyHost] = useState<string | null>(null)
   const [saved, setSaved] = useState<ArtifactItem[] | null | { error: string }>(null)
+  // Videos and Audios are the host's own kind groups, so the chips wait for
+  // the plugin to report them: this host's, and every live one in the group.
+  const [ownVideoAudio, setOwnVideoAudio] = useState(false)
+  const [farVideoAudioOn, setFarVideoAudioOn] = useState<Record<string, boolean>>({})
   // The other stores' saved sets, by profile: one that couldn't be read keeps what it read last, or lists none.
   const [otherPins, setOtherPins] = useState<Record<string, ArtifactItem[]>>({})
   const [viewer, setViewer] = useState<Viewer | null>(null)
@@ -197,6 +216,57 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
       : ''
   // Other profiles and bots' Bot Chats, on the page: by value, so a roster read that changes nothing reads nothing again.
   const others = page ? JSON.stringify(otherStores ?? []) : '[]'
+
+  // This host's plugin, for the two kind groups it may not offer yet. An ask
+  // that couldn't tell (a timeout, a restart just after an update) is asked
+  // again rather than read as an old plugin; Refresh asks again too.
+  useEffect(() => {
+    let alive = true
+    let timer = 0
+    const path =
+      profile && profile !== 'default' ? `${STATUS_PATH}?profile=${encodeURIComponent(profile)}` : STATUS_PATH
+    const ask = (attempt: number) =>
+      void askPluginStatus(() => gateway.http('GET', path, undefined, 8_000)).then(status => {
+        if (!alive) return
+        if (status === null) {
+          timer = window.setTimeout(() => ask(attempt + 1), askAgainMs(attempt))
+          return
+        }
+        setOwnVideoAudio(serves(status, [VIDEO_AUDIO_CAPABILITY]))
+      })
+    ask(0)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [profile, gateway, reload])
+
+  // The other combined hosts', each asked once and kept by value. A host that
+  // left the group takes its answer with it.
+  useEffect(() => {
+    const urls = live ? live.split('\n') : []
+    setFarVideoAudioOn(current => {
+      const kept = Object.fromEntries(Object.entries(current).filter(([url]) => urls.includes(url)))
+      return Object.keys(kept).length === Object.keys(current).length ? current : kept
+    })
+    if (!urls.length) return
+    let alive = true
+    for (const url of urls) {
+      void hostListsVideoAndAudio(url).then(splits => {
+        if (alive) setFarVideoAudioOn(current => (current[url] === splits ? current : { ...current, [url]: splits }))
+      })
+    }
+    return () => {
+      alive = false
+    }
+  }, [live])
+
+  const splitHosts = live ? live.split('\n').every(url => farVideoAudioOn[url] === true) : true
+  const filters = filtersFor(ownVideoAudio && splitHosts)
+  // A kind no live host serves goes back to All, so no hidden chip stays picked.
+  useEffect(() => {
+    if (!filters.includes(filter)) setFilter('all')
+  }, [filters, filter])
 
   // Every store's first page, then each pages on from its own cursor, merged newest first (the phone's ArtifactFeed).
   useEffect(() => {
@@ -875,7 +945,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Search names and chats')} spellCheck={false} />
       </label>
       <Select className={`artifact-kind${filter === 'all' ? '' : ' filtered'}`} value={filter} onChange={picked => setFilter(picked as ArtifactFilter)} aria-label={t('Kind')} title={t('Kind')}>
-        {FILTERS.map(f => (
+        {filters.map(f => (
           <option key={f} value={f}>
             {filterTitle(f)}
           </option>
@@ -948,7 +1018,7 @@ export function ArtifactsPanel({ profile, sessionIds, refreshKey, folder, onShow
                   <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Search names and chats')} spellCheck={false} />
                 </label>
                 <div className="filter-chips artifact-chips" role="group" aria-label={t('Artifacts')}>
-                  {FILTERS.map(f => (
+                  {filters.map(f => (
                     <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
                       {filterTitle(f)}
                     </button>
