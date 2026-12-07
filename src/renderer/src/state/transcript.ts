@@ -406,6 +406,8 @@ export interface TranscriptState {
   running: boolean
   /** The running turn's latest status line (`status.update`). */
   status?: string
+  /** `status` is a provider wait line (`thinking.delta`), not a `status.update`: progress or an empty frame clears it. */
+  waiting?: true
   /** The agent's plan: the newest `todo` result, or `todo_state` from the resume. */
   plan?: Plan | null
   /**
@@ -732,7 +734,17 @@ function drewSinceTurn(items: TranscriptItem[], turnFrom: number | undefined): b
   return items.slice(from).some(i => i.kind === 'assistant')
 }
 
+/** Hermes' own wait and reconnect lines (rate limited, retrying in Ns, no output); its spinner faces carry no such mark. */
+const WAIT_LINE = /^(?:⏳|⏱|⚠|↻|⚙)/u
+
+/** Events that show the provider answered or the turn moved on, so a wait line is over. */
+const ENDS_WAIT: ReadonlySet<string> = new Set([
+  'message.start', 'message.delta', 'message.interim', 'message.complete', 'message.interrupted', 'session.interrupted',
+  'reasoning.delta', 'tool.start', 'error'
+])
+
 export function applyEvent(state: TranscriptState, event: { type: string; payload?: unknown; session_id?: string; admission_id?: string }): TranscriptState {
+  if (state.waiting && ENDS_WAIT.has(event.type)) state = { ...state, status: undefined, waiting: undefined }
   const payload = payloadOf(event)
   switch (event.type) {
     case 'connection.request':
@@ -766,7 +778,7 @@ export function applyEvent(state: TranscriptState, event: { type: string; payloa
       // prompt sent during it keeps its mark until its own message.start (issue 550).
       return { ...state, running: true, items: appendStreaming(confirmPending(state.items, state.turnFrom), 'assistant', text) }
     }
-    // `thinking.delta` is the terminal UI's spinner face, not the model's reasoning.
+    // `thinking.delta` is not the model's reasoning: its spinner faces draw nothing, its wait lines are the status.
     case 'reasoning.delta': {
       const text = str(payload.text)
       if (!text) return state
@@ -838,7 +850,14 @@ export function applyEvent(state: TranscriptState, event: { type: string; payloa
     }
     case 'status.update': {
       const text = str(payload.text)
-      return text ? { ...state, status: text } : state
+      return text ? { ...state, status: text, waiting: undefined } : state
+    }
+    // Hermes names a provider wait here ("rate limited, retrying in 60s (attempt 2/3)"); an empty frame, sent when the
+    // next call starts, clears it. Without this the chat sat on Thinking… for the whole retry (issue 1353).
+    case 'thinking.delta': {
+      const text = str(payload.text)?.trim() ?? ''
+      if (!text) return state.waiting ? { ...state, status: undefined, waiting: undefined } : state
+      return state.running && WAIT_LINE.test(text) ? { ...state, status: text, waiting: true } : state
     }
     case 'message.complete': {
       let items = seal(confirmPending(state.items, state.turnFrom))

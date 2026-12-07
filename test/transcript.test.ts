@@ -561,3 +561,42 @@ describe('a turn boundary while rows move', () => {
     expect(reactionTarget(state, state.items[reply]!.key)).toEqual({ newest_role: 'assistant' })
   })
 })
+
+describe('provider wait lines (issue 1353)', () => {
+  const started = play([{ type: 'message.start' }])
+  const wait = { type: 'thinking.delta', payload: { text: '⏳ rate limited — resets in ~13m, retrying in 60s (attempt 2/3)' } }
+
+  it('shows the rate-limit wait instead of a bare Thinking', () => {
+    expect(play([wait], started).status).toBe('⏳ rate limited — resets in ~13m, retrying in 60s (attempt 2/3)')
+  })
+
+  it('ignores a spinner face', () => {
+    expect(play([{ type: 'thinking.delta', payload: { text: '◉_◉ cogitating...' } }], started).status).toBeUndefined()
+  })
+
+  it('ignores a wait line from a turn that is not running', () => {
+    expect(play([wait]).status).toBeUndefined()
+  })
+
+  it.each([
+    ['an empty frame', { type: 'thinking.delta', payload: { text: '' } }],
+    ['a reply word', { type: 'message.delta', payload: { text: 'Hi' } }],
+    ['a tool start', { type: 'tool.start', payload: { name: 'terminal', tool_id: 't1' } }],
+    ['the turn failing', { type: 'message.complete', payload: { status: 'error', error: 'Out of credits' } }]
+  ])('clears the wait on %s', (_, next) => {
+    const after = play([wait, next], started)
+    expect(after.status).toBeUndefined()
+    expect(after.waiting).toBeUndefined()
+  })
+
+  it('leaves the error line and ends the turn when retries run out', () => {
+    const after = play([wait, { type: 'message.complete', payload: { status: 'error', error: 'Out of credits' } }], started)
+    expect(after.running).toBe(false)
+    expect(after.items.at(-1)).toMatchObject({ kind: 'notice', tone: 'error', text: 'Out of credits' })
+  })
+
+  it('keeps a status.update line when an empty frame follows it', () => {
+    const after = play([wait, { type: 'status.update', payload: { kind: 'tool', text: 'reading files' } }, { type: 'thinking.delta', payload: { text: '' } }], started)
+    expect(after.status).toBe('reading files')
+  })
+})
