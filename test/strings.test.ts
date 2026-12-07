@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import catalog from '../src/shared/strings.json'
+import { DESKTOP_OWN, mergeTranslations } from '../scripts/ios-strings-merge.mjs'
 import { LANGUAGES, pickLanguage, setLanguage, t } from '../src/shared/i18n'
 
 const strings = catalog as Record<string, Record<string, string>>
@@ -49,18 +50,28 @@ describe('strings', () => {
     expect(Object.keys(strings).filter(key => !used.has(key))).toEqual([])
   })
 
-  it('names the work panel tab and the bot work settings for workstreams, not a workplace', () => {
-    const expected = { ko: '작업 스트림', ja: 'ワークストリーム' } as const
-    for (const language of ['ko', 'ja'] as const) {
-      setLanguage(language)
-      expect(t('Workstreams')).toBe(expected[language])
+  it('keeps Work meaning the Work panel, not a workplace, in every language that had it wrong', () => {
+    // The iPhone app's 'Work' is the saved-place category (職場, 직장, Kantor, 公司). The desktop's is the Work panel tab
+    // and Edit Bot > Work, the bot's workstreams (#1429), so its English stays 'Work' and these four are pinned.
+    const expected = { ko: '작업', ja: '作業', id: 'Kerja', 'zh-Hant': '工作' } as const
+    for (const [language, text] of Object.entries(expected)) {
+      setLanguage(language as keyof typeof expected)
+      expect(t('Work')).toBe(text)
     }
     setLanguage('en')
-    for (const file of ['BotWorkSettings.tsx', 'PanelTabs.tsx']) expect(readFileSync(join(__dirname, '../src/renderer/src/components', file), 'utf8')).toContain("t('Workstreams')")
-    // 'Work' as a bare key was the iPhone app's saved-place word (職場, 직장), copied in by import-ios-strings.mjs.
-    expect(Object.keys(strings)).not.toContain('Work')
-    expect(keysInCode().has('Work')).toBe(false)
-    expect(['ko', 'ja'].flatMap(language => [...keysInCode().keys()].filter(key => ['직장', '職場'].includes(strings[key]?.[language] ?? '')))).toEqual([])
+    expect(t('Work')).toBe('Work')
+    for (const file of ['BotWorkSettings.tsx', 'PanelTabs.tsx']) expect(readFileSync(join(__dirname, '../src/renderer/src/components', file), 'utf8')).toContain("t('Work')")
+    expect(['직장', '職場', 'Kantor', '公司'].filter(word => Object.values(strings['Work']!).includes(word))).toEqual([])
+  })
+
+  it('leaves a DESKTOP_OWN key alone when the iPhone import runs, and still copies the others', () => {
+    expect(DESKTOP_OWN.has('Work')).toBe(true)
+    const own = { ko: '작업', ja: '作業', id: 'Kerja', 'zh-Hant': '工作' }
+    const state: Record<string, Record<string, string>> = { Work: { ...own }, Files: { ko: '파일들' } }
+    const copied = mergeTranslations(state, { Work: { ko: '직장', ja: '職場', id: 'Kantor', 'zh-Hant': '公司' }, Files: { ko: '파일' } })
+    expect(state['Work']).toEqual(own)
+    expect(state['Files']).toEqual({ ko: '파일' })
+    expect(copied).toBe(1)
   })
 
   it('picks the language for a locale', () => {

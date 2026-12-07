@@ -80,7 +80,7 @@ export function BotWorkSettings({ bot, botName, providers, host }: Props) {
   if (!settings)
     return (
       <section className="pset-section">
-        <h2>{t('Workstreams')}</h2>
+        <h2>{t('Work')}</h2>
         {loadError ? (
           <div className="pset-row">
             <span className="meta">{t('Couldn’t load the work settings.')}</span>
@@ -101,7 +101,7 @@ export function BotWorkSettings({ bot, botName, providers, host }: Props) {
   return (
     <>
       <section className="pset-section">
-        <h2>{t('Workstreams')}</h2>
+        <h2>{t('Work')}</h2>
         {saveError ? <p className="error-text">{t('Couldn’t save that change. Try again.')}</p> : null}
         {settings.unavailable ? (
           <>

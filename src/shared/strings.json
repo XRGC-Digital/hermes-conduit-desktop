@@ -38969,6 +38969,21 @@
     "zh-Hans": "词：{words}",
     "zh-Hant": "詞：{words}"
   },
+  "Work": {
+    "de": "Arbeit",
+    "es": "Trabajo",
+    "fr": "Travail",
+    "id": "Kerja",
+    "it": "Lavoro",
+    "ja": "作業",
+    "ko": "작업",
+    "pl": "Praca",
+    "pt-BR": "Trabalho",
+    "ru": "Работа",
+    "tr": "İş",
+    "zh-Hans": "工作",
+    "zh-Hant": "工作"
+  },
   "Work and career": {
     "de": "Arbeit und Karriere",
     "es": "Trabajo y carrera",
@@ -58288,20 +58303,5 @@
     "tr": "Bir Hermes'i yeni pencerede açmak için Ayarlar > Bağlantı'dan bir tane daha ekle.",
     "zh-Hans": "要在新窗口中打开 Hermes，请先在“设置 > 连接”中再添加一个。",
     "zh-Hant": "要在新視窗中開啟 Hermes，請先在「設定 > 連線」中再新增一個。"
-  },
-  "Workstreams": {
-    "de": "Workstreams",
-    "es": "Flujos de trabajo",
-    "fr": "Flux de travail",
-    "id": "Alur Kerja",
-    "it": "Flussi di lavoro",
-    "ja": "ワークストリーム",
-    "ko": "작업 스트림",
-    "pl": "Wątki pracy",
-    "pt-BR": "Fluxos de trabalho",
-    "ru": "Рабочие потоки",
-    "tr": "İş Akışları",
-    "zh-Hans": "工作流",
-    "zh-Hant": "工作流程"
   }
 }
