@@ -15,7 +15,7 @@ export function workCount(snapshot: WorkSnapshot | null | undefined): { tone: 'n
 }
 
 export function panelTabTitle(tab: PanelTab): string {
-  return tab === 'work' ? t('Work') : tab === 'chat' ? t('In This Chat') : tab === 'files' ? t('Files') : t('Browser')
+  return tab === 'work' ? t('Workstreams') : tab === 'chat' ? t('In This Chat') : tab === 'files' ? t('Files') : t('Browser')
 }
 
 /**

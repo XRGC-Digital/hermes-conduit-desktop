@@ -49,6 +49,20 @@ describe('strings', () => {
     expect(Object.keys(strings).filter(key => !used.has(key))).toEqual([])
   })
 
+  it('names the work panel tab and the bot work settings for workstreams, not a workplace', () => {
+    const expected = { ko: '작업 스트림', ja: 'ワークストリーム' } as const
+    for (const language of ['ko', 'ja'] as const) {
+      setLanguage(language)
+      expect(t('Workstreams')).toBe(expected[language])
+    }
+    setLanguage('en')
+    for (const file of ['BotWorkSettings.tsx', 'PanelTabs.tsx']) expect(readFileSync(join(__dirname, '../src/renderer/src/components', file), 'utf8')).toContain("t('Workstreams')")
+    // 'Work' as a bare key was the iPhone app's saved-place word (職場, 직장), copied in by import-ios-strings.mjs.
+    expect(Object.keys(strings)).not.toContain('Work')
+    expect(keysInCode().has('Work')).toBe(false)
+    expect(['ko', 'ja'].flatMap(language => [...keysInCode().keys()].filter(key => ['직장', '職場'].includes(strings[key]?.[language] ?? '')))).toEqual([])
+  })
+
   it('picks the language for a locale', () => {
     expect(pickLanguage('de-AT')).toBe('de')
     expect(pickLanguage('zh-TW')).toBe('zh-Hant')
