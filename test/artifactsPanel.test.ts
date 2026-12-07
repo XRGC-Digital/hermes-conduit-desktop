@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settle } from './hookHarness'
 import { setPictureHost } from '../src/renderer/src/state/gatewayPictures'
 
@@ -1151,6 +1151,47 @@ describe('the Artifacts page: Videos and Audios wait for the host groups', () =>
     expect(chips(host)).toEqual(['All', 'Images', 'Pages', 'Files', 'Links'])
     const all = [...host.querySelectorAll('.artifact-chips button')].find(button => button.textContent === 'All')!
     expect(all.getAttribute('aria-pressed')).toBe('true')
+    act(() => root.unmount())
+  })
+})
+
+describe('the Artifacts page: video previews', () => {
+  const PANEL = '../src/renderer/src/components/ArtifactsPanel.tsx'
+  // happy-dom's IntersectionObserver never fires; with none, useSeen reads at once.
+  beforeEach(() => vi.stubGlobal('IntersectionObserver', undefined))
+  afterEach(() => vi.unstubAllGlobals())
+  const video = (path: string, size: number) => ({ ...row(path, 5_000), kind: 'video', size })
+  const renderPage = async () => {
+    const { ArtifactsPanel } = (await import(/* @vite-ignore */ PANEL)) as { ArtifactsPanel: unknown }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(createElement(ArtifactsPanel as never, { page: true, sessionIds: [] } as never)))
+    await settle()
+    return { host, root }
+  }
+  const served = { ok: true, version: '0.241.3', capabilities: ['artifacts'] }
+
+  it('reads nothing and keeps the glyph for a file over the preview limit', async () => {
+    http.mockImplementation(async (_method: string, path: string) =>
+      path.includes('/capabilities')
+        ? served
+        : { ok: true, items: [video('/here/big.mp4', 17 * 1024 * 1024)], next_before: null }
+    )
+    const { host, root } = await renderPage()
+    expect(host.querySelector('.artifact-thumb img')).toBeNull()
+    expect(http.mock.calls.some(c => String(c[1]).includes('read-data-url'))).toBe(false)
+    act(() => root.unmount())
+  })
+
+  it('keeps the glyph when the read fails', async () => {
+    http.mockImplementation(async (_method: string, path: string) => {
+      if (path.includes('/capabilities')) return served
+      if (path.includes('read-data-url')) throw new Error('no')
+      return { ok: true, items: [video('/here/clip.mp4', 1_024)], next_before: null }
+    })
+    const { host, root } = await renderPage()
+    expect(http.mock.calls.some(c => String(c[1]).includes('read-data-url'))).toBe(true)
+    expect(host.querySelector('.artifact-thumb img')).toBeNull()
     act(() => root.unmount())
   })
 })
