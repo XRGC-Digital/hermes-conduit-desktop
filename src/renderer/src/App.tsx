@@ -33,6 +33,7 @@ import { ModelPicker } from './components/ModelPicker'
 import { ContextPanel } from './components/ContextPanel'
 import { RoomView } from './components/RoomView'
 import { Tasks } from './components/Tasks'
+import { Inbox } from './components/Inbox'
 import { PulseHostChips, PulsePage } from './components/PulsePage'
 import { PulseSettings } from './components/PulseSettings'
 import { FilesPanel } from './components/FilesPanel'
@@ -154,6 +155,7 @@ import { MemoryPage } from './components/MemoryPage'
 import { PlanDock } from './components/PlanDock'
 import { BackgroundWorkDock } from './components/BackgroundWorkDock'
 import { useChatTasks } from './state/useChatTasks'
+import { useInbox } from './state/useInbox'
 import { useReplySpeeds } from './state/useReplySpeeds'
 import type { TaskFocus } from './components/KanbanBoard'
 import { ControlDock } from './components/ControlDock'
@@ -495,7 +497,7 @@ export function App() {
   )
 }
 
-type Section = 'bots' | 'room' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'needs' | 'settings'
+type Section = 'bots' | 'room' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'needs' | 'settings'
 
 const REOPEN_SECTION = 'conduit.reopen-section'
 
@@ -564,10 +566,6 @@ function Shell({
   const clearTaskFocus = useCallback(() => setTaskFocus(null), [])
   const pinnedRail = useMemo(() => pinnedSections(railLayout), [railLayout])
   const pinnedRailRef = useRef(pinnedRail)
-  pinnedRailRef.current = pinnedRail
-  useEffect(() => {
-    window.conduit.setRailSections?.(pinnedRail)
-  }, [pinnedRail])
   const selectRailSection = useCallback((target: RailSection) => {
     if (target === 'chats') setBotsSide(false)
     setSection(target)
@@ -951,6 +949,15 @@ function Shell({
     if (section !== 'chats') setQuote(null)
   }, [section])
   const pulse = usePulse(connected, section === 'pulse')
+  const inbox = useInbox(connected, status.url, chatProfile)
+  const visiblePinnedRail = useMemo(
+    () => (inbox.available ? pinnedRail : pinnedRail.filter(s => s !== 'inbox')),
+    [pinnedRail, inbox.available]
+  )
+  pinnedRailRef.current = visiblePinnedRail
+  useEffect(() => {
+    window.conduit.setRailSections?.(visiblePinnedRail)
+  }, [visiblePinnedRail])
   // The Folder beside the chat: open until closed, for whichever chat has a folder.
   const [filesOpen, setFilesOpen] = useState(() => {
     try {
@@ -3662,6 +3669,8 @@ function Shell({
           showSidebarButton={(section === 'chats' || section === 'room' || section === 'bots') && listHidden}
           onShowSidebar={() => hideList(false)}
           pulseUnseen={pulse.feed?.unseen ?? 0}
+          inboxUnread={inbox.unreadCount}
+          inboxAvailable={inbox.available}
           needsCount={needsCount}
           onSelect={selectRailSection}
           onSettings={() => setSection('settings')}
@@ -4256,6 +4265,23 @@ function Shell({
               setSection('chats')
             }}
           />
+        ) : section === 'inbox' ? (
+          <Inbox
+            connected={connected}
+            available={inbox.available}
+            unsupported={inbox.unsupported}
+            loaded={inbox.loaded}
+            loadError={inbox.loadError}
+            items={inbox.items}
+            refreshing={inbox.refreshing}
+            onRefresh={() => void inbox.refresh()}
+            onOpenItem={item => {
+              setSelected({ id: item.sessionId, profile: chatProfile ?? undefined, title: item.jobName })
+              setSection('chats')
+              if (item.unread) void inbox.markRead(item.sessionId, true)
+            }}
+            onToggleRead={item => void inbox.markRead(item.sessionId, item.unread)}
+          />
         ) : section === 'artifacts' ? (
           <main className="needs artifacts-section">
             <div className="needs-inner">
@@ -4447,7 +4473,7 @@ function Shell({
           />
         )}
       </div>
-      <PanelPresence edge="pop">{shortcutsOpen ? <ShortcutsSheet sections={pinnedRail} onClose={closeShortcuts} /> : null}</PanelPresence>
+      <PanelPresence edge="pop">{shortcutsOpen ? <ShortcutsSheet sections={visiblePinnedRail} onClose={closeShortcuts} /> : null}</PanelPresence>
       {archivedOpen && section === 'chats' && connected ? (
         <ArchivedChats
           host={status.url ?? ''}

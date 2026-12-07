@@ -20,7 +20,8 @@ describe('shortcutFor', () => {
   it('maps the sections, text size, Stop, Search and the list', () => {
     expect(shortcutFor(key('1', { ctrl: true }), false)).toBe('go-1')
     expect(shortcutFor(key('6', { ctrl: true }), false)).toBe('go-6')
-    expect(shortcutFor(key('7', { ctrl: true }), false)).toBeNull()
+    expect(shortcutFor(key('7', { ctrl: true }), false)).toBe('go-7')
+    expect(shortcutFor(key('8', { ctrl: true }), false)).toBeNull()
     expect(shortcutFor(key('=', { ctrl: true }), false)).toBe('text-bigger')
     expect(shortcutFor(key('+', { ctrl: true }), false)).toBe('text-bigger')
     expect(shortcutFor(key('-', { ctrl: true }), false)).toBe('text-smaller')
@@ -97,7 +98,8 @@ describe('glyphs and groups', () => {
       ['Tasks', '⌘3'],
       ['Pulse', '⌘4'],
       ['Artifacts', '⌘5'],
-      ['Needs you', '⌘6'],
+      ['Inbox', '⌘6'],
+      ['Needs you', '⌘7'],
       ['Settings', '⌘,']
     ])
 
@@ -110,6 +112,21 @@ describe('glyphs and groups', () => {
     ])
     expect(shortcutForSection('tasks', ['chats', 'tasks', 'needs'], true)).toBe('⌘2')
     expect(shortcutForSection('pulse', ['chats', 'tasks', 'needs'], true)).toBeNull()
+  })
+
+  it('leaves an unsupported Inbox out of Go to and renumbers what follows', () => {
+    // The rail the shell shows after a host answers -32601.
+    const filtered = ['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'needs'] as const
+    const go = shortcutGroups(true, filtered)[1]
+    expect(go.rows.map(r => [r.title, r.keys[0]])).toEqual([
+      ['Bots', '⌘1'],
+      ['Chats', '⌘2'],
+      ['Tasks', '⌘3'],
+      ['Pulse', '⌘4'],
+      ['Artifacts', '⌘5'],
+      ['Needs you', '⌘6'],
+      ['Settings', '⌘,']
+    ])
   })
 
   it('lists Quick Ask with its keys, and leaves it out without any', () => {

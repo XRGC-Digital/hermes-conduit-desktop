@@ -611,7 +611,7 @@ export interface ConduitApi {
    * default), which decides the sign of a two-finger swipe's wheel deltas (mouseBack.ts). True off a Mac.
    */
   naturalScroll(): Promise<boolean>
-  /** Updates the sections the Mac's View menu binds to ⌘1–⌘6, in rail order. */
+  /** Updates the sections the Mac's View menu binds to ⌘1–⌘7, in rail order. */
   setRailSections(sections: readonly RailSection[]): void
   /** A Link invite opened from another app before the window could take it, taken once. */
   takeLinkUrl(): Promise<string | null>
@@ -627,9 +627,9 @@ export interface ConduitApi {
 }
 
 /** The sections in the window's leading rail. */
-export type RailSection = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'needs'
+export type RailSection = 'bots' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'needs'
 
-export const DEFAULT_RAIL_SECTIONS: readonly RailSection[] = ['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'needs']
+export const DEFAULT_RAIL_SECTIONS: readonly RailSection[] = ['bots', 'chats', 'tasks', 'pulse', 'artifacts', 'inbox', 'needs']
 
 /** Commands the menu bar sends the window. */
 export type MenuAction =
@@ -654,6 +654,7 @@ export type MenuAction =
   | 'go-4'
   | 'go-5'
   | 'go-6'
+  | 'go-7'
   /** The Live call shortcut or the tray's Start Live Call: a call in a small window of its own. */
   | 'live-call'
   /** The Call in This Chat shortcut: a call in the chat on screen, as its Call pill starts one, else in the small window. */

@@ -1,6 +1,6 @@
 /**
  * Conduit's keyboard shortcuts, after the phone's catalog: ⌘N New Chat, ⌘F
- * Search, ⌘⇧N New Window, ⌘. Stop, ⌘, Settings, ⌘1 to ⌘6 the sections, ⌘+ ⌘− ⌘0 (and Ctrl with the scroll wheel) the chat's
+ * Search, ⌘⇧N New Window, ⌘. Stop, ⌘, Settings, ⌘1 to ⌘7 the sections, ⌘+ ⌘− ⌘0 (and Ctrl with the scroll wheel) the chat's
  * text size, ⌘\ the chat list, ⌘B the workbench, ⌘⇧R Record (⌘↩ while recording sends the voice message)
  * and ⌘/ or ⌘K this list. The Mac's menu bar holds them there; Windows
  * has no menu bar, so the window reads Ctrl and the same key.
@@ -11,7 +11,7 @@ import { drawChatScale } from './chatScale'
 import { DEFAULT_RAIL_SECTIONS, type MenuAction, type RailSection } from '../../../shared/ipc'
 
 export type GoTo = RailSection
-/** ⌘1 to ⌘6, in the rail's default order. */
+/** ⌘1 to ⌘7, in the rail's default order. */
 export const GO_TO: GoTo[] = [...DEFAULT_RAIL_SECTIONS]
 
 /** The key a shortcut takes, as KeyboardEvent.key; the first is the one shown. */
@@ -32,7 +32,8 @@ const KEYS: Partial<Record<MenuAction, string[]>> = {
   'go-3': ['3'],
   'go-4': ['4'],
   'go-5': ['5'],
-  'go-6': ['6']
+  'go-6': ['6'],
+  'go-7': ['7']
 }
 
 /**
@@ -100,15 +101,17 @@ export function sectionTitle(section: GoTo): string {
       return t('Pulse')
     case 'artifacts':
       return t('Artifacts')
+    case 'inbox':
+      return t('Inbox')
     default:
       return t('Needs you')
   }
 }
 
-/** The shortcut glyph for `section` among `pinned` (⌘1–⌘6 or Ctrl+1–Ctrl+6), or null when unpinned. */
+/** The shortcut glyph for `section` among `pinned` (⌘1–⌘7 or Ctrl+1–Ctrl+7), or null when unpinned. */
 export function shortcutForSection(section: GoTo, pinned: readonly GoTo[], mac: boolean): string | null {
   const index = pinned.indexOf(section)
-  if (index < 0 || index >= 6) return null
+  if (index < 0 || index >= 7) return null
   return glyphs(`go-${index + 1}` as MenuAction, mac)
 }
 
@@ -153,7 +156,7 @@ export function shortcutGroups(
     },
     {
       title: t('Go to'),
-      rows: [...sections.slice(0, 6).map((section, i) => row(sectionTitle(section), `go-${i + 1}` as MenuAction)), row(t('Settings'), 'settings')]
+      rows: [...sections.slice(0, 7).map((section, i) => row(sectionTitle(section), `go-${i + 1}` as MenuAction)), row(t('Settings'), 'settings')]
     },
     {
       title: t('Chat text size'),
