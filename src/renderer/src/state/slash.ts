@@ -31,7 +31,12 @@ export interface SlashCommand {
   name: string
   aliases: string[]
   description: string
+  /** One of the user's own quick commands (Hermes config `quick_commands`), which Hermes lists under "User commands". */
+  custom?: true
 }
+
+/** The category `commands.catalog` lists the user's `quick_commands` under. */
+const USER_COMMANDS = 'User commands'
 
 /**
  * Commands Hermes' `slash.exec` refuses for an app's chat, which Conduit has
@@ -83,20 +88,24 @@ function shortDescription(text: string): string {
 export function normalizeCatalog(raw: unknown): SlashCommand[] {
   const object = (raw && typeof raw === 'object' ? raw : {}) as {
     pairs?: unknown
-    categories?: { pairs?: unknown }[]
+    categories?: { name?: unknown; pairs?: unknown }[]
     canon?: Record<string, unknown>
   }
   const commands = new Map<string, SlashCommand>()
-  const addPairs = (pairs: unknown) => {
+  const addPairs = (pairs: unknown, custom = false) => {
     if (!Array.isArray(pairs)) return
     for (const pair of pairs) {
       if (!Array.isArray(pair) || typeof pair[0] !== 'string') continue
       const name = bare(pair[0])
-      if (!name || commands.has(name) || HIDDEN_COMMANDS.has(name)) continue
-      commands.set(name, { name, aliases: [], description: shortDescription(typeof pair[1] === 'string' ? pair[1] : '') })
+      // A quick command is the user's own and Hermes runs it first (command.dispatch), so a name the built-in list hides is still theirs.
+      if (!name || commands.has(name) || (!custom && HIDDEN_COMMANDS.has(name))) continue
+      commands.set(name, { name, aliases: [], description: shortDescription(typeof pair[1] === 'string' ? pair[1] : ''), ...(custom ? { custom: true as const } : {}) })
     }
   }
-  for (const category of Array.isArray(object.categories) ? object.categories : []) addPairs(category?.pairs)
+  const categories = Array.isArray(object.categories) ? object.categories : []
+  // The user's own first, so a name their commands share with a hidden built-in is theirs.
+  for (const category of categories) if (category?.name === USER_COMMANDS) addPairs(category.pairs, true)
+  for (const category of categories) if (category?.name !== USER_COMMANDS) addPairs(category?.pairs)
   addPairs(object.pairs)
   for (const [rawAlias, rawCanonical] of Object.entries(object.canon ?? {})) {
     const alias = bare(rawAlias)
@@ -116,7 +125,8 @@ export function normalizeCatalog(raw: unknown): SlashCommand[] {
 /** What the composer suggests for `typed` (a `/` and the start of a name), best first. */
 export function suggestCommands(commands: SlashCommand[], typed: string, limit = 8): SlashCommand[] {
   const query = bare(typed)
-  if (!query) return commands.slice(0, limit)
+  // Nothing typed yet: the user's own commands lead, or the first eight of a long catalog (every skill too) would bury them.
+  if (!query) return [...commands.filter(c => c.custom), ...commands.filter(c => !c.custom)].slice(0, limit)
   const starts = commands.filter(c => c.name.startsWith(query))
   const alias = commands.filter(c => !starts.includes(c) && c.aliases.some(a => a.startsWith(query)))
   const inside = commands.filter(c => !starts.includes(c) && !alias.includes(c) && c.name.includes(query))
