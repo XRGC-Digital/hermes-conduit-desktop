@@ -21,6 +21,7 @@ const chatState = vi.hoisted(() => ({
   replies: [] as string[],
   predictedFor: [] as (string | undefined)[]
 }))
+const folderChip = vi.hoisted(() => ({ onPick: vi.fn() }))
 vi.mock('../src/renderer/src/state/usePredictions', () => ({
   usePredictions: (_store: unknown, sessionId: string | undefined) => {
     chatState.predictedFor.push(sessionId)
@@ -45,9 +46,36 @@ vi.mock('../src/renderer/src/state/useChat', () => ({
     discardLost: () => undefined,
     resendLost: async () => null,
     applyLiveWork: () => undefined,
-    compressing: false
+    compressing: false,
+    setModel: vi.fn(),
+    setReasoning: vi.fn(),
+    setSpeed: vi.fn(),
+    setYolo: vi.fn(),
+    setApprovalMode: vi.fn(),
+    setFolder: vi.fn()
   })
 }))
+vi.mock('../src/renderer/src/components/ModelPicker', async () => {
+  const { createElement } = await import('react')
+  return {
+    ModelPicker: (props: { chat?: { storedId?: string } }) => createElement('div', { 'data-testid': 'model-picker', 'data-chat': props.chat?.storedId })
+  }
+})
+vi.mock('../src/renderer/src/components/ContextPanel', async () => {
+  const { createElement } = await import('react')
+  return {
+    ContextPanel: (props: { chat?: { storedId?: string } }) => createElement('div', { 'data-testid': 'context-panel', 'data-chat': props.chat?.storedId })
+  }
+})
+vi.mock('../src/renderer/src/components/ChatFolder', async () => {
+  const { createElement } = await import('react')
+  return {
+    useChatFolder: () => ({
+      chip: { label: 'hermes-conduit', open: false, onPick: folderChip.onPick },
+      menus: createElement('div', { 'data-testid': 'folder-menus' })
+    })
+  }
+})
 vi.mock('../src/renderer/src/state/transcriptStore', () => ({
   useTranscript: () => ({ items: [], running: chatState.running })
 }))
@@ -73,6 +101,7 @@ beforeEach(() => {
   chatState.editQueued = vi.fn(async () => undefined)
   chatState.replies = []
   chatState.predictedFor = []
+  folderChip.onPick.mockReset()
 })
 
 afterEach(() => {
@@ -89,7 +118,7 @@ async function draw(props: Record<string, unknown>) {
   await act(async () => {
     root.render(createElement(BesideChatPane, { chat: { id: 's1', profile: 'carl' }, host: 'h', sessionAuthority: false, connected: true, author: 'Carl', ...props }))
   })
-  return { host, root }
+  return { host, root, BesideChatPane }
 }
 
 describe('a workstream in its Bot Chat’s Work panel (issue 3771)', () => {
@@ -257,13 +286,100 @@ describe('the pane’s composer is the chat’s own (Eric 2026-12-05)', () => {
 })
 
 describe('the pane’s composer chips', () => {
-  it('shows the context ring, though no Context panel opens from the pane', async () => {
+  it('opens the chat’s Context panel from its ring', async () => {
     const { host, root } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn() })
-    const chip = host.querySelector('.composer .context-chip')
+    const chip = host.querySelector<HTMLButtonElement>('.composer .context-chip')
     expect(chip).not.toBeNull()
-    expect(chip?.tagName).toBe('SPAN')
-    expect(chip?.getAttribute('aria-haspopup')).toBeNull()
+    expect(chip?.tagName).toBe('BUTTON')
+    expect(chip?.getAttribute('aria-haspopup')).toBe('dialog')
     expect(chip?.textContent).toContain('12%')
+    expect(host.querySelector('[data-testid="context-panel"]')).toBeNull()
+    act(() => chip!.click())
+    const panel = host.querySelector('[data-testid="context-panel"]')
+    expect(panel).not.toBeNull()
+    // The pane's own chat, never the one that stays in the column.
+    expect(panel?.getAttribute('data-chat')).toBe('s1')
+    act(() => chip!.click())
+    expect(host.querySelector('[data-testid="context-panel"]')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('opens the chat’s Model panel from its model chip, closing the Context panel', async () => {
+    const { host, root } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn() })
+    const model = host.querySelector<HTMLButtonElement>('.composer .model-chip')
+    const context = host.querySelector<HTMLButtonElement>('.composer .context-chip')
+    expect(model).not.toBeNull()
+    expect(model?.tagName).toBe('BUTTON')
+    expect(model?.textContent).toContain('gpt-5.5')
+    act(() => context!.click())
+    expect(host.querySelector('[data-testid="context-panel"]')).not.toBeNull()
+    act(() => model!.click())
+    const panel = host.querySelector('[data-testid="model-picker"]')
+    expect(panel).not.toBeNull()
+    // The pane's own chat, never the one that stays in the column.
+    expect(panel?.getAttribute('data-chat')).toBe('s1')
+    expect(host.querySelector('[data-testid="context-panel"]')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('opens the chat’s Model panel from /model, as the chip does', async () => {
+    chatState.command = vi.fn(async () => ({ kind: 'model', created: null }))
+    const { host, root } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn() })
+    await type(host, '/model')
+    act(() => host.querySelector<HTMLButtonElement>('.composer button.send')!.click())
+    await settle()
+    expect(host.querySelector('[data-testid="model-picker"]')).not.toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('keeps the context ring as a disabled button while disconnected, as the column does', async () => {
+    const { host, root } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn(), connected: false })
+    const chip = host.querySelector<HTMLButtonElement>('.composer .context-chip')
+    expect(chip).not.toBeNull()
+    expect(chip?.tagName).toBe('BUTTON')
+    expect(chip?.disabled).toBe(true)
+    act(() => root.unmount())
+  })
+
+  it('closes its panels when the pane’s chat changes', async () => {
+    const { host, root, BesideChatPane } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn() })
+    const pane = (id: string) =>
+      createElement(BesideChatPane, {
+        chat: { id, profile: 'carl' },
+        host: 'h',
+        sessionAuthority: false,
+        connected: true,
+        author: 'Carl',
+        onBack: vi.fn(),
+        onOpenChat: vi.fn()
+      })
+    act(() => host.querySelector<HTMLButtonElement>('.composer .model-chip')!.click())
+    expect(host.querySelector('[data-testid="model-picker"]')).not.toBeNull()
+    // Swap or open another chat in the pane: the panel was the old chat's.
+    await act(async () => root.render(pane('s2')))
+    expect(host.querySelector('[data-testid="model-picker"]')).toBeNull()
+    expect(host.querySelector('[data-testid="context-panel"]')).toBeNull()
+    act(() => host.querySelector<HTMLButtonElement>('.composer .context-chip')!.click())
+    expect(host.querySelector('[data-testid="context-panel"]')).not.toBeNull()
+    await act(async () => root.render(pane('s3')))
+    expect(host.querySelector('[data-testid="model-picker"]')).toBeNull()
+    expect(host.querySelector('[data-testid="context-panel"]')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('opens the chat’s folder menu from its workspace chip, closing a panel', async () => {
+    const { host, root } = await draw({ onBack: vi.fn(), onOpenChat: vi.fn() })
+    const chip = host.querySelector<HTMLButtonElement>('.composer .project-chip')
+    const context = host.querySelector<HTMLButtonElement>('.composer .context-chip')
+    expect(chip).not.toBeNull()
+    expect(chip?.tagName).toBe('BUTTON')
+    expect(chip?.textContent).toContain('hermes-conduit')
+    expect(host.querySelector('[data-testid="folder-menus"]')).not.toBeNull()
+    act(() => context!.click())
+    expect(host.querySelector('[data-testid="context-panel"]')).not.toBeNull()
+    act(() => chip!.click())
+    expect(host.querySelector('[data-testid="context-panel"]')).toBeNull()
+    expect(folderChip.onPick).toHaveBeenCalledOnce()
     act(() => root.unmount())
   })
 

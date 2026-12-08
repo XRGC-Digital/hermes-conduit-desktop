@@ -5,7 +5,7 @@ import { ROOM_LEAVE_CAPABILITY } from './state/roomCopies'
 import { isPanePick, notificationTitleFor } from './state/notifications'
 import { ROOM_FILES_CAPABILITY, ROOM_FILES_LINKED_CAPABILITY, ROOM_FILE_PICTURES_CAPABILITY } from './state/roomFiles'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type ComponentProps, type RefObject } from 'react'
-import { gateway, shownHostHttp } from './gateway'
+import { gateway, keptGateway, shownHostHttp } from './gateway'
 import { liveCallTarget } from './state/liveCallTarget'
 import { draftAgents, type OwnHermesBot } from './state/roomDrafts'
 import { arrange, farBotFor, mixedTiles, orderedBots, useBotOrder, useMixedBotOrder, useSyncedOrder, type MixedTile } from './state/botOrder'
@@ -33,6 +33,7 @@ import { ModelPicker } from './components/ModelPicker'
 import { ContextPanel } from './components/ContextPanel'
 import { RoomView } from './components/RoomView'
 import { Tasks } from './components/Tasks'
+import { Inbox } from './components/Inbox'
 import { PulseHostChips, PulsePage } from './components/PulsePage'
 import { PulseSettings } from './components/PulseSettings'
 import { FilesPanel } from './components/FilesPanel'
@@ -154,6 +155,7 @@ import { MemoryPage } from './components/MemoryPage'
 import { PlanDock } from './components/PlanDock'
 import { BackgroundWorkDock } from './components/BackgroundWorkDock'
 import { useChatTasks } from './state/useChatTasks'
+import { useInbox } from './state/useInbox'
 import { useReplySpeeds } from './state/useReplySpeeds'
 import type { TaskFocus } from './components/KanbanBoard'
 import { ControlDock } from './components/ControlDock'
@@ -206,6 +208,8 @@ import {
   type NewBotCarry,
   otherHostsChats,
   otherHostsWaiting,
+  patchKeptChat,
+  refreshKeptHostChats,
   takeBotAfterSwitch,
   takeProfileAfterSwitch,
   keptWorkKey,
@@ -493,7 +497,7 @@ export function App() {
   )
 }
 
-type Section = 'bots' | 'room' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'needs' | 'settings'
+type Section = 'bots' | 'room' | 'chats' | 'tasks' | 'pulse' | 'artifacts' | 'inbox' | 'needs' | 'settings'
 
 const REOPEN_SECTION = 'conduit.reopen-section'
 
@@ -562,10 +566,6 @@ function Shell({
   const clearTaskFocus = useCallback(() => setTaskFocus(null), [])
   const pinnedRail = useMemo(() => pinnedSections(railLayout), [railLayout])
   const pinnedRailRef = useRef(pinnedRail)
-  pinnedRailRef.current = pinnedRail
-  useEffect(() => {
-    window.conduit.setRailSections?.(pinnedRail)
-  }, [pinnedRail])
   const selectRailSection = useCallback((target: RailSection) => {
     if (target === 'chats') setBotsSide(false)
     setSection(target)
@@ -949,6 +949,15 @@ function Shell({
     if (section !== 'chats') setQuote(null)
   }, [section])
   const pulse = usePulse(connected, section === 'pulse')
+  const inbox = useInbox(connected, status.url, chatProfile)
+  const visiblePinnedRail = useMemo(
+    () => (inbox.available ? pinnedRail : pinnedRail.filter(s => s !== 'inbox')),
+    [pinnedRail, inbox.available]
+  )
+  pinnedRailRef.current = visiblePinnedRail
+  useEffect(() => {
+    window.conduit.setRailSections?.(visiblePinnedRail)
+  }, [visiblePinnedRail])
   // The Folder beside the chat: open until closed, for whichever chat has a folder.
   const [filesOpen, setFilesOpen] = useState(() => {
     try {
@@ -1985,6 +1994,20 @@ function Shell({
     },
     [list, selected.id, chat.storedId, newChat, updatePins, status.url, categoriesHttp]
   )
+  /** Pin or unpin another combined dashboard's chat on its owning host (issue 1427). */
+  const pinOtherChat = useCallback(async (row: OtherChatRow): Promise<boolean> => {
+    const nextPinned = !row.pinned
+    patchKeptChat(row.host, row.id, { pinned: nextPinned })
+    try {
+      await mutateSession(keptGateway(row.host).http, row.id, row.profile, { pinned: nextPinned })
+    } catch (e) {
+      void tell(t('Couldn’t change “{title}”: {reason}', { title: row.title, reason: e instanceof Error ? e.message : String(e) }))
+      refreshKeptHostChats(row.host)
+      return false
+    }
+    refreshKeptHostChats(row.host)
+    return true
+  }, [])
   // A chat's own window can rename or delete it (its header's menu), and closes on a delete: the list reads again.
   const windowsOpen = chatWindowIds.length
   const windowsSeen = useRef(windowsOpen)
@@ -3646,6 +3669,8 @@ function Shell({
           showSidebarButton={(section === 'chats' || section === 'room' || section === 'bots') && listHidden}
           onShowSidebar={() => hideList(false)}
           pulseUnseen={pulse.feed?.unseen ?? 0}
+          inboxUnread={inbox.unreadCount}
+          inboxAvailable={inbox.available}
           needsCount={needsCount}
           onSelect={selectRailSection}
           onSettings={() => setSection('settings')}
@@ -3772,6 +3797,8 @@ function Shell({
                   otherRows={otherChats}
                   badgeFor={badgeFor}
                   onOpenOther={selectOtherRow}
+                  onPinOther={pinOtherChat}
+                  combinedGroup={combinedCount === null ? null : combinedCount > 1}
                   onHide={() => hideList(true)}
                   categories={chatCategories}
                   onManageCategories={() => setManagingChatCategories(true)}
@@ -4238,6 +4265,23 @@ function Shell({
               setSection('chats')
             }}
           />
+        ) : section === 'inbox' ? (
+          <Inbox
+            connected={connected}
+            available={inbox.available}
+            unsupported={inbox.unsupported}
+            loaded={inbox.loaded}
+            loadError={inbox.loadError}
+            items={inbox.items}
+            refreshing={inbox.refreshing}
+            onRefresh={() => void inbox.refresh()}
+            onOpenItem={item => {
+              setSelected({ id: item.sessionId, profile: chatProfile ?? undefined, title: item.jobName })
+              setSection('chats')
+              if (item.unread) void inbox.markRead(item.sessionId, true)
+            }}
+            onToggleRead={item => void inbox.markRead(item.sessionId, item.unread)}
+          />
         ) : section === 'artifacts' ? (
           <main className="needs artifacts-section">
             <div className="needs-inner">
@@ -4429,7 +4473,7 @@ function Shell({
           />
         )}
       </div>
-      <PanelPresence edge="pop">{shortcutsOpen ? <ShortcutsSheet sections={pinnedRail} onClose={closeShortcuts} /> : null}</PanelPresence>
+      <PanelPresence edge="pop">{shortcutsOpen ? <ShortcutsSheet sections={visiblePinnedRail} onClose={closeShortcuts} /> : null}</PanelPresence>
       {archivedOpen && section === 'chats' && connected ? (
         <ArchivedChats
           host={status.url ?? ''}

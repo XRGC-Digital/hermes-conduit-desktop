@@ -51,6 +51,25 @@ describe('the suggestions', () => {
     expect(catalog.some(c => c.name === 'btw' && c.description)).toBe(true)
   })
 
+  it('list the user’s own quick commands, first when nothing is typed, even one named like a hidden built-in (issue 1430)', () => {
+    // Shaped as tui_gateway's command_catalog returns it: quick commands in the "User commands" category and in `pairs`.
+    const raw = {
+      categories: [
+        { name: 'Session', pairs: [['/new', 'Start a new session']] },
+        { name: 'User commands', pairs: [['/zz-deploy-check', 'Run the deploy check'], ['/update', 'alias → /zz-deploy-check']] }
+      ],
+      pairs: [['/new', 'Start a new session'], ['/zz-deploy-check', 'Run the deploy check'], ['/update', 'alias → /zz-deploy-check'], ...Array.from({ length: 30 }, (_, i) => [`/skill-${i}`, 'A skill'])],
+      canon: { '/zz-deploy-check': '/zz-deploy-check', '/update': '/update' }
+    }
+    const list = normalizeCatalog(raw)
+    expect(list.find(c => c.name === 'zz-deploy-check')).toMatchObject({ description: 'Run the deploy check', custom: true })
+    expect(list.find(c => c.name === 'update')).toMatchObject({ custom: true })
+    expect(suggestCommands(list, '/').slice(0, 2).map(c => c.name)).toEqual(['update', 'zz-deploy-check'])
+    expect(suggestCommands(list, '/zz').map(c => c.name)).toEqual(['zz-deploy-check'])
+    // Without the catalog's category, a hidden name stays hidden.
+    expect(normalizeCatalog({ pairs: [['/update', 'Update Hermes']] }).some(c => c.name === 'update')).toBe(false)
+  })
+
   it('hide /backup and /mute, which Hermes refuses for an app chat, and show /pause, which it runs (issue 3633)', () => {
     const names = normalizeCatalog({
       categories: [{ name: 'Session', pairs: [['/pause', 'Pause new work'], ['/mute', 'Silence this chat'], ['/backup', 'Snapshots']] }],
@@ -58,6 +77,13 @@ describe('the suggestions', () => {
     }).map(c => c.name)
     expect(names).toContain('pause')
     expect(names.some(n => n === 'mute' || n === 'backup' || n === 'snapshot')).toBe(false)
+  })
+
+  it('hide /mcp, which Hermes refuses for an app chat (issue 4156)', () => {
+    const names = normalizeCatalog({
+      categories: [{ name: 'Tools & Skills', pairs: [['/mcp', 'Manage MCP servers and tools interactively']] }]
+    }).map(c => c.name)
+    expect(names).not.toContain('mcp')
   })
 
   it('put names that start with what’s typed first, then aliases, then the rest', () => {

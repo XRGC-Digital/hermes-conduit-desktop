@@ -397,7 +397,7 @@ export async function readOpenSessionToken(
   if (match?.[1]) return match[1]
   if (isLoopbackUrl(baseUrl)) {
     const local = await localWebappToken(baseUrl, fetchImpl, localTokens())
-    if (local) return local
+    if (local.token) return local.token
     throw new WebappTokenMissing()
   }
   throw new AuthError(t('This dashboard asks for a sign-in. Try again with your user name and password.'))
@@ -423,22 +423,39 @@ function webappTokenMissing(): string {
   return t('This is Hermes’ Webapp on this computer, and Conduit couldn’t read its sign-in from your Hermes folder (webapp/session-token). Start the gateway as this user, or set HERMES_HOME to its folder, then try again.')
 }
 
-/** The first of `tokens` the server takes on a signed-in read, or null. */
-async function localWebappToken(baseUrl: string, fetchImpl: Fetch, tokens: string[]): Promise<string | null> {
+/**
+ * The first of `tokens` the server takes on a signed-in read, and the jar after
+ * the probe. `cookies` are the sign-in window's: a loopback host gated by them
+ * answers any other probe with its own login redirect, which says nothing about
+ * the token file, and a gate that renews its cookie on the answer keeps the
+ * renewed one for the requests that follow.
+ */
+async function localWebappToken(
+  baseUrl: string,
+  fetchImpl: Fetch,
+  tokens: string[],
+  cookies: CookieJar = {}
+): Promise<{ token: string | null; jar: CookieJar }> {
+  let jar = cookies
   for (const token of tokens) {
+    const headers: Record<string, string> = { Accept: 'application/json', [SESSION_TOKEN_HEADER]: token }
+    // The jar as the last answer left it: a refusal may renew the gate's cookie for the next token file.
+    const cookie = cookieHeader(jar)
+    if (cookie) headers.Cookie = cookie
     // Never followed: a redirect would carry this computer's credential wherever the server points.
     const answer = await timedFetch(fetchImpl, endpoint(baseUrl, '/api/config'), {
-      headers: { Accept: 'application/json', [SESSION_TOKEN_HEADER]: token },
+      headers,
       redirect: 'manual'
     }).catch((error: unknown) => {
       throw new WebappProbeFailed(error instanceof Error ? error.message : String(error))
     })
+    jar = absorbCookies(jar, answer)
     // Only a refusal says the token isn't taken; every other answer means the Webapp didn't serve the probe.
     if (answer.status === 401 || answer.status === 403) continue
     if (!answer.ok) throw new WebappProbeFailed(await errorDetail(answer))
-    return token
+    return { token, jar }
   }
-  return null
+  return { token: null, jar }
 }
 
 /** Cookies as `name → value`, from one host. */
@@ -553,12 +570,15 @@ export async function browserSession(
   const page = await read('/', { headers: { Accept: 'text/html' } }, status.jar)
   if (!page.response.ok) throw new AuthError(t('The dashboard page didn’t load ({detail}).', { detail: await errorDetail(page.response) }), page.response.status)
   let token = /__HERMES_SESSION_TOKEN__\s*=\s*["']([^"']+)["']/.exec(await page.response.text())?.[1]
+  let kept = page.jar
   if (!token && isLoopbackUrl(baseUrl)) {
-    token = (await localWebappToken(baseUrl, fetchImpl, localTokens())) ?? undefined
-    if (!token) throw new WebappTokenMissing()
+    const local = await localWebappToken(baseUrl, fetchImpl, localTokens(), page.jar)
+    if (!local.token) throw new WebappTokenMissing()
+    token = local.token
+    kept = local.jar
   }
   if (!token) throw signedOut()
-  return { query: { token }, jar: page.jar, token }
+  return { query: { token }, jar: kept, token }
 }
 
 export async function passwordLogin(
