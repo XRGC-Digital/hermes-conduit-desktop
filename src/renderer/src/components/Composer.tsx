@@ -28,7 +28,7 @@ import { Spinner } from './Spinner'
 import { glyphs, sendKeys, stopKeys, voiceSendKey } from '../state/shortcuts'
 import { RECORD_EVENT, sendsVoice } from '../state/recordKey'
 import { enterSendsNow, useEnterSends } from '../state/returnKey'
-import { noteSent, recallStep } from '../state/composerHistory'
+import { carryHistory, forgetSent, noteSent, recallStep } from '../state/composerHistory'
 import { COMPOSER_FOLDS, foldComposerRow } from '../state/composerFold'
 
 const onMac = () => window.conduit.platform === 'darwin'
@@ -295,6 +295,7 @@ export function Composer({
     let carried: ComposerDraft | null = null
     if (from !== null && (taking || renamed)) {
       carried = composerDrafts.carry(from, storeKey)
+      carryHistory(from, storeKey)
       for (const out of outSends.current) if (out.key === from) out.key = storeKey
     }
     if (taking) takenClaim.current = draftClaim.key
@@ -713,7 +714,7 @@ export function Composer({
     const sentKey = storeKey
     const message = appendWorkspacePaths(text, sendingReferences)
     const words = address ? address(message) : message
-    noteSent(sentKey, text)
+    const noted = noteSent(sentKey, text)
     const outcome = onSend(replying ? wrapReply(replyTo, words.trim()) : words, attachments)
     // A refused send (a bot chat's reset with attachments) gives the draft back too, attachments included.
     // It goes back by its chat, not to this composer, which may have closed or been replaced by then (desktop#1112),
@@ -723,7 +724,10 @@ export function Composer({
       outSends.current.add(out)
       void outcome.then(went => {
         outSends.current.delete(out)
-        if (sendDidNotGo(went)) composerDrafts.giveBack(out.key, sent)
+        if (sendDidNotGo(went)) {
+          if (noted) forgetSent(out.key, text)
+          composerDrafts.giveBack(out.key, sent)
+        }
       })
     }
     setText('')
@@ -865,6 +869,7 @@ export function Composer({
       }
       // Words help every model; without them the file still goes, as the phone sends it.
       const words = await transcribe(base64, recording.mime, voice?.profile).catch(() => '')
+      noteSent(shownKey.current, words.trim())
       onSend(voicePromptText(recording.duration, words), [file])
       setNotice(null)
     } finally {
@@ -976,6 +981,13 @@ export function Composer({
     return () => window.removeEventListener('keydown', onKey)
   }, [recorder.recording, canAttach])
 
+  // A suggested reply is words the user sent, so Up recalls it like a typed one.
+  const sendSuggestion = onSuggestion
+    ? (reply: string) => {
+        noteSent(storeKey, reply)
+        onSuggestion(reply)
+      }
+    : undefined
   const chips = guessed?.length && onSuggestion && !text.trim() && !staged && !running && !disabled ? guessed : null
   const fill = (value: string) => {
     setText(value)
@@ -990,7 +1002,7 @@ export function Composer({
   const paused = draftGuess && draftGuess.draft === text && onSuggestion && !chips && !staged && !running && !disabled ? draftGuess : null
   return (
     <div className="composer-wrap" ref={wrap} data-recording={recorder.recording ? '' : undefined}>
-      {chips ? <SuggestedReplies replies={chips} onSend={onSuggestion!} onEdit={fill} /> : null}
+      {chips ? <SuggestedReplies replies={chips} onSend={sendSuggestion!} onEdit={fill} /> : null}
       {paused ? (
         <div className="suggested-replies" role="group" aria-label={t('Suggestions')}>
           {paused.next.map(words => (
@@ -1005,7 +1017,7 @@ export function Composer({
               title={t('Click to send. Right-click to edit it first.')}
               onClick={() => {
                 setText('')
-                onSuggestion!(reply)
+                sendSuggestion!(reply)
               }}
               onContextMenu={e => {
                 e.preventDefault()
