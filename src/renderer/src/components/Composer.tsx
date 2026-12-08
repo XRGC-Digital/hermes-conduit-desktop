@@ -724,10 +724,9 @@ export function Composer({
       outSends.current.add(out)
       void outcome.then(went => {
         outSends.current.delete(out)
-        if (sendDidNotGo(went)) {
-          if (noted) forgetSent(out.key, text)
-          composerDrafts.giveBack(out.key, sent)
-        }
+        // The words are back in the box, so their note goes (the next line is pinned by offScreenCallRefusal.test.ts).
+        if (noted && sendDidNotGo(went)) forgetSent(out.key, text)
+        if (sendDidNotGo(went)) composerDrafts.giveBack(out.key, sent)
       })
     }
     setText('')
