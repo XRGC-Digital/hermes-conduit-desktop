@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, settle } from './hookHarness'
 
@@ -15,11 +17,66 @@ vi.mock('../src/renderer/src/gateway', () => ({
 }))
 
 const rings = await import('../src/renderer/src/state/rings')
-const { PRESENCE_CAPABILITY, RINGS_CAPABILITY, RINGS_PATH, useRings } = rings
+const { PRESENCE_CAPABILITY, PRESENCE_PATH, RINGS_CAPABILITY, RINGS_PATH, settleOnHost, useRings } = rings
+const { TEST_CALL_SESSION } = await import('../src/renderer/src/state/callSettings')
+const ring = (over: Partial<ReturnType<typeof ringsFrom>['rings'][number]> = {}) => ({
+  ...ringsFrom({ now: 1, rings: [{ id: 'watch_a', at: 1, session_ids: ['s1'] }] }, undefined, true).rings[0]!,
+  ...over
+})
+function ringsFrom(...args: Parameters<typeof rings.ringsFrom>) {
+  return rings.ringsFrom(...args)
+}
+const puts = () => calls.filter(c => c[0] === 'PUT')
+const flush = async () => {
+  for (let i = 0; i < 6; i++) await Promise.resolve()
+}
 
 beforeEach(() => {
   calls.length = 0
   answer = async () => ({ ok: true })
+})
+
+describe('a call answered here settles its ring on the host (desktop#1237)', () => {
+  it('sends the call id, the computer and the hold to the ring\'s own profile', async () => {
+        settleOnHost(ring({ profile: 'nahida' }))
+    await flush()
+    expect(puts()).toEqual([['PUT', `${PRESENCE_PATH}?profile=nahida`, { hold_s: 90, device: 'computer', call_id: 'watch_a' }, 10_000]])
+  })
+
+  it('sends nothing to a plugin without hermes-call-presence', async () => {
+    settleOnHost(ring({ presence: false }))
+    await flush()
+    expect(calls).toEqual([])
+  })
+
+  it('leaves a test call alone', async () => {
+    settleOnHost(ring({ sessionIds: [TEST_CALL_SESSION] }))
+    await flush()
+    expect(calls).toEqual([])
+  })
+
+  it('sends a scheduled ring by its raw id', async () => {
+        settleOnHost(ring({ scheduled: true, id: 'watch_sched' }))
+    await flush()
+    expect(puts()[0]![2]).toMatchObject({ call_id: 'watch_sched', device: 'computer' })
+  })
+
+  it('tries once more after a second, and then stops', async () => {
+    answer = () => Promise.reject(new Error('down'))
+    const waits: number[] = []
+    settleOnHost(ring(), async ms => void waits.push(ms))
+    await flush()
+    expect(puts()).toHaveLength(2)
+    expect(waits).toEqual([1000])
+  })
+
+  it('does not retry after it went through', async () => {
+        const wait = vi.fn(async () => undefined)
+    settleOnHost(ring(), wait)
+    await flush()
+    expect(puts()).toHaveLength(1)
+    expect(wait).not.toHaveBeenCalled()
+  })
 })
 
 describe('the capability read', () => {
@@ -47,5 +104,22 @@ describe('the capability read', () => {
     await settle()
     expect(hook.result().ringing.map(r => r.presence)).toEqual([false])
     hook.unmount()
+  })
+})
+
+describe('where App sends it', () => {
+  const app = readFileSync(join(__dirname, '../src/renderer/src/App.tsx'), 'utf8')
+  const body = app.slice(app.indexOf('const startCallHere = '), app.indexOf('/** Brings the call'))
+
+  it('sends only once the call can start: connected and not already calling', () => {
+    const guard = body.indexOf('if (!connected || chatCall.calling) return')
+    expect(guard).toBeGreaterThan(-1)
+    expect(body.indexOf('settleOnHost(ring)')).toBeGreaterThan(guard)
+  })
+
+  it('hands the whole ring to both ways of answering', () => {
+    expect(app).toContain('answeredCall.current = { id, ring: call }')
+    expect(app).toContain('startCallHere(call)')
+    expect(app).toContain('startCallHere(answered.ring)')
   })
 })

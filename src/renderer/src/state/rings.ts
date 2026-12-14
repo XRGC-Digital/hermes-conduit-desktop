@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { gateway } from '../gateway'
+import { isTestRing } from './callSettings'
 import { STATUS_PATH, askPluginStatus, serves, type PluginStatus } from './plugin'
 
 const withProfile = (path: string, profile?: string, query = '') => {
@@ -174,6 +175,20 @@ export function holdCallPresence(
     stop()
     if (served) void hold(0).catch(() => undefined)
   }
+}
+
+/**
+ * A call answered on this computer tells its host which one (desktop#1237), so the plugin settles the ring for the
+ * phone and the Watch: one PUT to the ring's own profile, one retry after a second. Only a plugin serving
+ * `hermes-call-presence` gets it; a test call has no ring on the host. Renewals stay plain.
+ */
+export function settleOnHost(ring: Ring, wait: (ms: number) => Promise<void> = ms => new Promise(done => setTimeout(done, ms))): void {
+  if (!ring.presence || isTestRing(ring.sessionIds)) return
+  const put = () =>
+    gateway.http('PUT', withProfile(PRESENCE_PATH, ring.profile), { hold_s: PRESENCE_S, device: 'computer', call_id: ring.id }, 10_000)
+  void put()
+    .catch(() => wait(1000).then(put))
+    .catch(() => undefined)
 }
 
 export function useCallPresence(calling: boolean, profile: string | undefined) {
