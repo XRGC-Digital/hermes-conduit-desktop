@@ -19,6 +19,7 @@ vi.mock('../src/renderer/src/gateway', () => ({
 const rings = await import('../src/renderer/src/state/rings')
 const { PRESENCE_CAPABILITY, PRESENCE_PATH, RINGS_CAPABILITY, RINGS_PATH, settleOnHost, useRings } = rings
 const { TEST_CALL_SESSION } = await import('../src/renderer/src/state/callSettings')
+
 const ring = (over: Partial<ReturnType<typeof ringsFrom>['rings'][number]> = {}) => ({
   ...ringsFrom({ now: 1, rings: [{ id: 'watch_a', at: 1, session_ids: ['s1'] }] }, undefined, true).rings[0]!,
   ...over
@@ -105,6 +106,33 @@ describe('the capability read', () => {
     expect(hook.result().ringing.map(r => r.presence)).toEqual([false])
     hook.unmount()
   })
+
+  it('does not ring an answered call again after a reconnect', async () => {
+    ask([RINGS_CAPABILITY, PRESENCE_CAPABILITY])
+    const hook = renderHook(({ connected }: { connected: boolean }) => useRings(connected, []), { connected: true })
+    await settle()
+    expect(hook.result().ringing.map(r => r.id)).toEqual(['r1'])
+    hook.result().markAnswered('r1')
+    hook.result().dismiss('r1')
+    hook.rerender({ connected: false })
+    await settle()
+    hook.rerender({ connected: true })
+    await settle()
+    expect(hook.result().ringing).toEqual([])
+    hook.unmount()
+  })
+
+  it('still rings an unanswered call again after a reconnect (control)', async () => {
+    ask([RINGS_CAPABILITY, PRESENCE_CAPABILITY])
+    const hook = renderHook(({ connected }: { connected: boolean }) => useRings(connected, []), { connected: true })
+    await settle()
+    hook.rerender({ connected: false })
+    await settle()
+    hook.rerender({ connected: true })
+    await settle()
+    expect(hook.result().ringing.map(r => r.id)).toEqual(['r1'])
+    hook.unmount()
+  })
 })
 
 describe('where App sends it', () => {
@@ -117,9 +145,10 @@ describe('where App sends it', () => {
     expect(body.indexOf('settleOnHost(ring)')).toBeGreaterThan(guard)
   })
 
-  it('hands the whole ring to both ways of answering', () => {
+  it('hands the whole ring to both ways of answering, and remembers the answer', () => {
     expect(app).toContain('answeredCall.current = { id, ring: call }')
     expect(app).toContain('startCallHere(call)')
     expect(app).toContain('startCallHere(answered.ring)')
+    expect(app).toMatch(/const answerRing = [^\n]*\n\s*rings\.dismiss\(call\.id\)\n\s*rings\.markAnswered\(call\.id\)/)
   })
 })

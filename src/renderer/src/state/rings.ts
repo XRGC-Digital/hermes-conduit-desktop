@@ -208,6 +208,8 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
   const served = useRef(new Map<string, boolean>())
   const seen = useRef(new Set<string>())
   const presence = useRef(new Map<string, boolean>())
+  // Answered on this computer: a reconnect doesn't ring these again, as the host may still list them ringing (desktop#1237).
+  const answeredHere = useRef(new Set<string>())
   // Moves on at each start over, so a poll asked before it can't write the old host's state back (desktop#216).
   const generation = useRef(0)
   const profileKey = profiles.join('\n')
@@ -243,7 +245,10 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
         if (!current()) return
         if (answer.now !== null) after.current.set(name, answer.now)
         const fresh = since === undefined ? freshRings(answer.rings, answer.now) : answer.rings
-        const { added, settled } = ringChanges(fresh, seen.current)
+        const { added, settled } = ringChanges(
+          fresh.filter(ring => !answeredHere.current.has(ring.id)),
+          seen.current
+        )
         if (!added.length && !settled.length) return
         added.forEach(ring => seen.current.add(ring.id))
         settled.forEach(id => seen.current.add(id))
@@ -268,5 +273,7 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
     setRinging([])
   }, [connected])
 
-  return { ringing, dismiss }
+  const markAnswered = useCallback((id: string) => void answeredHere.current.add(id), [])
+
+  return { ringing, dismiss, markAnswered }
 }

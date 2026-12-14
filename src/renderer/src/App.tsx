@@ -3659,6 +3659,7 @@ function Shell({
   )
   const answerRing = (call: Ring) => {
     rings.dismiss(call.id)
+    rings.markAnswered(call.id)
     // Settings' Try a test call: no chat to open, nothing for Hermes to hear. It says calls ring here.
     if (isTestRing(call.sessionIds)) {
       // Said aloud, or shown when this computer has no voice to say it with: an answered test always confirms itself.
