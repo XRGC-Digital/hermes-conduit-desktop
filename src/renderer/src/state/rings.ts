@@ -49,6 +49,8 @@ export interface Ring {
    * so the call's requests run in a new chat (hermes-conduit issue 4376). An older plugin leaves it out.
    */
   scheduled: boolean
+  /** Its profile's plugin serves `hermes-call-presence`: answering here can tell the host which call it answered. */
+  presence: boolean
 }
 
 const STATES = ['ringing', 'answered', 'declined', 'missed'] as const
@@ -56,7 +58,7 @@ const STATES = ['ringing', 'answered', 'declined', 'missed'] as const
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
 /** The host's answer: its rings and its clock, for the next ask. */
-export function ringsFrom(body: unknown, profile?: string): { rings: Ring[]; now: number | null } {
+export function ringsFrom(body: unknown, profile?: string, presence = false): { rings: Ring[]; now: number | null } {
   const r = (body ?? {}) as Record<string, unknown>
   const now = typeof r.now === 'number' ? r.now : null
   // An older plugin leaves it out: its calls rang an iPhone, which reports the miss.
@@ -78,7 +80,8 @@ export function ringsFrom(body: unknown, profile?: string): { rings: Ring[]; now
         at: e.at,
         state: (STATES as readonly string[]).includes(str(e.state)) ? (e.state as Ring['state']) : 'ringing',
         reportsMiss,
-        scheduled: e.scheduled === true
+        scheduled: e.scheduled === true,
+        presence
       }
     ]
   })
@@ -189,6 +192,7 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
   const after = useRef(new Map<string, number>())
   const served = useRef(new Map<string, boolean>())
   const seen = useRef(new Set<string>())
+  const presence = useRef(new Map<string, boolean>())
   // Moves on at each start over, so a poll asked before it can't write the old host's state back (desktop#216).
   const generation = useRef(0)
   const profileKey = profiles.join('\n')
@@ -207,6 +211,7 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
           // Only an answer is kept: a route that isn't there yet (a plugin installed or reloading) is asked again next poll.
           if (!current() || status?.state !== 'reported') return
           served.current.set(name, serves(status, [RINGS_CAPABILITY]))
+          presence.current.set(name, serves(status, [PRESENCE_CAPABILITY]))
         }
         if (!served.current.get(name)) return
         const since = after.current.get(name)
@@ -214,7 +219,8 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
         try {
           answer = ringsFrom(
             await gateway.http('GET', withProfile(RINGS_PATH, profile, since === undefined ? '' : `after=${since}`), undefined, 10_000),
-            profile
+            profile,
+            presence.current.get(name) === true
           )
         } catch {
           return
@@ -243,6 +249,7 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
     if (connected) return
     generation.current += 1
     startOver({ after: after.current, served: served.current, seen: seen.current })
+    presence.current.clear()
     setRinging([])
   }, [connected])
 
