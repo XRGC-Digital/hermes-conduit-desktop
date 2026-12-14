@@ -101,13 +101,6 @@ export function ringChanges(rings: Ring[], seen: ReadonlySet<string>): { added: 
   }
 }
 
-/**
- * What a dropped connection forgets: each host's clock, what its plugin serves,
- * and the rings already shown. A ring still ringing when the connection comes
- * back rings again, as it would on a fresh launch, so its miss is still
- * reported; one already declined or missed is settled on the host and stays
- * gone (desktop#205).
- */
 export const MOST_ANSWERED = 64
 
 /**
@@ -124,6 +117,13 @@ export function pruneAnswered(answered: Map<string, string>, name: string, liste
   while (answered.size > MOST_ANSWERED) answered.delete(answered.keys().next().value!)
 }
 
+/**
+ * What a dropped connection forgets: each host's clock, what its plugin serves,
+ * and the rings already shown. A ring still ringing when the connection comes
+ * back rings again, as it would on a fresh launch, so its miss is still
+ * reported; one already declined or missed is settled on the host and stays
+ * gone (desktop#205). A ring answered here stays answered (desktop#1237).
+ */
 export function startOver(state: { after: Map<string, number>; served: Map<string, boolean>; seen: Set<string> }) {
   state.after.clear()
   state.served.clear()

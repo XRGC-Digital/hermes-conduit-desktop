@@ -204,7 +204,12 @@ describe('where App sends it', () => {
   it('remembers the answer only inside startCallHere, after the guard', () => {
     const guard = body.indexOf('if (!connected || chatCall.calling) return')
     expect(body.indexOf('rings.markAnswered(ring)')).toBeGreaterThan(guard)
-    expect(app).not.toMatch(/const answerRing = [\s\S]*?rings\.markAnswered\(call/)
+    // answerRing marks only a test ring, which starts no call; a real ring is marked in startCallHere.
+    const start = app.indexOf('const answerRing = ')
+    const answer = app.slice(start, app.indexOf('window.conduit.window.show()', start))
+    expect(answer.indexOf('rings.markAnswered(call)')).toBeGreaterThan(answer.indexOf('if (isTestRing(call.sessionIds))'))
+    expect(answer.split('rings.markAnswered(call)').length).toBe(2)
+    expect(app.slice(start + answer.length, start + answer.length + 2000)).not.toContain('rings.markAnswered(call)')
   })
 
   it('hands the whole ring to both ways of answering', () => {
