@@ -1304,13 +1304,23 @@ function Shell({
     botChat: selected.botChat === true || !!openBotChat,
     ...(selected.id ? {} : { draft: selected.draft })
   })
+  // Whether the call a ring settled for still runs: the settle's retry checks it, so none lands after hang-up.
+  const settleLive = useRef(false)
+  useEffect(() => {
+    if (!chatCall.calling) settleLive.current = false
+  }, [chatCall.calling])
   /**
    * Starts a call in the chat on screen, keeping that chat as the call's own; `ring` when it answers Hermes' call
-   * (a scheduled job's run placed it: its requests then run in a new chat; hermes-conduit issue 4376).
+   * (for a scheduled job's ring, its requests then run in a new chat; hermes-conduit issue 4376). A ring answered
+   * here is remembered and settled on its host once the guard passes, before the call connects.
    */
   const startCallHere = (ring?: Ring) => {
     if (!connected || chatCall.calling) return
-    if (ring) settleOnHost(ring)
+    if (ring) {
+      rings.markAnswered(ring)
+      settleLive.current = true
+      settleOnHost(ring, () => settleLive.current)
+    }
     setCallTurnsDone(0)
     callWasRunning.current = false
     setBridgeCall(null)
@@ -3659,7 +3669,6 @@ function Shell({
   )
   const answerRing = (call: Ring) => {
     rings.dismiss(call.id)
-    rings.markAnswered(call.id)
     // Settings' Try a test call: no chat to open, nothing for Hermes to hear. It says calls ring here.
     if (isTestRing(call.sessionIds)) {
       // Said aloud, or shown when this computer has no voice to say it with: an answered test always confirms itself.

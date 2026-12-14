@@ -27,6 +27,7 @@ const ring = (over: Partial<ReturnType<typeof ringsFrom>['rings'][number]> = {})
 function ringsFrom(...args: Parameters<typeof rings.ringsFrom>) {
   return rings.ringsFrom(...args)
 }
+const live = () => true
 const puts = () => calls.filter(c => c[0] === 'PUT')
 const flush = async () => {
   for (let i = 0; i < 6; i++) await Promise.resolve()
@@ -39,25 +40,25 @@ beforeEach(() => {
 
 describe('a call answered here settles its ring on the host (desktop#1237)', () => {
   it('sends the call id, the computer and the hold to the ring\'s own profile', async () => {
-        settleOnHost(ring({ profile: 'nahida' }))
+    settleOnHost(ring({ profile: 'nahida' }), live)
     await flush()
     expect(puts()).toEqual([['PUT', `${PRESENCE_PATH}?profile=nahida`, { hold_s: 90, device: 'computer', call_id: 'watch_a' }, 10_000]])
   })
 
   it('sends nothing to a plugin without hermes-call-presence', async () => {
-    settleOnHost(ring({ presence: false }))
+    settleOnHost(ring({ presence: false }), live)
     await flush()
     expect(calls).toEqual([])
   })
 
   it('leaves a test call alone', async () => {
-    settleOnHost(ring({ sessionIds: [TEST_CALL_SESSION] }))
+    settleOnHost(ring({ sessionIds: [TEST_CALL_SESSION] }), live)
     await flush()
     expect(calls).toEqual([])
   })
 
   it('sends a scheduled ring by its raw id', async () => {
-        settleOnHost(ring({ scheduled: true, id: 'watch_sched' }))
+    settleOnHost(ring({ scheduled: true, id: 'watch_sched' }), live)
     await flush()
     expect(puts()[0]![2]).toMatchObject({ call_id: 'watch_sched', device: 'computer' })
   })
@@ -65,15 +66,28 @@ describe('a call answered here settles its ring on the host (desktop#1237)', () 
   it('tries once more after a second, and then stops', async () => {
     answer = () => Promise.reject(new Error('down'))
     const waits: number[] = []
-    settleOnHost(ring(), async ms => void waits.push(ms))
+    settleOnHost(ring(), live, async ms => void waits.push(ms))
     await flush()
     expect(puts()).toHaveLength(2)
     expect(waits).toEqual([1000])
   })
 
+  it('does not retry once the call has ended', async () => {
+    answer = () => Promise.reject(new Error('lost'))
+    let running = true
+    const waits: number[] = []
+    settleOnHost(ring(), () => running, async ms => {
+      waits.push(ms)
+      running = false
+    })
+    await flush()
+    expect(waits).toEqual([1000])
+    expect(puts()).toHaveLength(1)
+  })
+
   it('does not retry after it went through', async () => {
-        const wait = vi.fn(async () => undefined)
-    settleOnHost(ring(), wait)
+    const wait = vi.fn(async () => undefined)
+    settleOnHost(ring(), live, wait)
     await flush()
     expect(puts()).toHaveLength(1)
     expect(wait).not.toHaveBeenCalled()
@@ -112,7 +126,7 @@ describe('the capability read', () => {
     const hook = renderHook(({ connected }: { connected: boolean }) => useRings(connected, []), { connected: true })
     await settle()
     expect(hook.result().ringing.map(r => r.id)).toEqual(['r1'])
-    hook.result().markAnswered('r1')
+    hook.result().markAnswered(ring({ id: 'r1' }))
     hook.result().dismiss('r1')
     hook.rerender({ connected: false })
     await settle()
@@ -135,6 +149,48 @@ describe('the capability read', () => {
   })
 })
 
+describe('the answered set stays small', () => {
+  const ask = (listed: () => unknown[]) =>
+    (answer = (...args: unknown[]) =>
+      Promise.resolve(
+        String(args[1]).startsWith(RINGS_PATH)
+          ? { ok: true, now: 100, rings: listed() }
+          : { version: '1', capabilities: [RINGS_CAPABILITY, PRESENCE_CAPABILITY] }
+      ))
+  const reconnect = async (hook: ReturnType<typeof renderHook<{ connected: boolean }, ReturnType<typeof useRings>>>) => {
+    hook.rerender({ connected: false })
+    await settle()
+    hook.rerender({ connected: true })
+    await settle()
+  }
+
+  it('forgets an id the host no longer lists, so a ring reusing it rings', async () => {
+    let listed: unknown[] = [{ id: 'r1', at: 99, state: 'ringing' }]
+    ask(() => listed)
+    const hook = renderHook(({ connected }: { connected: boolean }) => useRings(connected, []), { connected: true })
+    await settle()
+    hook.result().markAnswered(ring({ id: 'r1' }))
+    hook.result().dismiss('r1')
+    listed = []
+    await reconnect(hook)
+    listed = [{ id: 'r1', at: 99, state: 'ringing' }]
+    await reconnect(hook)
+    expect(hook.result().ringing.map(r => r.id)).toEqual(['r1'])
+    hook.unmount()
+  })
+
+  it('holds at most MOST_ANSWERED ids, dropping the oldest', async () => {
+    const answered = new Map<string, string>()
+    for (let i = 0; i < rings.MOST_ANSWERED + 10; i++) {
+      answered.set(`r${i}`, '')
+      rings.pruneAnswered(answered, '', [], false)
+    }
+    expect(answered.size).toBe(rings.MOST_ANSWERED)
+    expect(answered.has('r0')).toBe(false)
+    expect(answered.has(`r${rings.MOST_ANSWERED + 9}`)).toBe(true)
+  })
+})
+
 describe('where App sends it', () => {
   const app = readFileSync(join(__dirname, '../src/renderer/src/App.tsx'), 'utf8')
   const body = app.slice(app.indexOf('const startCallHere = '), app.indexOf('/** Brings the call'))
@@ -142,13 +198,18 @@ describe('where App sends it', () => {
   it('sends only once the call can start: connected and not already calling', () => {
     const guard = body.indexOf('if (!connected || chatCall.calling) return')
     expect(guard).toBeGreaterThan(-1)
-    expect(body.indexOf('settleOnHost(ring)')).toBeGreaterThan(guard)
+    expect(body.indexOf('settleOnHost(ring,')).toBeGreaterThan(guard)
   })
 
-  it('hands the whole ring to both ways of answering, and remembers the answer', () => {
+  it('remembers the answer only inside startCallHere, after the guard', () => {
+    const guard = body.indexOf('if (!connected || chatCall.calling) return')
+    expect(body.indexOf('rings.markAnswered(ring)')).toBeGreaterThan(guard)
+    expect(app).not.toMatch(/const answerRing = [\s\S]*?rings\.markAnswered\(call/)
+  })
+
+  it('hands the whole ring to both ways of answering', () => {
     expect(app).toContain('answeredCall.current = { id, ring: call }')
     expect(app).toContain('startCallHere(call)')
     expect(app).toContain('startCallHere(answered.ring)')
-    expect(app).toMatch(/const answerRing = [^\n]*\n\s*rings\.dismiss\(call\.id\)\n\s*rings\.markAnswered\(call\.id\)/)
   })
 })

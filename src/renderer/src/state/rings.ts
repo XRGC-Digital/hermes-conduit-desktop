@@ -108,6 +108,22 @@ export function ringChanges(rings: Ring[], seen: ReadonlySet<string>): { added: 
  * reported; one already declined or missed is settled on the host and stays
  * gone (desktop#205).
  */
+export const MOST_ANSWERED = 64
+
+/**
+ * The ids answered on this computer (id to profile name), trimmed: a ring a poll lists as settled, or one a full read
+ * of its profile no longer lists, is gone from the host and needs no entry; past MOST_ANSWERED the oldest go.
+ */
+export function pruneAnswered(answered: Map<string, string>, name: string, listed: readonly Ring[], full: boolean): void {
+  const ids = new Set(listed.map(ring => ring.id))
+  for (const [id, owner] of answered) {
+    if (owner !== name) continue
+    const ring = listed.find(r => r.id === id)
+    if (ring ? ring.state !== 'ringing' : full && !ids.has(id)) answered.delete(id)
+  }
+  while (answered.size > MOST_ANSWERED) answered.delete(answered.keys().next().value!)
+}
+
 export function startOver(state: { after: Map<string, number>; served: Map<string, boolean>; seen: Set<string> }) {
   state.after.clear()
   state.served.clear()
@@ -180,14 +196,20 @@ export function holdCallPresence(
 /**
  * A call answered on this computer tells its host which one (desktop#1237), so the plugin settles the ring for the
  * phone and the Watch: one PUT to the ring's own profile, one retry after a second. Only a plugin serving
- * `hermes-call-presence` gets it; a test call has no ring on the host. Renewals stay plain.
+ * `hermes-call-presence` gets it; a test call has no ring on the host. Renewals stay plain. `isLive` says whether the
+ * call is still running when the retry comes due.
  */
-export function settleOnHost(ring: Ring, wait: (ms: number) => Promise<void> = ms => new Promise(done => setTimeout(done, ms))): void {
+export function settleOnHost(
+  ring: Ring,
+  isLive: () => boolean,
+  wait: (ms: number) => Promise<void> = ms => new Promise(done => setTimeout(done, ms))
+): void {
   if (!ring.presence || isTestRing(ring.sessionIds)) return
   const put = () =>
     gateway.http('PUT', withProfile(PRESENCE_PATH, ring.profile), { hold_s: PRESENCE_S, device: 'computer', call_id: ring.id }, 10_000)
+  // A retry only while the call runs: one landing after hang-up's hold_s 0 would hold presence for 90 s.
   void put()
-    .catch(() => wait(1000).then(put))
+    .catch(() => wait(1000).then(() => (isLive() ? put() : undefined)))
     .catch(() => undefined)
 }
 
@@ -209,7 +231,7 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
   const seen = useRef(new Set<string>())
   const presence = useRef(new Map<string, boolean>())
   // Answered on this computer: a reconnect doesn't ring these again, as the host may still list them ringing (desktop#1237).
-  const answeredHere = useRef(new Set<string>())
+  const answeredHere = useRef(new Map<string, string>())
   // Moves on at each start over, so a poll asked before it can't write the old host's state back (desktop#216).
   const generation = useRef(0)
   const profileKey = profiles.join('\n')
@@ -249,6 +271,7 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
           fresh.filter(ring => !answeredHere.current.has(ring.id)),
           seen.current
         )
+        pruneAnswered(answeredHere.current, name, answer.rings, since === undefined)
         if (!added.length && !settled.length) return
         added.forEach(ring => seen.current.add(ring.id))
         settled.forEach(id => seen.current.add(id))
@@ -273,7 +296,14 @@ export function useRings(connected: boolean, profiles: readonly string[]) {
     setRinging([])
   }, [connected])
 
-  const markAnswered = useCallback((id: string) => void answeredHere.current.add(id), [])
+  const markAnswered = useCallback(
+    (ring: Ring) => {
+      answeredHere.current.delete(ring.id)
+      answeredHere.current.set(ring.id, ring.profile ?? '')
+      pruneAnswered(answeredHere.current, ring.profile ?? '', [], false)
+    },
+    []
+  )
 
   return { ringing, dismiss, markAnswered }
 }
