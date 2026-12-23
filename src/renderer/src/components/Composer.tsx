@@ -13,6 +13,7 @@ import { t } from '@shared/i18n'
 import { LONG_PASTE_CHARACTERS, attachmentLimitBytes, displayName, joinedWithPaste, pastePreview, restagePaste, stagePaste, tooLargeMessage, voiceTooLargeMessage, type StagedAttachment } from '../state/attachments'
 import { stageFile } from '../state/picture'
 import { useRecorder } from '../state/useRecorder'
+import type { BusyMode } from '../state/busyMode'
 import { blobToBase64, durationLabel, heardWords, transcribe, voiceFileName, voicePromptText, type SendExtras } from '../state/voice'
 import { looksLikeSlashCommand, sendDidNotGo, suggestCommands, type SlashCommand } from '../state/slash'
 import { INSTRUCTIONS_EVENT, TAP_GUARD_MS, askable, instructionsKey, pauseDelay, suggestionKey, type DraftGuesses, type SuggestionItem } from '../state/predictive'
@@ -79,6 +80,8 @@ interface Props {
    * the chat is made: `label` names its project, `onPick` opens the menu at the chip.
    */
   project?: { label: string; open: boolean; onPick: (chip: DOMRect) => void }
+  /** The chat's own sends take a busy mode for one message (Steer, Queue, Interrupt): holding Send, right-click, or ArrowUp on it offers them while a turn runs. Rooms and Quick ask leave it off. */
+  chooseBusyMode?: boolean
   /** Sends the message. A promise of false means it didn't go: its words, files and reply come back to the draft. */
   onSend: (text: string, attachments: StagedAttachment[], extras?: SendExtras) => void | Promise<boolean | string | void>
   onStop: () => void
@@ -184,6 +187,7 @@ export function Composer({
   placeholder,
   running,
   disabled,
+  chooseBusyMode,
   model,
   cwd,
   project,
@@ -685,6 +689,42 @@ export function Composer({
   const row = useRef<HTMLDivElement>(null)
   const [allFolded, setAllFolded] = useState(false)
   const [moreMenu, setMoreMenu] = useState(false)
+  // Send's one-message choice of Steer, Queue or Interrupt: only while a turn runs, and only in a chat.
+  const [busyMenu, setBusyMenu] = useState(false)
+  const busyOffered = !!chooseBusyMode && running
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Set when a hold opened the menu, so the release's click that follows doesn't also send.
+  const heldOpen = useRef(false)
+  const sendButton = useRef<HTMLButtonElement>(null)
+  const busyMenuRef = useRef<HTMLDivElement>(null)
+  const clearHold = () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current)
+    holdTimer.current = null
+  }
+  useEffect(() => clearHold, [])
+  // The turn ended or another chat's draft is in the box: the menu has nothing to offer.
+  useEffect(() => {
+    if (!busyOffered) setBusyMenu(false)
+  }, [busyOffered])
+  useEffect(() => setBusyMenu(false), [storeKey])
+  useEffect(() => {
+    if (!busyMenu) return
+    busyMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    const close = () => setBusyMenu(false)
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setBusyMenu(false)
+      sendButton.current?.focus()
+    }
+    window.addEventListener('click', close)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [busyMenu])
+  const BUSY_HOLD_MS = 450
   const contextPercent = Math.round(context?.percent ?? 0)
   // The cache chip's countdown changes its width without the composer drawing again, so the row is measured on it too.
   const cacheShown = usePromptCacheState(promptCacheShown ? promptCache : undefined)
@@ -848,7 +888,7 @@ export function Composer({
       held.current.mounted = false
     }
   }, [])
-  function send() {
+  function send(mode?: BusyMode) {
     if (!canSend) return
     const problem = attachments.length ? (checkAttachments?.(attachments) ?? null) : null
     if (problem) {
@@ -860,7 +900,7 @@ export function Composer({
     // it was reading, or the composer closed. A handler that never answers is passed over after a few seconds
     // (plugins/composerPieces.ts), so the wait always ends.
     const contributions = $contributions.get()
-    if (!hasComposerMiddleware(contributions)) return sendWords(text)
+    if (!hasComposerMiddleware(contributions)) return sendWords(text, storeKey, mode)
     if ([...pluginsReading.current].some(each => each.key === storeKey)) return
     const reading = { key: storeKey }
     pluginsReading.current.add(reading)
@@ -871,7 +911,7 @@ export function Composer({
       .then(next => {
         const key = reading.key
         pluginsReading.current.delete(reading)
-        if (next && stillTheDraftAsked({ ...asked, storeKey: key }, held.current)) sendWords(next.text, key)
+        if (next && stillTheDraftAsked({ ...asked, storeKey: key }, held.current)) sendWords(next.text, key, mode)
       })
       .catch(error => console.error('[composer] a send after the plugins read it failed', error))
   }
@@ -880,7 +920,7 @@ export function Composer({
    * Sends the draft as `outgoing`: the draft's own words, or a plugin's rewrite of them. `sentKey` is the draft's key now,
    * which a send that waited on the plugins passes, since this render's may have moved.
    */
-  function sendWords(outgoing: string, sentKey = storeKey) {
+  function sendWords(outgoing: string, sentKey = storeKey, mode?: BusyMode) {
     const replying = quotes.length > 0 && carriesReply(text, attachments.length > 0)
     // With an attachment, a slash-prefixed draft goes as a message. Only a dispatched command leaves references staged.
     const sendingReferences = attachments.length || !looksLikeSlashCommand(text) ? references : []
@@ -891,7 +931,8 @@ export function Composer({
     setCorrectionOffer(takeCorrections(sentKey, text))
     const reply = replying && wrapReply ? quotes[0] : undefined
     const wrapped = replying ? (wrapReply ? wrapReply(quotes[0]!, words.trim()) : quotedMessage(quotes, words.trim())) : words
-    const outcome = reply?.threadId ? onSend(wrapped, attachments, { replyThreadId: reply.threadId }) : onSend(wrapped, attachments)
+    const extras: SendExtras = { ...(reply?.threadId ? { replyThreadId: reply.threadId } : {}), ...(mode ? { busyMode: mode } : {}) }
+    const outcome = Object.keys(extras).length ? onSend(wrapped, attachments, extras) : onSend(wrapped, attachments)
     // A refused send (a bot chat's reset with attachments) gives the draft back too, attachments included.
     // It goes back by its chat, not to this composer, which may have closed or been replaced by then (desktop#1112),
     // and to the chat's own key once Hermes named the chat the send made (desktop#1130).
@@ -1865,9 +1906,92 @@ export function Composer({
               <Icon name="stop" />
             </button>
           ) : (
-            <button className="send" aria-label={t('Send')} title={t('Send')} data-tip-keys={sendKeys(onMac(), enterSends).join(' ')} disabled={!canSend} onClick={send}>
-              <Icon name="send" style={{ strokeWidth: 2.2 }} />
-            </button>
+            <span className="composer-send-wrap">
+              <button
+                ref={sendButton}
+                className="send"
+                aria-label={t('Send')}
+                title={t('Send')}
+                aria-haspopup={busyOffered ? 'menu' : undefined}
+                aria-expanded={busyOffered ? busyMenu : undefined}
+                data-tip-keys={sendKeys(onMac(), enterSends).join(' ')}
+                disabled={!canSend}
+                onClick={e => {
+                  if (heldOpen.current) {
+                    heldOpen.current = false
+                    e.preventDefault()
+                    e.stopPropagation()
+                    return
+                  }
+                  send()
+                }}
+                onPointerDown={e => {
+                  heldOpen.current = false
+                  if (!busyOffered || !canSend || e.button !== 0) return
+                  clearHold()
+                  holdTimer.current = setTimeout(() => {
+                    holdTimer.current = null
+                    heldOpen.current = true
+                    setBusyMenu(true)
+                  }, BUSY_HOLD_MS)
+                }}
+                // The release's own click follows the pointerup at once; after that (or when the pointer left, so no click comes) a held-open mark must not eat a later click or Enter.
+                onPointerUp={() => {
+                  clearHold()
+                  setTimeout(() => (heldOpen.current = false), 0)
+                }}
+                onPointerLeave={() => {
+                  clearHold()
+                  heldOpen.current = false
+                }}
+                onPointerCancel={() => {
+                  clearHold()
+                  heldOpen.current = false
+                }}
+                onContextMenu={e => {
+                  if (!busyOffered || !canSend) return
+                  e.preventDefault()
+                  setBusyMenu(true)
+                }}
+                onKeyDown={e => {
+                  if (!busyOffered || !canSend || e.key !== 'ArrowUp') return
+                  e.preventDefault()
+                  setBusyMenu(true)
+                }}
+              >
+                <Icon name="send" style={{ strokeWidth: 2.2 }} />
+              </button>
+              {busyMenu && busyOffered ? (
+                <div
+                  ref={busyMenuRef}
+                  className="host-menu message-menu composer-busy-menu"
+                  role="menu"
+                  aria-label={t('During a response')}
+                  onClick={e => e.stopPropagation()}
+                  onKeyDown={e => {
+                    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+                    e.preventDefault()
+                    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
+                    const at = items.indexOf(document.activeElement as HTMLButtonElement)
+                    items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
+                  }}
+                >
+                  {(['steer', 'queue', 'interrupt'] as const).map(mode => (
+                    <button
+                      key={mode}
+                      role="menuitem"
+                      onClick={() => {
+                        heldOpen.current = false
+                        setBusyMenu(false)
+                        send(mode)
+                      }}
+                    >
+                      {mode === 'steer' ? t('Steer') : mode === 'queue' ? t('Queue') : t('Interrupt')}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </span>
           )}
         </div>
         <PluginComposerSlot slot="bottom" />

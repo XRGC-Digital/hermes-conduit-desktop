@@ -1378,6 +1378,7 @@ export function ChatScreen({ chat: request, status, place }: { chat: ChatWindowR
           onResend={row => giveBackQueueWords(composerDraftKey, () => resendLost(row), botTitle)}
         />
         <Composer
+          chooseBusyMode
           pluginSessions={[chat.liveId ?? '', storedId ?? '']}
           pluginPrimary={!embedded}
           fieldId={embedded ? 'beside-composer-input' : undefined}

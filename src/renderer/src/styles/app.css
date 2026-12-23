@@ -1432,6 +1432,21 @@ a:hover {
   color: var(--text);
 }
 
+.composer-send-wrap {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.composer-row .composer-busy-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: auto;
+  right: 0;
+  width: max-content;
+  min-width: 120px;
+}
+
 .send {
   width: 32px;
   height: 32px;

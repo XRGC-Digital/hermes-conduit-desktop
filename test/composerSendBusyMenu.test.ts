@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { settle } from './hookHarness'
+
+// Holding Send while a turn runs picks Steer, Queue or Interrupt for that one message (desktop#2208).
+type Sent = { text: string; extras: unknown }
+let host: HTMLElement
+let root: Root
+let sent: Sent[]
+
+beforeEach(() => {
+  localStorage.clear()
+  ;(window as unknown as { conduit: unknown }).conduit = {}
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  sent = []
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+function setDraft(value: string) {
+  const field = host.querySelector<HTMLTextAreaElement>('#composer-input')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+async function render(props: { running: boolean; chooseBusyMode?: boolean }, draft = 'hello') {
+  const path = '../src/renderer/src/components/Composer'
+  const { Composer } = (await import(/* @vite-ignore */ path)) as { Composer: unknown }
+  act(() =>
+    root.render(
+      createElement(Composer as never, {
+        placeholder: 'Message',
+        disabled: false,
+        onSend: (text: string, _files: unknown, extras?: unknown) => {
+          sent.push({ text, extras })
+        },
+        onStop: () => undefined,
+        focusKey: 'chat-a',
+        draftKey: 'chat-a',
+        ...props
+      } as never)
+    )
+  )
+  await settle()
+  if (draft) setDraft(draft)
+  await settle()
+}
+
+const sendButton = () => host.querySelector<HTMLButtonElement>('button.send:not(.stop)')!
+const menu = () => host.querySelector('[role="menu"].composer-busy-menu')
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
+const fire = (el: Element, type: string, init: object = {}) => act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init })))
+const items = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.composer-busy-menu [role="menuitem"]'))
+const key = (el: Element, name: string) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })))
+
+async function hold() {
+  fire(sendButton(), 'pointerdown')
+  await act(async () => void (await wait(520)))
+}
+
+describe('Send button, a mode for one message', () => {
+  it('a short press sends once, as before, with no menu', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    fire(sendButton(), 'pointerdown')
+    fire(sendButton(), 'pointerup')
+    fire(sendButton(), 'click')
+    await settle()
+    expect(sent).toEqual([{ text: 'hello', extras: undefined }])
+    expect(menu()).toBeNull()
+  })
+
+  it('a hold opens the three choices and the release sends nothing', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    expect(items().map(i => i.textContent)).toEqual(['Steer', 'Queue', 'Interrupt'])
+    fire(sendButton(), 'pointerup')
+    fire(sendButton(), 'click')
+    await settle()
+    expect(sent).toEqual([])
+    expect(menu()).not.toBeNull()
+  })
+
+  it.each([
+    [0, 'steer'],
+    [1, 'queue'],
+    [2, 'interrupt']
+  ])('choice %i sends that one message once with %s', async (at, mode) => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    fire(items()[at]!, 'click')
+    await settle()
+    expect(sent).toEqual([{ text: 'hello', extras: { busyMode: mode } }])
+    expect(menu()).toBeNull()
+  })
+
+  it('the next plain click on Send carries no mode: the choice was for one message', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    fire(items()[0]!, 'click')
+    await settle()
+    setDraft('next')
+    await settle()
+    fire(sendButton(), 'click')
+    await settle()
+    expect(sent.map(s => s.extras)).toEqual([{ busyMode: 'steer' }, undefined])
+  })
+
+  it('right-click opens the menu without sending', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    fire(sendButton(), 'contextmenu', { button: 2 })
+    expect(menu()).not.toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  it('ArrowUp on the focused button opens it, arrows move, a pick sends', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    key(sendButton(), 'ArrowUp')
+    expect(menu()).not.toBeNull()
+    expect(document.activeElement).toBe(items()[0])
+    key(items()[0]!, 'ArrowDown')
+    expect(document.activeElement).toBe(items()[1])
+    fire(items()[1]!, 'click')
+    await settle()
+    expect(sent).toEqual([{ text: 'hello', extras: { busyMode: 'queue' } }])
+  })
+
+  it('Escape closes without sending', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(menu()).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  it('a click outside closes without sending', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    fire(document.body, 'click')
+    expect(menu()).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  it('is not offered when idle', async () => {
+    await render({ running: false, chooseBusyMode: true })
+    await hold()
+    fire(sendButton(), 'contextmenu', { button: 2 })
+    key(sendButton(), 'ArrowUp')
+    expect(menu()).toBeNull()
+    expect(sendButton().getAttribute('aria-haspopup')).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  it('is not offered where the modes do not apply (rooms, Quick ask)', async () => {
+    await render({ running: true })
+    await hold()
+    fire(sendButton(), 'contextmenu', { button: 2 })
+    expect(menu()).toBeNull()
+  })
+
+  it('closes when the turn ends', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    await render({ running: false, chooseBusyMode: true }, '')
+    expect(menu()).toBeNull()
+  })
+})
