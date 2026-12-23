@@ -53,4 +53,13 @@ describe('jump to latest', () => {
     resize(inner)
     expect(scroller.querySelector('.jump-latest')).toBeNull()
   })
+
+  it('does not flash when content grows under a reader who is following', () => {
+    height = 300
+    resize(inner)
+    // A new block: its size is reported here before the chat has scrolled to the new end.
+    height = 700
+    resize(inner)
+    expect(scroller.querySelector('.jump-latest')).toBeNull()
+  })
 })
