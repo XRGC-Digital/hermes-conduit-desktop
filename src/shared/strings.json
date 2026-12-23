@@ -78951,6 +78951,21 @@
     "zh-Hans": "“卡片”会把每一步显示为单独的卡片。“单行”只显示一行，随 Hermes 的工作而变化；点击它可查看卡片。“展开工具卡片”设为“始终”时，卡片会保持展开。",
     "zh-Hant": "「卡片」會把每一步顯示為單獨的卡片。「單行」只顯示一行，隨 Hermes 的工作而變化；點擊它即可查看卡片。「展開工具卡片」設為「一律」時，卡片會保持展開。"
   },
+  "Go to the request": {
+    "de": "Zur Anfrage",
+    "es": "Ir a la solicitud",
+    "fr": "Aller à la demande",
+    "id": "Buka permintaan",
+    "it": "Vai alla richiesta",
+    "ja": "リクエストへ移動",
+    "ko": "요청으로 이동",
+    "pl": "Przejdź do prośby",
+    "pt-BR": "Ir para a solicitação",
+    "ru": "Перейти к запросу",
+    "tr": "İstemeye git",
+    "zh-Hans": "前往请求",
+    "zh-Hant": "前往請求"
+  },
   "Chat list rows": {
     "de": "Zeilen der Chatliste",
     "es": "Filas de la lista de chats",

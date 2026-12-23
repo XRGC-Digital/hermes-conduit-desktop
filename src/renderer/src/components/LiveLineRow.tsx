@@ -21,20 +21,25 @@ export type Waiting = 'approval' | 'question'
 
 /** "Step 3 · 9s": the steps so far and, ticking, the time since the run began. Only the time is a timer, so a screen reader isn't read each second. */
 function Count({ count, since }: { count: number; since: number | null }) {
-  const time = spanText(useElapsed(since ?? Date.now()), locale())
   return (
     <span className="live-line-count">
       {t('Step {count}', { count: String(count) })}
-      {since !== null && time ? (
-        <>
-          {' · '}
-          <span role="timer" aria-live="off">
-            {time}
-          </span>
-        </>
-      ) : null}
+      {since !== null ? <Time since={since} /> : null}
     </span>
   )
+}
+
+/** Only drawn with a start time, so no timer runs without one. */
+function Time({ since }: { since: number }) {
+  const time = spanText(useElapsed(since), locale())
+  return time ? (
+    <>
+      {' · '}
+      <span role="timer" aria-live="off">
+        {time}
+      </span>
+    </>
+  ) : null
 }
 
 /**
@@ -46,7 +51,7 @@ export function LiveLineRow({ line, since, waiting, onClick, ...run }: { line: L
   const label = waiting ? (waiting === 'approval' ? t('Needs approval') : t('Waiting for your answer')) : line.label
   return (
     <div className={`step-run live-line${waiting ? ' waiting' : ''}${line.notRun ? ' failed' : ''}`} {...run}>
-      <button className="step-run-head" aria-expanded={waiting ? undefined : false} onClick={onClick}>
+      <button className="step-run-head" aria-expanded={waiting ? undefined : false} title={waiting ? t('Go to the request') : undefined} onClick={onClick}>
         <span className="live-line-icon" aria-hidden>
           <Icon name={waiting ? 'shield' : ICONS[line.kind]} />
         </span>
@@ -57,7 +62,7 @@ export function LiveLineRow({ line, since, waiting, onClick, ...run }: { line: L
           {line.notRun ? <span className="live-line-failed"> · {t('Not run on this computer')}</span> : null}
         </span>
         <Count count={line.count} since={since} />
-        <Icon name="chevron" className="step-run-chevron" />
+        {waiting ? null : <Icon name="chevron" className="step-run-chevron" />}
       </button>
     </div>
   )

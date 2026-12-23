@@ -11,7 +11,7 @@ import { DEFAULT_DISPLAY } from '../src/renderer/src/state/display'
 
 const transcriptPath = '../src/renderer/src/components/Transcript.tsx'
 const settingPath = '../src/renderer/src/components/LiveActivitySetting.tsx'
-type Module = { StepRun: Parameters<typeof createElement>[0]; Transcript: Parameters<typeof createElement>[0] }
+type Module = { StepRun: Parameters<typeof createElement>[0]; Transcript: Parameters<typeof createElement>[0]; revealMessage: (container: HTMLElement | null, key: string | undefined) => void }
 let mod: Module
 
 beforeEach(async () => {
@@ -202,7 +202,8 @@ describe('the status line under the row', () => {
     }
     expect(draw().classList.contains('echoes')).toBe(true)
     expect(draw('Compressing context…').classList.contains('echoes')).toBe(false)
-    expect(css).toMatch(/\.live-line \+ \.status-line\.echoes \{\s*display: none;/)
+    expect(css).toMatch(/\n\.status-line\.echoes \{\s*display: none;/)
+    expect(css).not.toMatch(/\.live-line \+ \.status-line/)
   })
 })
 
@@ -215,5 +216,82 @@ describe('Reduce Motion', () => {
     expect(motion).toBeGreaterThan(0)
     expect(block.slice(0, motion)).not.toMatch(/animation|transition/)
     expect(block.slice(motion)).toMatch(/\.live-line-label \{\s*animation/)
+  })
+})
+
+describe('review fixes (issue 1160)', () => {
+  const approval = { id: 'r1', method: 'approval', sessionId: 's1', params: { command: 'npm install', description: 'Install packages' }, receivedAt: 0 }
+  const state = { items: [{ kind: 'user', key: 'u1', text: 'Fix the build', at: 500 }, read, run], running: true, turnFrom: 1, turnAt: 500 }
+  const drawTranscript = (requests: unknown[], display = DEFAULT_DISPLAY, s: unknown = state) =>
+    mount(createElement(mod.Transcript as never, { state: s, loading: false, error: null, chatId: 'c-fix', requests, display } as never))
+
+  it('goes to the newest request card, not an older connection card', () => {
+    setLiveActivity('line')
+    drawTranscript([approval])
+    const old = document.createElement('section')
+    old.className = 'ask connection-card settled'
+    container.querySelector('.transcript-inner')!.prepend(old)
+    const oldScroll = vi.spyOn(old, 'scrollIntoView')
+    const card = container.querySelector<HTMLElement>('[data-request]')!
+    const scroll = vi.spyOn(card, 'scrollIntoView')
+    click(container.querySelector('.live-line .step-run-head'))
+    expect(oldScroll).not.toHaveBeenCalled()
+    expect(scroll).toHaveBeenCalled()
+  })
+
+  it('a jump into a waiting row opens its cards and leaves focus alone', () => {
+    const onAnswer = vi.fn()
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    drawRun({ oneLine: true, waiting: 'approval', onAnswer })
+    act(() => mod.revealMessage(container, 't-1'))
+    field.remove()
+    expect(onAnswer).not.toHaveBeenCalled()
+    expect(container.querySelector('.live-line')).toBeNull()
+    expect(container.querySelector('.step-card')).not.toBeNull()
+    expect(folds.foldChoice(chat, folds.runFoldKeys('t-1', items as never))).toBeUndefined()
+  })
+
+  it('draws only the newest running section as the live line, and only it waits', () => {
+    setLiveActivity('line')
+    const split = {
+      items: [{ kind: 'user', key: 'u1', text: 'Go', at: 500 }, { ...read, key: 'a1' }, { kind: 'assistant', key: 'q1', text: 'Which one?', at: 2_000, streaming: false }, { ...run, key: 'b1' }],
+      running: true,
+      turnFrom: 1,
+      turnAt: 500
+    }
+    drawTranscript([approval], { ...DEFAULT_DISPLAY, foldNotes: true }, split)
+    expect(container.querySelectorAll('.live-line')).toHaveLength(1)
+    expect(container.querySelectorAll('.live-line.waiting')).toHaveLength(1)
+    expect(container.querySelectorAll('.step-run')).toHaveLength(2)
+    expect(container.querySelector('.step-run:not(.live-line) .time.elapsed, .step-run:not(.live-line) [role=timer]')).toBeNull()
+  })
+
+  it('marks the status line as repeating the row only while the row is drawn', () => {
+    setLiveActivity('line')
+    drawTranscript([approval])
+    expect(container.querySelector('.status-line')!.classList.contains('echoes')).toBe(true)
+    act(() => setLiveActivity('cards'))
+    expect(container.querySelector('.status-line')!.classList.contains('echoes')).toBe(false)
+    act(() => setLiveActivity('line'))
+    drawTranscript([], DEFAULT_DISPLAY, { ...state, status: 'Compressing context…' })
+    expect(container.querySelector('.status-line')!.classList.contains('echoes')).toBe(false)
+  })
+
+  it('shows no chevron while waiting and says where the click goes', () => {
+    drawRun({ oneLine: true, waiting: 'approval', onAnswer: () => {} })
+    const head = container.querySelector('.live-line .step-run-head')!
+    expect(head.querySelector('.step-run-chevron')).toBeNull()
+    expect(head.getAttribute('title')).toBe('Go to the request')
+    act(() => root!.render(createElement(folds.FoldChat.Provider, { value: chat }, createElement(mod.StepRun as never, { row: { type: 'steps', id: 't-1', items, trailing: true }, live: true, expandTools: false, summaries, oneLine: true, children: null } as never))))
+    expect(container.querySelector('.live-line .step-run-chevron')).not.toBeNull()
+  })
+
+  it('starts no timer without a start time', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    drawRun({ oneLine: true }, [{ ...run, at: undefined }])
+    expect(container.querySelector('.live-line-count')!.textContent).toBe('Step 1')
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
