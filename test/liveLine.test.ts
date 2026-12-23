@@ -188,6 +188,43 @@ describe('a card that needs the reader is never hidden (issue 1160)', () => {
   })
 })
 
+describe('a lone step, which the cards never fold (issue 1160)', () => {
+  const user = { kind: 'user', key: 'u1', text: 'Go', at: 500 }
+  const state = { items: [user, run], running: true, turnFrom: 1, turnAt: 500 }
+  const element = (s: unknown) => createElement(mod.Transcript as never, { state: s, loading: false, error: null, chatId: 'c-lone', requests: [], display: DEFAULT_DISPLAY } as never)
+
+  it('is the line while it runs, and its card once the turn ends', () => {
+    setLiveActivity('line')
+    mount(element(state))
+    expect(container.querySelector('.live-line')!.textContent).toContain('npm test')
+    expect(container.querySelector('.tool-card, .lone-step')).toBeNull()
+    expect(container.querySelector('.status-line')!.classList.contains('echoes')).toBe(true)
+    act(() => root!.render(element({ ...state, running: false, items: [user, { ...run, status: 'done', durationS: 1 }] })))
+    expect(container.querySelector('.live-line')).toBeNull()
+    expect(container.querySelector('.lone-step')).not.toBeNull()
+  })
+
+  it('opens as its own card on a click, keeping focus, and stays open when a second step joins', () => {
+    setLiveActivity('line')
+    mount(element(state))
+    const head = container.querySelector<HTMLButtonElement>('.live-line .step-run-head')!
+    head.focus()
+    click(head)
+    expect(container.querySelector('.live-line')).toBeNull()
+    expect(container.querySelector('.step-run')).toBeNull()
+    expect(document.activeElement).toBe(container.querySelector('.lone-step'))
+    act(() => root!.render(element({ ...state, items: [user, { ...run, status: 'done' }, { ...read, key: 't-3', toolId: 'call_read_000009', status: 'running' }] })))
+    expect(container.querySelector('.live-line')).toBeNull()
+    expect(container.querySelector('.step-run.open')).not.toBeNull()
+  })
+
+  it('stays a card with the default', () => {
+    mount(element(state))
+    expect(container.querySelector('.live-line')).toBeNull()
+    expect(container.querySelector('.lone-step')).not.toBeNull()
+  })
+})
+
 describe('the status line under the row', () => {
   const state = { items: [{ kind: 'user', key: 'u1', text: 'Go', at: 500 }, read, run], running: true, turnFrom: 1, turnAt: 500 }
   const css = readFileSync('src/renderer/src/styles/app.css', 'utf8')

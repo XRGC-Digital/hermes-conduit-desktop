@@ -1606,9 +1606,10 @@ export function StepRun({
   const drawsLine = line !== null
   // Opening the line swaps its button for the run's: keyboard focus that was on the one goes to the other.
   const headRef = useRef<HTMLButtonElement>(null)
+  const loneRef = useRef<HTMLDivElement>(null)
   const takeFocus = useRef(false)
   useEffect(() => {
-    if (takeFocus.current) headRef.current?.focus({ preventScroll: true })
+    if (takeFocus.current) (headRef.current ?? loneRef.current)?.focus({ preventScroll: true })
     takeFocus.current = false
   }, [peeked])
   useEffect(() => {
@@ -1634,6 +1635,13 @@ export function StepRun({
       />
     )
   }
+  // One step is never folded: opened from the line, it is its own card, as with Cards.
+  if (row.items.length === 1 && !row.worked)
+    return (
+      <div ref={loneRef} tabIndex={-1} className="lone-step" data-key={row.id} data-step-keys={row.id}>
+        {children}
+      </div>
+    )
   return (
     <div className={open ? 'step-run open' : 'step-run'} data-key={row.id} data-step-keys={row.items.map(item => item.key).join(' ')}>
       <button
@@ -1923,11 +1931,17 @@ export function Transcript({
   // A placed board's row goes after the fold, so the steps either side of it stay the runs they were.
   // Only a worked section's fold reads whether the turn runs.
   const foldRunning = display.foldNotes && state.running
+  // Settings > Chat's While it works. Always keeps the cards open, so there the cards stay.
+  const oneLine = useLiveActivity() === 'line' && !display.expandTools
+  const loneLine = oneLine && state.running
   const rows = useMemo(() => {
-    const folded = foldRuns(shown, { foldNotes: display.foldNotes, running: foldRunning })
-    if (!placement.hidden.size) return folded
-    return folded.filter(row => !(row.type === 'item' && row.item.kind === 'tool' && placement.hidden.has(row.item.key)))
-  }, [shown, placement, display.foldNotes, foldRunning])
+    let folded = foldRuns(shown, { foldNotes: display.foldNotes, running: foldRunning })
+    if (placement.hidden.size) folded = folded.filter(row => !(row.type === 'item' && row.item.kind === 'tool' && placement.hidden.has(row.item.key)))
+    // One line: a running step on its own is a run too, or a turn's first step would draw as a card.
+    const last = folded[folded.length - 1]
+    if (!loneLine || last?.type !== 'item' || !isStep(last.item)) return folded
+    return [...folded.slice(0, -1), { type: 'steps' as const, id: last.item.key, items: [last.item], trailing: true }]
+  }, [shown, placement, display.foldNotes, foldRunning, loneLine])
   // A chat past a window's worth of rows draws a window of them — its newest, and the
   // rows above them as the reader scrolls up (rowWindow.ts) — so a streaming reply
   // draws into its own row each frame instead of laying the whole history out again
@@ -1946,8 +1960,6 @@ export function Transcript({
   const [windowed, setWindowed] = useState<{ chat?: string; start: number | null; anchor?: string }>({ start: null })
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
-  // Settings > Chat's While it works. Always keeps the cards open, so there the cards stay.
-  const oneLine = useLiveActivity() === 'line' && !display.expandTools
   // Whether the last run is drawn as the live line, so the status line that repeats it is marked.
   const [lineDrawn, setLineDrawn] = useState(false)
   const waiting: Waiting | null = requests.length ? (requests.some(r => r.method === 'approval') ? 'approval' : 'question') : null
