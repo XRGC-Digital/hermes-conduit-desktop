@@ -31,7 +31,7 @@ function setDraft(value: string) {
   })
 }
 
-async function render(props: { running: boolean; chooseBusyMode?: boolean }, draft = 'hello') {
+async function render(props: Record<string, unknown>, draft = 'hello') {
   const path = '../src/renderer/src/components/Composer'
   const { Composer } = (await import(/* @vite-ignore */ path)) as { Composer: unknown }
   act(() =>
@@ -169,6 +169,81 @@ describe('Send button, a mode for one message', () => {
     await render({ running: true, chooseBusyMode: true })
     await hold()
     await render({ running: false, chooseBusyMode: true }, '')
+    expect(menu()).toBeNull()
+  })
+
+  it('hold, slide onto a choice and release picks it once', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    const wrap = host.querySelector('.composer-send-wrap')!
+    fire(sendButton(), 'pointerleave')
+    fire(items()[2]!, 'pointerup')
+    fire(wrap, 'click')
+    await settle()
+    expect(sent).toEqual([{ text: 'hello', extras: { busyMode: 'interrupt' } }])
+    expect(menu()).toBeNull()
+  })
+
+  it('hold, slide off the menu and release sends nothing, and the next click on Send sends', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    fire(sendButton(), 'pointerleave')
+    fire(document.body, 'pointerup')
+    fire(document.body, 'click')
+    await act(async () => void (await wait(10)))
+    expect(sent).toEqual([])
+    expect(menu()).toBeNull()
+    fire(sendButton(), 'click')
+    await settle()
+    expect(sent).toEqual([{ text: 'hello', extras: undefined }])
+  })
+
+  it('a turn that ends during the hold opens nothing, and the release on idle Send sends', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    fire(sendButton(), 'pointerdown')
+    await act(async () => void (await wait(150)))
+    await render({ running: false, chooseBusyMode: true }, '')
+    await act(async () => void (await wait(400)))
+    fire(sendButton(), 'pointerup')
+    fire(sendButton(), 'click')
+    await settle()
+    expect(sent).toEqual([{ text: 'hello', extras: undefined }])
+    await render({ running: true, chooseBusyMode: true }, '')
+    expect(menu()).toBeNull()
+  })
+
+  it('is not offered with a file in the draft', async () => {
+    await render({ running: true, chooseBusyMode: true, canAttach: true })
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = new File(['x'], 'a.txt', { type: 'text/plain' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    act(() => void input.dispatchEvent(new Event('change', { bubbles: true })))
+    await act(async () => void (await wait(100)))
+    fire(sendButton(), 'contextmenu', { button: 2 })
+    expect(host.querySelector('.send-wrap, .composer-send-wrap')).not.toBeNull()
+    expect(menu()).toBeNull()
+  })
+
+  it('closes when the message can no longer go (disconnect)', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    await render({ running: true, chooseBusyMode: true, disabled: true }, '')
+    expect(menu()).toBeNull()
+  })
+
+  it('a hold begun in one chat does not open the menu in the next', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    fire(sendButton(), 'pointerdown')
+    await act(async () => void (await wait(100)))
+    await render({ running: true, chooseBusyMode: true, focusKey: 'chat-b', draftKey: 'chat-b' }, 'other words')
+    await act(async () => void (await wait(450)))
+    expect(menu()).toBeNull()
+  })
+
+  it('is not offered for a slash command', async () => {
+    await render({ running: true, chooseBusyMode: true }, '/model foo')
+    await hold()
+    fire(sendButton(), 'contextmenu', { button: 2 })
     expect(menu()).toBeNull()
   })
 })

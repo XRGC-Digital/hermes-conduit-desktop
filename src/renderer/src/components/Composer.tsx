@@ -691,7 +691,8 @@ export function Composer({
   const [moreMenu, setMoreMenu] = useState(false)
   // Send's one-message choice of Steer, Queue or Interrupt: only while a turn runs, and only in a chat.
   const [busyMenu, setBusyMenu] = useState(false)
-  const busyOffered = !!chooseBusyMode && running
+  const busyOfferedRef = useRef(false)
+  const busyMenuOpen = useRef(false)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Set when a hold opened the menu, so the release's click that follows doesn't also send.
   const heldOpen = useRef(false)
@@ -702,11 +703,7 @@ export function Composer({
     holdTimer.current = null
   }
   useEffect(() => clearHold, [])
-  // The turn ended or another chat's draft is in the box: the menu has nothing to offer.
-  useEffect(() => {
-    if (!busyOffered) setBusyMenu(false)
-  }, [busyOffered])
-  useEffect(() => setBusyMenu(false), [storeKey])
+  busyMenuOpen.current = busyMenu
   useEffect(() => {
     if (!busyMenu) return
     busyMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
@@ -717,9 +714,13 @@ export function Composer({
       setBusyMenu(false)
       sendButton.current?.focus()
     }
+    // However the hold ends, its release's click (if any) has come by the next turn of the loop.
+    const released = () => void setTimeout(() => (heldOpen.current = false), 0)
     window.addEventListener('click', close)
+    window.addEventListener('pointerup', released)
     window.addEventListener('keydown', onKey, true)
     return () => {
+      window.removeEventListener('pointerup', released)
       window.removeEventListener('click', close)
       window.removeEventListener('keydown', onKey, true)
     }
@@ -878,6 +879,22 @@ export function Composer({
   // Send waits while a dictation runs, until its words are in the draft to read over (Eric, 2026-10-26).
   const dictating = recorder.recording || transcribing
   const canSend = !disabled && hasContent && staging === 0 && !dictating
+  // Offered only where a mode means something: a chat's turn is running, the message can go, it has no files (Steer and
+  // Interrupt ignore them) and is not a slash command (its send drops the mode).
+  const busyOffered = !!chooseBusyMode && running && canSend && attachments.length === 0 && !looksLikeSlashCommand(text)
+  busyOfferedRef.current = busyOffered
+  // No longer offered, or another chat's draft: a hold under way, an open menu and a held-open mark all end.
+  useEffect(() => {
+    if (busyOffered) return
+    clearHold()
+    heldOpen.current = false
+    setBusyMenu(false)
+  }, [busyOffered])
+  useEffect(() => {
+    clearHold()
+    heldOpen.current = false
+    setBusyMenu(false)
+  }, [storeKey])
 
   // What the composer holds now, for a send that waited on a plugin (below).
   const held = useRef({ text, storeKey, attachments, references, quotes, mounted: true })
@@ -888,6 +905,13 @@ export function Composer({
       held.current.mounted = false
     }
   }, [])
+  function pickBusy(mode: BusyMode) {
+    if (!busyOfferedRef.current || !busyMenuOpen.current) return
+    heldOpen.current = false
+    busyMenuOpen.current = false
+    setBusyMenu(false)
+    send(mode)
+  }
   function send(mode?: BusyMode) {
     if (!canSend) return
     const problem = attachments.length ? (checkAttachments?.(attachments) ?? null) : null
@@ -1931,6 +1955,7 @@ export function Composer({
                   clearHold()
                   holdTimer.current = setTimeout(() => {
                     holdTimer.current = null
+                    if (!busyOfferedRef.current) return
                     heldOpen.current = true
                     setBusyMenu(true)
                   }, BUSY_HOLD_MS)
@@ -1940,10 +1965,7 @@ export function Composer({
                   clearHold()
                   setTimeout(() => (heldOpen.current = false), 0)
                 }}
-                onPointerLeave={() => {
-                  clearHold()
-                  heldOpen.current = false
-                }}
+                onPointerLeave={clearHold}
                 onPointerCancel={() => {
                   clearHold()
                   heldOpen.current = false
@@ -1980,11 +2002,9 @@ export function Composer({
                     <button
                       key={mode}
                       role="menuitem"
-                      onClick={() => {
-                        heldOpen.current = false
-                        setBusyMenu(false)
-                        send(mode)
-                      }}
+                      onClick={() => pickBusy(mode)}
+                      // Held, slid onto a choice and let go: that picks it (the release's click would land on the common ancestor).
+                      onPointerUp={() => heldOpen.current && pickBusy(mode)}
                     >
                       {mode === 'steer' ? t('Steer') : mode === 'queue' ? t('Queue') : t('Interrupt')}
                     </button>
