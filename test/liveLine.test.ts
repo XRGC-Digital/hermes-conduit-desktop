@@ -246,6 +246,7 @@ describe('review fixes (issue 1160)', () => {
     field.focus()
     drawRun({ oneLine: true, waiting: 'approval', onAnswer })
     act(() => mod.revealMessage(container, 't-1'))
+    expect(document.activeElement).toBe(field)
     field.remove()
     expect(onAnswer).not.toHaveBeenCalled()
     expect(container.querySelector('.live-line')).toBeNull()
@@ -277,6 +278,26 @@ describe('review fixes (issue 1160)', () => {
     act(() => setLiveActivity('line'))
     drawTranscript([], DEFAULT_DISPLAY, { ...state, status: 'Compressing context…' })
     expect(container.querySelector('.status-line')!.classList.contains('echoes')).toBe(false)
+  })
+
+  it('keeps the status line hidden when an older settled run is drawn later', () => {
+    setLiveActivity('line')
+    drawTranscript([])
+    const older = [{ kind: 'user', key: 'u0', text: 'Before', at: 100 }, { ...read, key: 'old-1', at: 110 }, { ...read, key: 'old-2', toolId: 'call_read_000003', at: 115 }, { kind: 'assistant', key: 'a0', text: 'Done', at: 120, streaming: false }]
+    const longer = { ...state, items: [...older, ...state.items], turnFrom: older.length + 1 }
+    act(() => root!.render(createElement(mod.Transcript as never, { state: longer, loading: false, error: null, chatId: 'c-fix', requests: [], display: DEFAULT_DISPLAY } as never)))
+    expect(container.querySelectorAll('.step-run')).toHaveLength(2)
+    expect(container.querySelectorAll('.live-line')).toHaveLength(1)
+    expect(container.querySelector('.status-line')!.classList.contains('echoes')).toBe(true)
+  })
+
+  it('keeps keyboard focus on the run when the row opens its cards', () => {
+    drawRun({ oneLine: true })
+    const line = container.querySelector<HTMLButtonElement>('.live-line .step-run-head')!
+    line.focus()
+    click(line)
+    expect(container.querySelector('.live-line')).toBeNull()
+    expect(document.activeElement).toBe(container.querySelector('.step-run-head'))
   })
 
   it('shows no chevron while waiting and says where the click goes', () => {

@@ -1604,6 +1604,13 @@ export function StepRun({
   const [peeked, setPeeked] = useState(false)
   const line = oneLine && live && !peeked && choice !== true ? liveLine(row.items) : null
   const drawsLine = line !== null
+  // Opening the line swaps its button for the run's: keyboard focus that was on the one goes to the other.
+  const headRef = useRef<HTMLButtonElement>(null)
+  const takeFocus = useRef(false)
+  useEffect(() => {
+    if (takeFocus.current) headRef.current?.focus({ preventScroll: true })
+    takeFocus.current = false
+  }, [peeked])
   useEffect(() => {
     onLine?.(drawsLine)
     return () => onLine?.(false)
@@ -1614,9 +1621,10 @@ export function StepRun({
         line={line}
         since={row.worked ? workedStart(row) : runStart(row.items)}
         waiting={waiting}
-        onClick={() => {
+        onClick={event => {
           // A jump into the run (revealMessage) opens its cards and leaves focus where it is.
           if (waiting && !revealingRun) return onAnswer?.()
+          takeFocus.current = document.activeElement === event.currentTarget
           if (!revealingRun) rememberFold(foldChat, foldKey, true)
           setChoice(true)
           setPeeked(true)
@@ -1629,6 +1637,7 @@ export function StepRun({
   return (
     <div className={open ? 'step-run open' : 'step-run'} data-key={row.id} data-step-keys={row.items.map(item => item.key).join(' ')}>
       <button
+        ref={headRef}
         className="step-run-head"
         aria-expanded={open}
         onClick={() => {
@@ -2444,7 +2453,7 @@ export function Transcript({
           ) : null}
           {drawn.map(row =>
             row.type === 'steps' ? (
-              <StepRun key={drawKey(chatItemKey(row.id))} row={row} live={runLive(row) && (!oneLine || row.id === lastLiveId)} onLine={setLineDrawn} expandTools={display.expandTools} openWhileRunning={display.openRunningSteps} openThinking={display.openThinking} thinkingLive={row.items.some(item => runningTurnKeys.has(item.key))} summaries={summaries} oneLine={oneLine} waiting={waiting} onAnswer={revealRequest}>
+              <StepRun key={drawKey(chatItemKey(row.id))} row={row} live={runLive(row) && (!oneLine || row.id === lastLiveId)} onLine={row.id === lastLiveId ? setLineDrawn : undefined} expandTools={display.expandTools} openWhileRunning={display.openRunningSteps} openThinking={display.openThinking} thinkingLive={row.items.some(item => runningTurnKeys.has(item.key))} summaries={summaries} oneLine={oneLine} waiting={waiting} onAnswer={revealRequest}>
                 {row.items.map(renderItem)}
               </StepRun>
             ) : row.type === 'reviews' ? (

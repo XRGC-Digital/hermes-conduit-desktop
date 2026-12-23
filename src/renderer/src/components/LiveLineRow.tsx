@@ -1,4 +1,5 @@
 import { locale, t } from '@shared/i18n'
+import type { MouseEvent } from 'react'
 import type { LiveLine, StepKind } from '../state/liveLine'
 import { spanText } from '../state/runs'
 import { useElapsed } from './Elapsed'
@@ -47,7 +48,7 @@ function Time({ since }: { since: number }) {
  * an icon for the newest step, its title, and "Step N · Ns". Amber while an approval or a question waits;
  * a click then goes to that card, otherwise it opens the run's cards.
  */
-export function LiveLineRow({ line, since, waiting, onClick, ...run }: { line: LiveLine; since: number | null; waiting: Waiting | null; onClick: () => void; 'data-key': string; 'data-step-keys': string }) {
+export function LiveLineRow({ line, since, waiting, onClick, ...run }: { line: LiveLine; since: number | null; waiting: Waiting | null; onClick: (event: MouseEvent<HTMLButtonElement>) => void; 'data-key': string; 'data-step-keys': string }) {
   const label = waiting ? (waiting === 'approval' ? t('Needs approval') : t('Waiting for your answer')) : line.label
   return (
     <div className={`step-run live-line${waiting ? ' waiting' : ''}${line.notRun ? ' failed' : ''}`} {...run}>
