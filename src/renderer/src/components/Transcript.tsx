@@ -44,6 +44,8 @@ import { DEFAULT_DISPLAY, opensThought, type ChatDisplay, type ThinkingOpen } fr
 import { liveDoing, orbForDoing, orbForTool, toolItemTitle } from '../state/liveDoing'
 import { readAloud, stopReading, useReadingKey } from '../state/readAloud'
 import { VOICE_FILE_PREFIX, parseVoiceMessage } from '../state/voice'
+import { liveLine, useLiveActivity } from '../state/liveLine'
+import { LiveLineRow, type Waiting } from './LiveLineRow'
 import { foldRuns, isStep, runStart, span, spanText, turnStart, workedSpan, workedStart, type Row, type StepsRow } from '../state/runs'
 import { Elapsed, useElapsed } from './Elapsed'
 import { useStepSummaries, type StepSummaries } from '../state/useStepSummaries'
@@ -1549,6 +1551,9 @@ export function StepRun({
   openThinking = 'never',
   thinkingLive = live,
   summaries,
+  oneLine = false,
+  waiting = null,
+  onAnswer,
   children
 }: {
   row: StepsRow
@@ -1561,6 +1566,11 @@ export function StepRun({
   /** The run is in the turn Hermes is on, its reply streaming below included (While running's thoughts stay open). */
   thinkingLive?: boolean
   summaries: StepSummaries
+  /** Settings > Chat's While it works is One line: a running run is one row until opened. */
+  oneLine?: boolean
+  /** An approval or a question waits on the reader: the one-line row says so and goes to its card. */
+  waiting?: Waiting | null
+  onAnswer?: () => void
   children: React.ReactNode
 }) {
   const steps = row.items.filter(isStep)
@@ -1587,6 +1597,26 @@ export function StepRun({
   const thoughts = row.items.some(i => i.kind === 'thinking')
   const open = choice ?? ((live && openWhileRunning) || expandTools || (thoughts && opensThought(openThinking, thinkingLive)))
   const tools = steps.filter(i => i.kind === 'tool').length
+  // One line: the running run's row, until the reader opens its cards (a pick they made before holds too).
+  const [peeked, setPeeked] = useState(false)
+  const line = oneLine && live && !peeked && choice !== true ? liveLine(row.items) : null
+  if (line) {
+    return (
+      <LiveLineRow
+        line={line}
+        since={row.worked ? workedStart(row) : runStart(row.items)}
+        waiting={waiting}
+        onClick={() => {
+          if (waiting) return onAnswer?.()
+          if (!revealingRun) rememberFold(foldChat, foldKey, true)
+          setChoice(true)
+          setPeeked(true)
+        }}
+        data-key={row.id}
+        data-step-keys={row.items.map(item => item.key).join(' ')}
+      />
+    )
+  }
   return (
     <div className={open ? 'step-run open' : 'step-run'} data-key={row.id} data-step-keys={row.items.map(item => item.key).join(' ')}>
       <button
@@ -1898,6 +1928,15 @@ export function Transcript({
   const [windowed, setWindowed] = useState<{ chat?: string; start: number | null; anchor?: string }>({ start: null })
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  // Settings > Chat's While it works. Always keeps the cards open, so there the cards stay.
+  const oneLine = useLiveActivity() === 'line' && !display.expandTools
+  const waiting: Waiting | null = requests.length ? (requests.some(r => r.method === 'approval') ? 'approval' : 'question') : null
+  // The one-line row's click while a card waits on you: that card, in view and read out (a user's click may take the keyboard).
+  const revealRequest = useCallback(() => {
+    const card = scroller.current?.querySelector<HTMLElement>('.ask:not(.expired)')
+    card?.scrollIntoView({ block: 'center' })
+    card?.querySelector<HTMLElement>('.ask-title')?.focus({ preventScroll: true })
+  }, [])
   /** Until when a jump to a row the window left out is scrolling to it. */
   const jumpUntil = useRef(0)
   // What the scroll listener reads: the rows and the window as the last frame had them, until this one's are set below.
@@ -2390,7 +2429,7 @@ export function Transcript({
           ) : null}
           {drawn.map(row =>
             row.type === 'steps' ? (
-              <StepRun key={drawKey(chatItemKey(row.id))} row={row} live={state.running && (row.worked ? row.items.some(item => runningTurnKeys.has(item.key)) : row.trailing)} expandTools={display.expandTools} openWhileRunning={display.openRunningSteps} openThinking={display.openThinking} thinkingLive={row.items.some(item => runningTurnKeys.has(item.key))} summaries={summaries}>
+              <StepRun key={drawKey(chatItemKey(row.id))} row={row} live={state.running && (row.worked ? row.items.some(item => runningTurnKeys.has(item.key)) : row.trailing)} expandTools={display.expandTools} openWhileRunning={display.openRunningSteps} openThinking={display.openThinking} thinkingLive={row.items.some(item => runningTurnKeys.has(item.key))} summaries={summaries} oneLine={oneLine} waiting={waiting} onAnswer={revealRequest}>
                 {row.items.map(renderItem)}
               </StepRun>
             ) : row.type === 'reviews' ? (
