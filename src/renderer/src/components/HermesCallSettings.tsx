@@ -260,6 +260,16 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
                   </p>
                 </>
               ) : null}
+              {draft.alerts && draft.ring_near_expiry !== undefined ? (
+                <>
+                  {toggle('calls.ringNearExpiry', t('Ring about approvals just before they expire'), draft.ring_near_expiry, on => change({ ring_near_expiry: on }))}
+                  <p className="meta settings-caption">
+                    {t(
+                      "An approval nobody has answered calls five minutes before it times out, instead of soon after it's raised. With a timeout of six minutes or less, nothing changes."
+                    )}
+                  </p>
+                </>
+              ) : null}
               {draft.alerts && draft.quiet_at_screen !== undefined ? (
                 <>
                   {toggle('calls.quietAtScreen', t("Wait while I'm at a screen"), draft.quiet_at_screen, on => change({ quiet_at_screen: on }))}
