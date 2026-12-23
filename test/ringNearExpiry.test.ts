@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 // Settings > Voice > Calls: the switch that rings about an approval just before it expires (notifier #1883).
 import { afterEach, expect, it, vi } from 'vitest'
-import { act, createElement } from 'react'
+import { act, createElement, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { gateway } from '../src/renderer/src/gateway'
-import { HermesCallSettings } from '../src/renderer/src/components/HermesCallSettings'
 import { CALLS_CAPABILITY } from '../src/renderer/src/state/callbacks'
 
 vi.mock('../src/renderer/src/gateway', () => ({ gateway: { http: vi.fn() } }))
@@ -14,6 +13,10 @@ vi.mock('../src/renderer/src/state/plugin', async importOriginal => ({
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// The node tsconfig type-checks tests without jsx, so the component is loaded by a computed path.
+const path = '../src/renderer/src/components/HermesCallSettings'
+const { HermesCallSettings } = (await import(/* @vite-ignore */ path)) as { HermesCallSettings: ComponentType }
 
 const LABEL = 'Ring about approvals just before they expire'
 const http = vi.mocked(gateway.http)
