@@ -47,6 +47,13 @@ export interface ChatRow {
    * channel, a local chat, and a row whose listing carried no origin, which are never labelled.
    */
   inboundDMAuthor?: string
+  /** Input plus output tokens of the row's session, from the list; none before it ran (desktop#1159). */
+  tokens?: number
+  /** What the session cost, from the list; none when no call was priced, never $0 (see rowCost). */
+  costUSD?: number
+  costStatus?: 'actual' | 'estimated' | 'included'
+  /** The model the session ran on, from the list. */
+  model?: string
 }
 
 export interface ChatSection {
@@ -201,6 +208,25 @@ export function toMillis(value: unknown): number | undefined {
   return n * 1000
 }
 
+const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0)
+
+/**
+ * The cost a list row shows, by the rule the plugin's usage call applies to one session
+ * (session_usage.py `_row_cost`): the billed amount, else the estimate, `included` as 0, and
+ * nothing for a session that made no call or whose calls were never priced.
+ */
+export function rowCost(obj: Record<string, unknown>): Pick<ChatRow, 'costUSD' | 'costStatus'> {
+  if (!count(obj.api_call_count) && !count(obj.input_tokens) && !count(obj.output_tokens)) return {}
+  const status = typeof obj.cost_status === 'string' ? obj.cost_status.trim().toLowerCase() : ''
+  const amount = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
+  const actual = amount(obj.actual_cost_usd)
+  const estimated = amount(obj.estimated_cost_usd)
+  if (actual !== undefined && (status === 'actual' || status === '')) return { costUSD: actual, costStatus: 'actual' }
+  if (status === 'included') return { costUSD: 0, costStatus: 'included' }
+  if ((status === 'actual' || status === 'estimated') && estimated !== undefined) return { costUSD: estimated, costStatus: 'estimated' }
+  return {}
+}
+
 export function rowsFromResponse(body: unknown): ChatRow[] {
   const list = Array.isArray(body)
     ? body
@@ -242,7 +268,10 @@ export function rowsFromResponse(body: unknown): ChatRow[] {
       messageCount: typeof obj.message_count === 'number' ? obj.message_count : undefined,
       autoArchived: obj.auto_archived === true || obj.auto_archived === 1 || undefined,
       endReason: typeof obj.end_reason === 'string' && obj.end_reason ? obj.end_reason : undefined,
-      inboundDMAuthor: inboundDMAuthorName(obj)
+      inboundDMAuthor: inboundDMAuthorName(obj),
+      tokens: count(obj.input_tokens) + count(obj.output_tokens) || undefined,
+      ...rowCost(obj),
+      model: typeof obj.model === 'string' && obj.model.trim() ? obj.model.trim() : undefined
     })
   }
   return rows
