@@ -18,6 +18,9 @@ export function JumpToLatest({ scroller, onJump }: { scroller: RefObject<HTMLDiv
     el.addEventListener('scroll', update, { passive: true })
     const resized = new ResizeObserver(update)
     resized.observe(el)
+    // Rows going away (a revert) can leave nothing to scroll without a scroll event or a change to the scroller's own size.
+    const inner = el.querySelector('.transcript-inner')
+    if (inner) resized.observe(inner)
     return () => {
       el.removeEventListener('scroll', update)
       resized.disconnect()
