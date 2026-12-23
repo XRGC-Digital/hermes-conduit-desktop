@@ -11722,6 +11722,9 @@ div.agent-tool {
   font-weight: 400;
   color: var(--danger);
 }
+[data-setting='chat.liveActivity'] .segmented button:disabled {
+  opacity: 0.5;
+}
 /* The row already says what the line below it would: one place for it. Hermes' own status still shows. */
 .live-line + .status-line.echoes {
   display: none;
