@@ -2457,7 +2457,7 @@ export function Transcript({
             // else the running step or thought, Thinking… before the first one and Working… between them, with
             // how long the turn has run, so a long step never reads as a hung chat (issue 1456). Its words
             // and orb are the Bots line's (liveDoing, orbForDoing), so the two never disagree.
-            <div className="status-line" role="status">
+            <div className={state.status ? 'status-line' : 'status-line echoes'} role="status">
               <Orb state={orbForDoing(liveDoing(state.items, state.status))} />
               {liveDoing(state.items, state.status) ?? t('Working…')}
               {turnStarted !== null ? <Elapsed since={turnStarted} face="clock" /> : null}

@@ -188,6 +188,24 @@ describe('a card that needs the reader is never hidden (issue 1160)', () => {
   })
 })
 
+describe('the status line under the row', () => {
+  const state = { items: [{ kind: 'user', key: 'u1', text: 'Go', at: 500 }, read, run], running: true, turnFrom: 1, turnAt: 500 }
+  const css = readFileSync('src/renderer/src/styles/app.css', 'utf8')
+
+  it('is marked as repeating the row, unless Hermes sent a status of its own, and the row hides it', () => {
+    setLiveActivity('line')
+    const draw = (status?: string) => {
+      act(() => root?.unmount())
+      container?.remove()
+      mount(createElement(mod.Transcript as never, { state: { ...state, ...(status ? { status } : {}) }, loading: false, error: null, chatId: 'c-echo', display: DEFAULT_DISPLAY } as never))
+      return container.querySelector('.status-line')!
+    }
+    expect(draw().classList.contains('echoes')).toBe(true)
+    expect(draw('Compressing context…').classList.contains('echoes')).toBe(false)
+    expect(css).toMatch(/\.live-line \+ \.status-line\.echoes \{\s*display: none;/)
+  })
+})
+
 describe('Reduce Motion', () => {
   it('draws the label swap and the ring only where motion is welcome', () => {
     const css = readFileSync('src/renderer/src/styles/app.css', 'utf8')

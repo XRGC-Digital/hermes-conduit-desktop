@@ -11722,6 +11722,10 @@ div.agent-tool {
   font-weight: 400;
   color: var(--danger);
 }
+/* The row already says what the line below it would: one place for it. Hermes' own status still shows. */
+.live-line + .status-line.echoes {
+  display: none;
+}
 /* The label swaps at once and the ring holds still unless motion is welcome. */
 @media (prefers-reduced-motion: no-preference) {
   .live-line-label {
