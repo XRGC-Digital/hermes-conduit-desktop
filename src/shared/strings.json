@@ -78853,11 +78853,11 @@
     "id": "Ringkas",
     "it": "Compatto",
     "ja": "コンパクト",
-    "ko": "간결하게",
+    "ko": "컴팩트",
     "pl": "Zwarta",
     "pt-BR": "Compacta",
     "ru": "Компактная",
-    "tr": "Sıkışık",
+    "tr": "Kompakt",
     "zh-Hans": "紧凑",
     "zh-Hant": "緊湊"
   },
@@ -78966,20 +78966,20 @@
     "zh-Hans": "紧凑行没有第二行。",
     "zh-Hant": "緊湊列沒有第二行。"
   },
-  "The newest session only. The Context panel also adds earlier sessions and the agents a chat started.": {
-    "de": "Nur die neueste Sitzung. Das Kontextfenster zählt auch frühere Sitzungen und die vom Chat gestarteten Agenten dazu.",
-    "es": "Solo la sesión más reciente. El panel de contexto suma también las sesiones anteriores y los agentes que inició el chat.",
-    "fr": "Seulement la session la plus récente. Le panneau Contexte ajoute aussi les sessions précédentes et les agents lancés par la discussion.",
-    "id": "Hanya sesi terbaru. Panel Konteks juga menambahkan sesi sebelumnya dan agen yang dimulai obrolan.",
-    "it": "Solo la sessione più recente. Il pannello Contesto aggiunge anche le sessioni precedenti e gli agenti avviati dalla chat.",
-    "ja": "最新のセッションのみです。コンテキストパネルでは、以前のセッションとチャットが起動したエージェントも加算されます。",
-    "ko": "최신 세션만 반영됩니다. 컨텍스트 패널에는 이전 세션과 채팅이 시작한 에이전트도 더해집니다.",
-    "pl": "Tylko najnowsza sesja. Panel kontekstu dolicza też wcześniejsze sesje i agentów uruchomionych przez czat.",
-    "pt-BR": "Somente a sessão mais recente. O painel de contexto também soma as sessões anteriores e os agentes que o chat iniciou.",
-    "ru": "Только самая новая сессия. Панель контекста добавляет также прежние сессии и агентов, запущенных чатом.",
-    "tr": "Yalnızca en yeni oturum. Bağlam paneli önceki oturumları ve sohbetin başlattığı ajanları da ekler.",
-    "zh-Hans": "仅统计最新会话。上下文面板还会加上更早的会话和该聊天启动的智能体。",
-    "zh-Hant": "僅統計最新工作階段。上下文面板還會加上更早的工作階段和該聊天啟動的代理。"
+  "From the chat’s own list row. A compacted chat shows a dash here; the Context panel has the whole chat.": {
+    "de": "Aus der Listenzeile des Chats selbst. Ein komprimierter Chat zeigt hier einen Strich; das Kontextfenster hat den ganzen Chat.",
+    "es": "De la fila de la lista del propio chat. Un chat compactado muestra un guion aquí; el panel de contexto tiene el chat completo.",
+    "fr": "Tiré de la ligne de liste de la discussion elle-même. Une discussion compactée affiche un tiret ici ; le panneau Contexte a la discussion entière.",
+    "id": "Dari baris daftar obrolan itu sendiri. Obrolan yang dipadatkan menampilkan tanda hubung di sini; panel Konteks memuat seluruh obrolan.",
+    "it": "Dalla riga dell'elenco della chat stessa. Una chat compattata mostra un trattino qui; il pannello Contesto ha l'intera chat.",
+    "ja": "チャット自身の一覧行の値です。圧縮されたチャットではここにダッシュが表示されます。チャット全体はコンテキストパネルで確認できます。",
+    "ko": "채팅 자체의 목록 행에서 가져온 값입니다. 압축된 채팅은 여기에 대시가 표시되며, 채팅 전체는 컨텍스트 패널에서 볼 수 있습니다.",
+    "pl": "Z wiersza listy samego czatu. Skompaktowany czat pokazuje tu kreskę; panel kontekstu ma cały czat.",
+    "pt-BR": "Da linha da lista do próprio chat. Um chat compactado mostra um traço aqui; o painel de contexto tem o chat inteiro.",
+    "ru": "Из строки списка самого чата. У сжатого чата здесь прочерк; весь чат — в панели контекста.",
+    "tr": "Sohbetin kendi liste satırından. Sıkıştırılmış bir sohbet burada tire gösterir; sohbetin tamamı Bağlam panelinde.",
+    "zh-Hans": "来自该聊天自身的列表行。已压缩的聊天在此显示破折号;整个聊天请看上下文面板。",
+    "zh-Hant": "來自該聊天本身的列表列。已壓縮的聊天在此顯示破折號;整個聊天請看上下文面板。"
   },
   "Edit {name}": {
     "de": "{name} bearbeiten",

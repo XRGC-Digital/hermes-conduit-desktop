@@ -2,8 +2,9 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { keepSameRows, rowCost, rowsFromResponse, type ChatRow } from '../src/renderer/src/state/chats'
-import { applyDensity, applySecondLine, readDensity, readSecondLine, usageLine } from '../src/renderer/src/state/chatRows'
+import { applyDensity, applySecondLine, readDensity, readSecondLine, usageLine, usageTip } from '../src/renderer/src/state/chatRows'
 
 vi.mock('../src/renderer/src/gateway', () => ({
   gateway: { http: async () => ({ ok: true }), rpc: async () => ({ found: false }) },
@@ -74,6 +75,43 @@ describe('the second line’s text', () => {
     expect(usageLine({ ...row, costUSD: 1.5, costStatus: 'actual' }, 'cost')).toBe('$1.50')
     expect(usageLine({ ...row, costUSD: 0, costStatus: 'included' }, 'cost')).toBe('Included in your plan')
     expect(usageLine(row, 'model')).toBe('demo-model-1')
+  })
+})
+
+describe('what a compacted chat’s list row carries (review of desktop#1159)', () => {
+  // The shape Hermes sends (session_list.py project_compression_tips): newest segment's model and title on the first segment's row, its own counters kept.
+  const projected = listed({ continuation_kind: 'compression', _lineage_root_id: 'a', model: 'newest-model', input_tokens: 90, output_tokens: 10, cost_status: 'actual', actual_cost_usd: 0.01 })
+
+  it('shows no tokens or cost for it, since the counters are the first segment’s, and keeps the model', () => {
+    const row = rowOf1(projected)
+    expect(row.tokens).toBeUndefined()
+    expect(row.costUSD).toBeUndefined()
+    expect(row.model).toBe('newest-model')
+    expect([usageLine(row, 'tokens'), usageLine(row, 'cost'), usageLine(row, 'model')]).toEqual(['—', '—', 'newest-model'])
+  })
+
+  it('does not call the dash “the newest session only”', () => {
+    expect(usageTip()).not.toMatch(/newest session/i)
+    expect(usageTip()).toMatch(/compacted/i)
+  })
+
+  it('counts tokens as the Context panel does: input, output, cache reads and writes, reasoning being inside output', () => {
+    const row = rowOf1({ input_tokens: 100, output_tokens: 50, cache_read_tokens: 1000, cache_write_tokens: 200, reasoning_tokens: 30 })
+    expect(row.tokens).toBe(1350)
+    expect(rowOf1({ input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, api_call_count: 0 }).tokens).toBeUndefined()
+  })
+
+  it('reads a model_id when a row has no model (what the archived list merged by hand)', () => {
+    expect(rowOf1({ model: undefined, model_id: 'by-id' }).model).toBe('by-id')
+  })
+})
+
+describe('the Compact and second-line styles', () => {
+  const css = readFileSync(`${__dirname}/../src/renderer/src/styles/app.css`, 'utf8')
+  it('hide a state on hover only where the more-actions button is drawn, and keep its pulsing dot', () => {
+    expect(css).toMatch(/\.row-wrap:hover:has\(\.row-more\) \.row-state\s*{\s*visibility: hidden/)
+    expect(css).not.toMatch(/\.row-wrap:hover \.row-state/)
+    expect(css).not.toMatch(/\.row-state::before/)
   })
 })
 
@@ -219,5 +257,53 @@ describe('the Chats list rows', () => {
     expect(field.querySelector('button[disabled], [aria-disabled=true]')).not.toBeNull()
     expect(localStorage.getItem('conduit.chatSecondLine')).toBe('cost')
     act(() => root.unmount())
+  })
+
+  it('follows another window clearing its storage (a storage event with no key)', async () => {
+    applyDensity('compact')
+    const { host, root } = await renderList()
+    expect(host.querySelectorAll('.row-wrap.compact').length).toBe(3)
+    act(() => {
+      localStorage.clear()
+      window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    })
+    expect(host.querySelectorAll('.row-wrap.compact').length).toBe(0)
+    act(() => root.unmount())
+  })
+
+  it('puts the bot name before a usage value, and the usage note on the row for assistive tech', async () => {
+    applySecondLine('tokens')
+    const { host, root } = await renderList({ profile: '' })
+    const row = rowOf(host, 'Chat c')
+    expect(secondOf(row)).toBe('atlas · 4.8K tokens')
+    expect(row.querySelector('.meta:not(.row-time)')?.getAttribute('title')).toMatch(/Context panel/)
+    expect(row.getAttribute('aria-description')).toBe(row.querySelector('.meta:not(.row-time)')?.getAttribute('title'))
+    act(() => root.unmount())
+  })
+
+  it('carries Compact’s Running status, Needs approval and bot name in the row’s description', async () => {
+    applyDensity('compact')
+    const { host, root } = await renderList({ profile: '', runningIds: new Set(['a']), waitingIds: new Set(['b']), runningStatus: 'Reading files', selectedId: 'a' })
+    expect(rowOf(host, 'Chat a').getAttribute('aria-description')).toBe('Running · Reading files · atlas')
+    expect(rowOf(host, 'Chat b').getAttribute('aria-description')).toBe('Needs approval · atlas')
+    expect(rowOf(host, 'Chat c').getAttribute('aria-description')).toBe('atlas')
+    act(() => root.unmount())
+  })
+
+  it('draws another host’s rows in Compact and in the usage choices', async () => {
+    const far = { id: 'far-chat', title: 'Far chat', activeAt: now - 2, pinned: false, profile: 'ops', host: 'https://far.example', tokens: 2500, model: 'far-model' }
+    applyDensity('compact')
+    const compactList = await renderList({ profile: '', otherRows: [far], otherRunningKeys: undefined })
+    const compactRow = rowOf(compactList.host, 'Far chat')
+    expect(compactRow.closest('.row-wrap')?.classList.contains('compact')).toBe(true)
+    expect(secondOf(compactRow)).toBeUndefined()
+    expect(compactRow.querySelector('.row-time')?.textContent).not.toBe('')
+    act(() => compactList.root.unmount())
+    document.body.innerHTML = ''
+    localStorage.clear()
+    applySecondLine('tokens')
+    const full = await renderList({ profile: '', otherRows: [far] })
+    expect(secondOf(rowOf(full.host, 'Far chat'))).toBe('ops · 2.5K tokens')
+    act(() => full.root.unmount())
   })
 })

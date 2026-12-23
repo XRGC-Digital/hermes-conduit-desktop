@@ -5641,7 +5641,8 @@ html[data-window='quick'] body {
 }
 
 .row-wrap:hover .row-time,
-.row-wrap:hover .row-state {
+/* Only where the more-actions button is drawn over it. */
+.row-wrap:hover:has(.row-more) .row-state {
   visibility: hidden;
 }
 
@@ -5663,10 +5664,6 @@ html[data-window='quick'] body {
 
 .row-state {
   flex: none;
-}
-
-.row-state::before {
-  display: none;
 }
 
 .row-more svg {

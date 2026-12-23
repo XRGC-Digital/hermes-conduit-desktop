@@ -52,6 +52,8 @@ export interface ChatRow {
   /** What the session cost, from the list; none when no call was priced, never $0 (see rowCost). */
   costUSD?: number
   costStatus?: 'actual' | 'estimated' | 'included'
+  /** Hermes projected this row from a compression chain (`continuation_kind: 'compression'`): its usage counters are the first segment's, not the chat's. */
+  compacted?: true
   /** The model the session ran on, from the list. */
   model?: string
 }
@@ -211,6 +213,13 @@ export function toMillis(value: unknown): number | undefined {
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0)
 
 /**
+ * The tokens a list row shows, as the Context panel counts them: Hermes' input_tokens is the uncached input only,
+ * so the cache reads and writes are added; reasoning tokens are inside the output already.
+ */
+export const rowTokens = (obj: Record<string, unknown>): number | undefined =>
+  count(obj.input_tokens) + count(obj.output_tokens) + count(obj.cache_read_tokens) + count(obj.cache_write_tokens) || undefined
+
+/**
  * The cost a list row shows, by the rule the plugin's usage call applies to one session
  * (session_usage.py `_row_cost`): the billed amount, else the estimate, `included` as 0, and
  * nothing for a session that made no call or whose calls were never priced.
@@ -244,6 +253,8 @@ export function rowsFromResponse(body: unknown): ChatRow[] {
     const source = typeof obj.source === 'string' ? obj.source : undefined
     if (source && CHAT_LIST_EXCLUDED_SOURCES.split(',').includes(source.toLowerCase())) continue
     if (isLegacyKanbanWorker(source, typeof obj.preview === 'string' ? obj.preview : undefined)) continue
+    // session_list.py project_compression_tips copies the newest segment's model and title onto the root row, but not its usage counters.
+    const compacted = obj.continuation_kind === 'compression'
     const title = typeof obj.title === 'string' ? cleanTitle(obj.title) : ''
     const preview = typeof obj.preview === 'string' ? previewText(silenceShown(obj.preview)) : ''
     // A chat the list says fits one stored page opens whole, with no page read first (chatLength.ts).
@@ -269,9 +280,8 @@ export function rowsFromResponse(body: unknown): ChatRow[] {
       autoArchived: obj.auto_archived === true || obj.auto_archived === 1 || undefined,
       endReason: typeof obj.end_reason === 'string' && obj.end_reason ? obj.end_reason : undefined,
       inboundDMAuthor: inboundDMAuthorName(obj),
-      tokens: count(obj.input_tokens) + count(obj.output_tokens) || undefined,
-      ...rowCost(obj),
-      model: typeof obj.model === 'string' && obj.model.trim() ? obj.model.trim() : undefined
+      ...(compacted ? { compacted: true as const } : { tokens: rowTokens(obj), ...rowCost(obj) }),
+      model: [obj.model, obj.model_id].find((m): m is string => typeof m === 'string' && !!m.trim())?.trim()
     })
   }
   return rows

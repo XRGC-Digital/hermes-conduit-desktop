@@ -1984,6 +1984,15 @@ function usageText(row: ChatRow, choice: SecondLine, lead: (string | null | unde
 }
 
 /**
+ * What a screen reader gets for a row beyond its title: the state and the lead Compact leaves off the row, and the
+ * usage note a hover title would carry (a title on a non-focusable span is not reachable).
+ */
+function rowDescription(parts: (string | null | undefined | false)[]): string | undefined {
+  const text = parts.filter(Boolean).join(' · ')
+  return text || undefined
+}
+
+/**
  * One chat's row. Memoized on plain values and the row itself, which keeps
  * its object while a refresh brings nothing new for it (keepSameRows), so a
  * click, a keystroke in the search or a running tick redraws only the rows
@@ -2037,6 +2046,12 @@ const ChatRowItem = memo(function ChatRowItem({
 }) {
   const { compact, secondLine } = useChatRowLook()
   const second = usageText(row, secondLine, [botName, category])
+  const description = rowDescription([
+    compact && (waits ? t('Needs approval') : running ? `${t('Running')}${status ? ` · ${status}` : ''}` : null),
+    compact && botName,
+    compact && category,
+    !compact && !waits && !running && second?.tip
+  ])
   return (
     <div
       ref={drag?.ref}
@@ -2070,6 +2085,7 @@ const ChatRowItem = memo(function ChatRowItem({
         <button
           className={`${done ? 'row done' : 'row'}${bot ? ' has-face' : ''}`}
           aria-current={selected ? 'true' : undefined}
+          aria-description={description}
           onClick={e => on.select(row, e)}
           onAuxClick={e => (e.button === 1 ? on.select(row, e) : undefined)}
           onMouseDown={e => (e.button === 1 ? e.preventDefault() : undefined)}
@@ -2179,6 +2195,11 @@ function OtherChatRowItem({
   const lead = !face && row.profile && row.profile !== 'default' ? row.profile : null
   // Today's line keeps its trailing separator on a row with a bot name and no preview.
   const second = secondLine === 'message' ? (row.preview || lead ? { text: `${lead ? `${lead} · ` : ''}${row.preview ?? ''}` } : null) : usageText(row, secondLine, [lead])
+  const description = rowDescription([
+    compact && (waits ? t('Needs approval') : running ? t('Running') : null),
+    compact && lead,
+    !compact && !waits && !running && second?.tip
+  ])
   return (
     <div
       ref={drag?.ref}
@@ -2196,7 +2217,7 @@ function OtherChatRowItem({
       }
     >
       {/* Open in place (docked in the chat pane), it's marked as this dashboard's open chat is. */}
-      <button className={face ? 'row has-face' : 'row'} aria-current={selected ? 'true' : undefined} onClick={onOpen}>
+      <button className={face ? 'row has-face' : 'row'} aria-current={selected ? 'true' : undefined} aria-description={description} onClick={onOpen}>
         {face ? (
           <span className="row-face" role="img" aria-label={face.title}>
             <BotAvatar bot={face} size={30} host={row.host} />

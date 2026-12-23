@@ -50,7 +50,8 @@ export const applySecondLine = (value: SecondLine): void => keep(SECOND_LINE_KEY
 
 function subscribe(onChange: () => void): () => void {
   const follow = (event: StorageEvent) => {
-    if (event.key === DENSITY_KEY || event.key === SECOND_LINE_KEY) onChange()
+    // A null key is localStorage.clear() in another window.
+    if (event.key === null || event.key === DENSITY_KEY || event.key === SECOND_LINE_KEY) onChange()
   }
   window.addEventListener('storage', follow)
   window.addEventListener(CHANGED, onChange)
@@ -82,6 +83,6 @@ export function usageLine(row: ChatRow, choice: Exclude<SecondLine, 'message' | 
   return `${row.costStatus === 'estimated' ? '~' : ''}${money(row.costUSD, locale())}`
 }
 
-/** Hermes' list row for one session holds its newest session's numbers; the Context panel adds the rest of the chain. */
+/** A chat Hermes compacted has no usage on its list row (Hermes copies only the model and title from the newest segment), so the dash is not "none". */
 export const usageTip = (): string =>
-  t('The newest session only. The Context panel also adds earlier sessions and the agents a chat started.')
+  t('From the chat’s own list row. A compacted chat shows a dash here; the Context panel has the whole chat.')
