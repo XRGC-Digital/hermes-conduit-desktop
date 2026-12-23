@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
-import { act, createElement, createRef } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { JumpToLatest } from '../src/renderer/src/components/JumpToLatest'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -17,12 +16,15 @@ class FakeResizeObserver {
 }
 const resize = (el: Element) => act(() => observers.forEach(o => { if (o.watched.has(el)) o.changed() }))
 
+// Imported by path: the node tsconfig this folder is checked with has no JSX.
+const path = '../src/renderer/src/components/JumpToLatest.tsx'
 let root: Root
 let scroller: HTMLDivElement
 let inner: HTMLDivElement
 let height = 0
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { JumpToLatest } = (await import(/* @vite-ignore */ path)) as { JumpToLatest: (props: { scroller: { current: HTMLDivElement }; onJump: () => void }) => null }
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   scroller = document.createElement('div')
   inner = document.createElement('div')
@@ -32,10 +34,8 @@ beforeEach(() => {
   document.body.append(scroller)
   height = 2000
   Object.defineProperties(scroller, { scrollHeight: { get: () => height }, clientHeight: { get: () => 300 } })
-  const ref = createRef<HTMLDivElement>() as { current: HTMLDivElement | null }
-  ref.current = scroller
   root = createRoot(host)
-  act(() => root.render(createElement(JumpToLatest, { scroller: ref, onJump: () => {} })))
+  act(() => root.render(createElement(JumpToLatest, { scroller: { current: scroller }, onJump: () => {} })))
 })
 
 afterEach(() => {
