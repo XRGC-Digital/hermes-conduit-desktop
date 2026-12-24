@@ -9,6 +9,8 @@ type Sent = { text: string; extras: unknown }
 let host: HTMLElement
 let root: Root
 let sent: Sent[]
+// A draft outlives its composer, so each test is its own chat: a file one test stages must not reach the next.
+let chat = 0
 
 beforeEach(() => {
   localStorage.clear()
@@ -17,6 +19,7 @@ beforeEach(() => {
   document.body.append(host)
   root = createRoot(host)
   sent = []
+  chat++
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -43,8 +46,8 @@ async function render(props: Record<string, unknown>, draft = 'hello') {
           sent.push({ text, extras })
         },
         onStop: () => undefined,
-        focusKey: 'chat-a',
-        draftKey: 'chat-a',
+        focusKey: `chat-a-${chat}`,
+        draftKey: `chat-a-${chat}`,
         ...props
       } as never)
     )
