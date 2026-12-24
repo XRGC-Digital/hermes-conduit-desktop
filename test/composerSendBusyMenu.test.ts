@@ -175,6 +175,26 @@ describe('Send button, a mode for one message', () => {
     expect(menu()).toBeNull()
   })
 
+  // Closing under the user's focus must not drop it on the page (maintainer's review of desktop#2471).
+  it.each([
+    ['the turn ends', { running: false }],
+    ['the connection drops', { running: true, disabled: true }]
+  ])('puts focus back in the message box when %s under an open menu', async (_, change) => {
+    await render({ running: true, chooseBusyMode: true })
+    await hold()
+    expect(menu()!.contains(document.activeElement)).toBe(true)
+    await render({ chooseBusyMode: true, ...change }, '')
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('textarea'))
+  })
+
+  it('moves no focus when the turn ends with no menu open', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    sendButton().focus()
+    await render({ running: false, chooseBusyMode: true }, '')
+    expect(document.activeElement).toBe(sendButton())
+  })
+
   it('hold, slide onto a choice and release picks it once', async () => {
     await render({ running: true, chooseBusyMode: true })
     await hold()

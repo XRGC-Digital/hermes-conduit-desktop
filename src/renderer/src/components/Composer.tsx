@@ -888,6 +888,9 @@ export function Composer({
     if (busyOffered) return
     clearHold()
     heldOpen.current = false
+    // The menu had the focus and has gone, so it goes back to the message box, as after a pick.
+    if (busyMenuOpen.current) area.current?.focus()
+    busyMenuOpen.current = false
     setBusyMenu(false)
   }, [busyOffered])
   useEffect(() => {
