@@ -910,6 +910,7 @@ export function Composer({
     heldOpen.current = false
     busyMenuOpen.current = false
     setBusyMenu(false)
+    area.current?.focus()
     send(mode)
   }
   function send(mode?: BusyMode) {
