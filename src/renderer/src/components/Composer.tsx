@@ -2005,12 +2005,20 @@ export function Composer({
                   role="menu"
                   aria-label={t('During a response')}
                   onClick={e => e.stopPropagation()}
+                  // A press on the menu's edge would take focus off the choices, and that closes it.
+                  onMouseDown={e => e.preventDefault()}
+                  onBlur={e => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) setBusyMenu(false)
+                  }}
                   onKeyDown={e => {
-                    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+                    // Focus goes to Send first and the key is left alone, so Tab moves on from the button.
+                    if (e.key === 'Tab') return sendButton.current?.focus()
+                    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'Home' && e.key !== 'End') return
                     e.preventDefault()
                     const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
                     const at = items.indexOf(document.activeElement as HTMLButtonElement)
-                    items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
+                    const to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : at + (e.key === 'ArrowDown' ? 1 : items.length - 1)
+                    items[to % items.length]?.focus()
                   }}
                 >
                   {(['steer', 'queue', 'interrupt'] as const).map(mode => (

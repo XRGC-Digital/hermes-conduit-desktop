@@ -504,4 +504,43 @@ describe('Send button, a mode for one message', () => {
     await settle()
     expect(document.activeElement).not.toBe(field())
   })
+
+  it('Tab closes the menu without sending and leaves the key to move on from Send', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    key(sendButton(), 'ArrowUp')
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    act(() => void items()[0]!.dispatchEvent(tab))
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(sendButton())
+    expect(tab.defaultPrevented).toBe(false)
+    expect(sent).toEqual([])
+  })
+
+  it('focus moving away closes the menu, moving between choices does not', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    key(sendButton(), 'ArrowUp')
+    act(() => items()[2]!.focus())
+    expect(menu()).not.toBeNull()
+    act(() => field().focus())
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(field())
+    expect(sent).toEqual([])
+  })
+
+  it('a press inside the menu keeps focus where it is', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    key(sendButton(), 'ArrowUp')
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    act(() => void menu()!.dispatchEvent(press))
+    expect(press.defaultPrevented).toBe(true)
+  })
+
+  it('End and Home go to the last and first choice', async () => {
+    await render({ running: true, chooseBusyMode: true })
+    key(sendButton(), 'ArrowUp')
+    key(items()[0]!, 'End')
+    expect(document.activeElement).toBe(items()[2])
+    key(items()[2]!, 'Home')
+    expect(document.activeElement).toBe(items()[0])
+  })
 })
