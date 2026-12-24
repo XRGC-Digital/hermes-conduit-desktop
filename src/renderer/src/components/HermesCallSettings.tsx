@@ -252,7 +252,11 @@ export function HermesCallSettings({ profile, onNewChat }: { profile?: string; o
                 <>
                   {toggle('calls.alerts', t('Call about approvals and questions'), draft.alerts, on => change({ alerts: on }))}
                   <p className="meta settings-caption">
-                    {draft.alerts && draft.quiet_at_screen
+                    {draft.alerts && draft.ring_near_expiry
+                      ? draft.quiet_at_screen
+                        ? t('Hermes calls when a question has waited for you, shortly before an approval times out, or when a request fails. In a live call you can answer out loud.')
+                        : t('Hermes calls when a question has waited a minute, shortly before an approval times out, or when a request fails. In a live call you can answer out loud.')
+                      : draft.alerts && draft.quiet_at_screen
                       ? t('Hermes calls when it has waited for your OK or an answer, or when a request fails. In a live call you can answer out loud.')
                       : t(
                           'Hermes calls when it has waited a minute for your OK or an answer, or when a request fails. In a live call you can answer out loud.'

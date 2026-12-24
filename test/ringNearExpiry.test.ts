@@ -65,3 +65,21 @@ it('is not offered while approval calls are off', async () => {
   const host = await show({ ring_near_expiry: false, alerts: false })
   expect(host.textContent).not.toContain(LABEL)
 })
+
+// The caption above the switch is read together with it (maintainer's review of desktop#2473).
+it.each([
+  ['', {}],
+  [' while waiting at a screen', { quiet_at_screen: true }]
+])('says an approval calls just before it times out when the switch is on%s', async (_, extra) => {
+  const host = await show({ ring_near_expiry: true, ...extra })
+  expect(host.textContent).toContain('shortly before an approval times out')
+  expect(host.textContent).not.toContain('for your OK or an answer')
+})
+
+it('keeps the usual caption with the switch off, and changes it on a click', async () => {
+  const host = await show({ ring_near_expiry: false })
+  expect(host.textContent).toContain('waited a minute for your OK or an answer')
+  await act(async () => toggleFor(host)!.click())
+  expect(host.textContent).toContain('a question has waited a minute')
+  expect(host.textContent).not.toContain('for your OK or an answer')
+})
