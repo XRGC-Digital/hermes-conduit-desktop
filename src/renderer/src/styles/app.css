@@ -1367,7 +1367,7 @@ a:hover {
   display: none;
 }
 
-.composer-row:not([data-fold='0']) > .send {
+.composer-row:not([data-fold='0']) > :is(.send, .composer-send-wrap) {
   margin-left: auto;
 }
 
