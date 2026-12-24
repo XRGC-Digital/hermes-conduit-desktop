@@ -1950,7 +1950,7 @@ export function Composer({
                 ref={sendButton}
                 className="send"
                 aria-label={t('Send')}
-                title={t('Send')}
+                title={busyOffered ? t('Send. Hold to steer, queue or interrupt') : t('Send')}
                 aria-haspopup={busyOffered ? 'menu' : undefined}
                 aria-expanded={busyOffered ? busyMenu : undefined}
                 data-tip-keys={sendKeys(onMac(), enterSends).join(' ')}
