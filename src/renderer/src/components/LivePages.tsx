@@ -8,7 +8,7 @@
  * and keeps what the user enters on the host through `window.hermes.storage`.
  * A reply shows one where it writes `::page{id="…"}`.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { KeptHost } from '@shared/ipc'
 import { t } from '@shared/i18n'
 import { presentationPrelude, presentsAsSlides } from '@shared/livePresentation'
@@ -45,6 +45,8 @@ import {
 import { STATUS_PATH, askAgainMs, askPluginStatus, pluginStatus, serves } from '../state/plugin'
 import { relativeTime } from '../state/pulseLook'
 import { CardView } from './BoardView'
+import { CARD_EXPORT_CAPABILITY } from '../state/cardExport'
+import { ExportableCard } from './ExportCard'
 import { Icon } from './icons'
 import { Markdown } from './Markdown'
 import { PageCard, PageFull } from './PagePreview'
@@ -59,6 +61,37 @@ const code = (error: unknown): number | undefined => {
 
 /** A store's calls: this dashboard's, or another combined dashboard's through its kept connection. */
 const httpFor = (store: Pick<PageStore, 'host'>): PageHttp => dashboardHttp(store.host)
+
+/** The calls that write a store's cards out, once its dashboard's plugin says it can (`card-export`); null until then. */
+export function useExportPost(store: PageStore): PageHttp | null {
+  const key = storeKey(store)
+  const [able, setAble] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    let timer: number | undefined
+    const read = (attempt: number) => {
+      void httpFor(store)('GET', STATUS_PATH)
+        .then(pluginStatus)
+        .then(
+          status => {
+            if (!live) return
+            if (serves(status, [CARD_EXPORT_CAPABILITY])) setAble(key)
+            else if (status.state !== 'reported') timer = window.setTimeout(() => read(attempt + 1), askAgainMs(attempt))
+          },
+          e => {
+            if (live && code(e) !== 404) timer = window.setTimeout(() => read(attempt + 1), askAgainMs(attempt))
+          }
+        )
+    }
+    read(0)
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return able === key ? httpFor(store) : null
+}
 
 // --- Whether any dashboard in reach keeps pages -------------------------------------
 
@@ -311,8 +344,8 @@ function useKeptCard(store: PageStore, id: string, version: number | null, reads
   return { read: read?.page === page ? read : undefined, busy, refresh: () => ask.current(0) }
 }
 
-/** The kept card itself: what the user sets in it is its page's, and one shown `readOnly` keeps nothing. */
-function KeptCardView({ kept, store, data, readOnly }: { kept: KeptCard; store: PageStore; data: PageData; readOnly: boolean }) {
+/** The kept card itself: what the user sets in it is its page's, and one shown `readOnly` keeps nothing. `failed`: its values couldn't be asked again. */
+function KeptCardView({ kept, failed, store, data, readOnly }: { kept: KeptCard; failed: boolean; store: PageStore; data: PageData; readOnly: boolean }) {
   const place = useMemo<CardChat>(() => {
     const chat = `page\u0000${storeKey(store)}\u0000${data.pageId}\u0000${readOnly ? kept.version : ''}`
     return {
@@ -337,12 +370,19 @@ function KeptCardView({ kept, store, data, readOnly }: { kept: KeptCard; store: 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeKey(store), data, readOnly, readOnly && kept.version])
+  const post = useExportPost(store)
   return (
     <PictureProfile.Provider value={store.profile}>
       <CardChatContext.Provider value={place}>
-        {drawnCard(kept.card) ? <CardView card={kept.card} titled={false} growing filled={kept.filled} /> : <Markdown text={kept.markdown} />}
+        {drawnCard(kept.card) ? (
+          <ExportableCard card={kept.card} profile={store.profile} post={post}>
+            <CardView card={kept.card} titled={false} growing filled={kept.filled} />
+          </ExportableCard>
+        ) : (
+          <Markdown text={kept.markdown} />
+        )}
       </CardChatContext.Provider>
-      {kept.problems.length ? <div className="meta">{t('Some values couldn’t be updated, so they show as they last were.')}</div> : null}
+      {kept.problems.length || (failed && kept.filled.length) ? <div className="meta">{t('Some values couldn’t be updated, so they show as they last were.')}</div> : null}
     </PictureProfile.Provider>
   )
 }
@@ -382,6 +422,7 @@ export function LivePageFull({
   first = null,
   card = false,
   data: given,
+  again = 0,
   onClose,
   onAll
 }: {
@@ -393,6 +434,8 @@ export function LivePageFull({
   card?: boolean
   /** A reply's card's data, so the card shows what the page saves here. */
   data?: PageData
+  /** A changed count reads the page and its card again (a newer card version written while this is open). */
+  again?: number
   onClose: () => void
   onAll?: () => void
 }) {
@@ -403,11 +446,12 @@ export function LivePageFull({
   // card shows it (the phone's rule); picking a version in the menu ends that.
   const [named, setNamed] = useState(first !== null)
   const [reads, setReads] = useState(0)
+  const readCount = reads + again
   const [meta, setMeta] = useState<PageMeta | null>(null)
   const [metaFailed, setMetaFailed] = useState(false)
   const isCard = meta?.card ?? card
-  const kept = useKeptCard(store, id, version, reads, data, isCard)
-  const loaded = usePageAddress(store, id, version, reads, data, isCard)
+  const kept = useKeptCard(store, id, version, readCount, data, isCard)
+  const loaded = usePageAddress(store, id, version, readCount, data, isCard)
   useEffect(() => {
     let live = true
     setMetaFailed(false)
@@ -423,7 +467,7 @@ export function LivePageFull({
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeKey(store), id, reads])
+  }, [storeKey(store), id, readCount])
   // The version a reply named only reads its data, whatever the versions read says, until one is picked in the
   // menu. A version picked there is read-only when it's older than the current one.
   const older = named || (version !== null && (meta ? version < meta.current : !metaFailed))
@@ -437,6 +481,13 @@ export function LivePageFull({
   // The read whose Present slides attempt failed, by identity: a re-read (version pick, Reload) drops the note.
   const [presentFailedOn, setPresentFailedOn] = useState<Loaded | null>(null)
   const presentRun = useRef(0)
+  const presentButton = useRef<HTMLButtonElement>(null)
+  const wasPresenting = useRef(false)
+  // Done and Escape return to a newly mounted reader. Leave its initial open alone.
+  useLayoutEffect(() => {
+    if (wasPresenting.current && !presenting) presentButton.current?.focus({ preventScroll: true })
+    wasPresenting.current = !!presenting
+  }, [presenting])
   const presentFailed = presentFailedOn !== null && presentFailedOn === loaded
   const present = useCallback(async (html: string, read: Loaded) => {
     // The version shown, frozen as Present slides is pressed, without the page's storage (the phone's rule).
@@ -455,7 +506,7 @@ export function LivePageFull({
     }
   }, [])
   const shownCard = kept.read?.kept
-  if (presenting) return <PageFull key={presenting} freezeAppearance url={presenting} name={meta?.title ?? title} onClose={() => setPresenting(null)} />
+  if (presenting) return <PageFull key={presenting} presenting url={presenting} name={meta?.title ?? title} onClose={() => setPresenting(null)} />
   return (
     <PageFull
       live
@@ -468,7 +519,7 @@ export function LivePageFull({
           <>
             {older && shown !== null ? <div className="meta live-page-older">{t('Version {number}, read-only', { number: shown })}</div> : null}
             <div className="live-card-page">
-              {shownCard ? <KeptCardView kept={shownCard} store={store} data={data} readOnly={older} /> : <KeptCardMissing read={kept.read} onRetry={() => setReads(count => count + 1)} />}
+              {shownCard ? <KeptCardView kept={shownCard} failed={kept.read?.failed !== undefined} store={store} data={data} readOnly={older} /> : <KeptCardMissing read={kept.read} onRetry={() => setReads(count => count + 1)} />}
               {shownCard && shownCard.filled.length > 0 && shownCard.refreshedAt ? (
                 <div className="meta">{t('Updated {time}', { time: relativeTime(new Date(shownCard.refreshedAt * 1000)) })}</div>
               ) : null}
@@ -512,7 +563,7 @@ export function LivePageFull({
         </Select>
       ) : null}
       {deck && deckRead ? (
-        <button className="secondary" onClick={() => void present(deck, deckRead)}>
+        <button ref={presentButton} className="secondary" onClick={() => void present(deck, deckRead)}>
           {t('Present slides')}
         </button>
       ) : null}
@@ -601,7 +652,8 @@ export function LivePageCard({ page }: { page: PageDirective }) {
   const storage = usePageStorage(data, page.version !== null)
   const [title, setTitle] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
-  const cardRead = useKeptCard(store, page.id, page.version, reads, data, isCard === true).read
+  // Full screen asks for the values meanwhile, so they aren't asked for twice.
+  const cardRead = useKeptCard(store, page.id, page.version, reads, data, isCard === true && !open).read
   useEffect(() => {
     let live = true
     setIsCard(null)
@@ -671,7 +723,7 @@ export function LivePageCard({ page }: { page: PageDirective }) {
         {/* Full screen has the card meanwhile, so its code doesn't run twice. */}
         {open ? null : (
           <div className="live-card-page">
-            {cardRead?.kept ? <KeptCardView kept={cardRead.kept} store={store} data={data} readOnly={page.version !== null} /> : <KeptCardMissing read={cardRead} onRetry={() => setReads(count => count + 1)} />}
+            {cardRead?.kept ? <KeptCardView kept={cardRead.kept} failed={cardRead.failed !== undefined} store={store} data={data} readOnly={page.version !== null} /> : <KeptCardMissing read={cardRead} onRetry={() => setReads(count => count + 1)} />}
           </div>
         )}
         {open ? full(() => setOpen(false)) : null}
